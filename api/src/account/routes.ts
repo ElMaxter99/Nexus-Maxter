@@ -1,0 +1,140 @@
+import { type Context, Hono } from 'hono';
+import { z } from 'zod';
+import { guess } from '../auth/attempts';
+import { mailCode } from '../auth/codes';
+import { findPassword, matchesPassword, savePassword } from '../auth/passwords';
+import {
+  activateApp,
+  availableMethods,
+  checkSecondFactor,
+  countRecoveryCodes,
+  replaceRecoveryCodes,
+  startApp,
+  useEmail,
+} from '../auth/second-factor';
+import {
+  closeSession,
+  closeSessions,
+  isRecent,
+  listSessions,
+  markVerified,
+  type Session,
+} from '../auth/sessions';
+import { Problem } from '../http/problem';
+import { digits, newPassword, proof, readBody, secondFactorAnswer } from '../http/request';
+import { describeClient, requireStage, type SessionVariables } from '../http/session';
+import type { Services } from '../services';
+
+export function accountRoutes(services: Services) {
+  const routes = new Hono<SessionVariables>();
+  const addressOf = (context: Context) => services.clientOf(context).address;
+  routes.use(requireStage(services, 'active'));
+
+  routes.get('/', async (context) => {
+    const { user, ...session } = context.get('session');
+    const [password, recoveryCodesLeft] = await Promise.all([
+      findPassword(services, user.id),
+      countRecoveryCodes(services, user.id),
+    ]);
+    return context.json({
+      username: user.username,
+      email: user.email,
+      role: user.role,
+      secondFactor: user.secondFactor,
+      passwordChangedAt: password?.updatedAt ?? null,
+      recoveryCodesLeft,
+      recentlyVerified: isRecent(services, { user, ...session }),
+      confirmationMethods: await availableMethods(services, { user, ...session }),
+    });
+  });
+
+  routes.get('/sessions', async (context) => {
+    const current = context.get('session');
+    const sessions = await listSessions(services, current.userId);
+    return context.json(
+      sessions.map(({ id, device, place, lastSeenAt }) => ({
+        id,
+        device,
+        place,
+        lastSeenAt,
+        current: id === current.id,
+      })),
+    );
+  });
+
+  routes.delete('/sessions/:id', async (context) => {
+    const { userId } = context.get('session');
+    const closed = await closeSession(services, userId, context.req.param('id'));
+    if (!closed) throw new Problem('notFound');
+    return context.body(null, 204);
+  });
+
+  routes.put('/password', async (context) => {
+    const { userId, id } = context.get('session');
+    const body = await readBody(context, z.object({ currentProof: proof, password: newPassword }));
+    const current = await findPassword(services, userId);
+    await guess(
+      services,
+      { account: userId, kind: 'password', address: addressOf(context) },
+      'invalidCredentials',
+      () => matchesPassword(services, current, body.currentProof),
+    );
+    await savePassword(services, userId, body.password, {
+      resetByEmail: current?.resetByEmail ?? false,
+    });
+    await closeSessions(services, userId, id);
+    return context.body(null, 204);
+  });
+
+  routes.post('/confirmation/email', async (context) => {
+    const session = context.get('session');
+    if (!(await availableMethods(services, session)).includes('email')) {
+      throw new Problem('forbidden');
+    }
+    await mailCode(services, session.user, 'secondFactor', describeClient(services, context));
+    return context.body(null, 202);
+  });
+
+  routes.post('/confirmation', async (context) => {
+    const session = context.get('session');
+    const answer = await readBody(context, secondFactorAnswer);
+    await checkSecondFactor(services, session, answer, addressOf(context));
+    await markVerified(services, session);
+    return context.body(null, 204);
+  });
+
+  routes.post('/recovery-codes', async (context) => {
+    const session = context.get('session');
+    requireRecent(services, session);
+    if (session.user.secondFactor !== 'app') throw new Problem('forbidden');
+    return context.json({ recoveryCodes: await replaceRecoveryCodes(services, session.userId) });
+  });
+
+  routes.post('/second-factor/app', async (context) => {
+    const session = context.get('session');
+    requireRecent(services, session);
+    return context.json(await startApp(services, session.user));
+  });
+
+  routes.post('/second-factor/app/activate', async (context) => {
+    const session = context.get('session');
+    requireRecent(services, session);
+    const { code } = await readBody(context, z.object({ code: digits }));
+    const recoveryCodes = await activateApp(services, session.userId, code);
+    if (!recoveryCodes) throw new Problem('invalidCode');
+    return context.json({ recoveryCodes });
+  });
+
+  routes.post('/second-factor/email', async (context) => {
+    const session = context.get('session');
+    requireRecent(services, session);
+    await useEmail(services, session.user);
+    return context.body(null, 204);
+  });
+
+  return routes;
+}
+
+export function requireRecent(services: Services, session: Session) {
+  if (!isRecent(services, session)) throw new Problem('confirmationRequired');
+}

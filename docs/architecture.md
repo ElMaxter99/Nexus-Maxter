@@ -118,8 +118,9 @@ Lo que se pierde al salir es la recuperación de la base a cualquier momento de 
 - **Entrada:** cuenta propia de Nexus, con usuario o correo y contraseña, o con un código de un solo uso enviado al correo. No hay registro público. Desplegar en PRO pide de nuevo el código si han pasado más de 12 horas desde la entrada.
 - **Segundo factor:** app de autenticación o código por correo, con códigos de recuperación.
 - **Contraseña:** el navegador hace el cálculo pesado que la protege y el servidor guarda solo un resumen con clave. Así cabe en los 10 ms del plan gratuito, y una copia robada de la base no la revela.
+- **Intentos:** cinco fallos seguidos bloquean la entrada 15 minutos desde esa conexión. Las respuestas son iguales exista o no la cuenta, y los códigos se usan una sola vez.
 - **Superadmin:** gestiona usuarios, integraciones y correo. No ve los proyectos ni las credenciales de los demás.
-- **Primeras cuentas:** un script crea un usuario y un superadmin a partir de dos correos que recibe como parámetros. El superadmin entra con un código de un solo uso, define su contraseña y configura el correo; el usuario recibe una invitación.
+- **Primeras cuentas:** un script crea un usuario y un superadmin a partir de dos correos que recibe como parámetros. El superadmin entra con un código de un solo uso, define su contraseña y configura el correo. Después, el usuario entra pidiendo un código a su correo.
 - **Permisos de la App:** escritura en Actions, contenido, workflows, pull requests, secretos y despliegues; lectura del resto.
 - **Tokens:** se piden para cada operación y caducan en una hora.
 - **Confirmación de PRO:** la comprueba el servidor, no solo la pantalla.

@@ -1,0 +1,76 @@
+import type { Context } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { createMiddleware } from 'hono/factory';
+import { deviceName } from '../auth/client';
+import {
+  closeSession,
+  type FirstFactor,
+  findSession,
+  openSession,
+  type Session,
+  type Stage,
+} from '../auth/sessions';
+import type { Services } from '../services';
+import { Problem } from './problem';
+
+export type SessionVariables = { Variables: { session: Session } };
+
+const COOKIE = '__Host-nexus';
+
+export function currentSession(services: Services, context: Context) {
+  const token = getCookie(context, COOKIE);
+  return token ? findSession(services, token) : undefined;
+}
+
+export const requireStage = (services: Services, ...stages: Stage[]) =>
+  createMiddleware<SessionVariables>(async (context, next) => {
+    const session = await currentSession(services, context);
+    if (!session) throw new Problem('signedOut');
+    if (!stages.includes(session.stage)) throw new Problem('forbidden');
+    context.set('session', session);
+    await next();
+  });
+
+export async function startSession(
+  services: Services,
+  context: Context,
+  userId: string,
+  stage: Stage,
+  firstFactor: FirstFactor,
+) {
+  const { token, expiresAt } = await openSession(
+    services,
+    userId,
+    stage,
+    firstFactor,
+    describeClient(services, context),
+  );
+  setCookie(context, COOKIE, token, {
+    path: '/',
+    secure: true,
+    httpOnly: true,
+    sameSite: 'Lax',
+    expires: expiresAt,
+  });
+}
+
+export async function advanceSession(
+  services: Services,
+  context: Context,
+  session: Session,
+  stage: Stage,
+) {
+  await startSession(services, context, session.userId, stage, session.firstFactor);
+  await closeSession(services, session.userId, session.id);
+}
+
+export function forgetCookie(context: Context) {
+  deleteCookie(context, COOKIE, { path: '/', secure: true });
+}
+
+export function describeClient(services: Services, context: Context) {
+  return {
+    device: deviceName(context.req.header('user-agent') ?? ''),
+    place: services.clientOf(context).place,
+  };
+}

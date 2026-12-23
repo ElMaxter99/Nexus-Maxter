@@ -1,0 +1,91 @@
+import { type Context, Hono } from 'hono';
+import { createMiddleware } from 'hono/factory';
+import { z } from 'zod';
+import { requireRecent } from '../account/routes';
+import { userRoles } from '../db/schema';
+import { Problem } from '../http/problem';
+import { readBody } from '../http/request';
+import { requireStage, type SessionVariables } from '../http/session';
+import { testMessage } from '../mail/messages';
+import { mailRequest, publicMailSettings, saveMailSettings, sendTest } from '../mail/settings';
+import type { Services } from '../services';
+import {
+  disableUser,
+  enableUser,
+  getUser,
+  getVisibleUser,
+  inviteUser,
+  listUsers,
+  resetPassword,
+  resetSecondFactor,
+} from './users';
+
+export const accountName = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9][a-z0-9._-]{1,38}$/);
+export const accountEmail = z.string().trim().toLowerCase().pipe(z.email());
+
+const invitation = z.object({
+  username: accountName,
+  email: accountEmail,
+  role: z.enum(userRoles),
+});
+
+export function adminRoutes(services: Services) {
+  const routes = new Hono<SessionVariables>();
+  routes.use(requireStage(services, 'active'));
+  routes.use(
+    createMiddleware<SessionVariables>(async (context, next) => {
+      const session = context.get('session');
+      if (session.user.role !== 'superadmin') throw new Problem('forbidden');
+      if (context.req.method !== 'GET') requireRecent(services, session);
+      await next();
+    }),
+  );
+
+  async function otherUser(context: Context<SessionVariables>, id: string) {
+    if (id === context.get('session').userId) throw new Problem('forbidden');
+    return getUser(services, id);
+  }
+
+  routes.get('/users', async (context) => context.json(await listUsers(services)));
+
+  routes.post('/users', async (context) =>
+    context.json(await inviteUser(services, await readBody(context, invitation)), 201),
+  );
+
+  routes.get('/users/:id', async (context) =>
+    context.json(await getVisibleUser(services, context.req.param('id'))),
+  );
+
+  const actions = {
+    'reset-password': resetPassword,
+    'reset-second-factor': resetSecondFactor,
+    disable: disableUser,
+    enable: enableUser,
+  };
+  for (const [name, action] of Object.entries(actions)) {
+    routes.post(`/users/:id/${name}`, async (context) => {
+      const user = await otherUser(context, context.req.param('id') ?? '');
+      await action(services, user);
+      return context.json(await getVisibleUser(services, user.id));
+    });
+  }
+
+  routes.get('/mail', async (context) => context.json(await publicMailSettings(services)));
+
+  routes.put('/mail', async (context) => {
+    await saveMailSettings(services, await readBody(context, mailRequest));
+    return context.json(await publicMailSettings(services));
+  });
+
+  routes.post('/mail/test', async (context) => {
+    const request = await readBody(context, mailRequest);
+    await sendTest(services, request, context.get('session').user.email, testMessage());
+    return context.body(null, 204);
+  });
+
+  return routes;
+}

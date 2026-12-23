@@ -12,6 +12,11 @@ export const userRoles = ['user', 'superadmin'] as const;
 export const userStatuses = ['invited', 'active', 'disabled'] as const;
 export const providers = ['github', 'vercel', 'render'] as const;
 export const targets = ['server', 'vercel', 'render', 'npm', 'mobile'] as const;
+export const secondFactors = ['app', 'email'] as const;
+export const firstFactors = ['password', 'emailCode'] as const;
+export const sessionStages = ['secondFactor', 'setup', 'newPassword', 'active'] as const;
+export const codePurposes = ['access', 'secondFactor', 'recovery'] as const;
+export const mailProviders = ['resend', 'smtp'] as const;
 export const environmentNames = ['pre', 'pro'] as const;
 
 const createdAt = () => integer('created_at', { mode: 'timestamp_ms' }).notNull();
@@ -22,7 +27,92 @@ export const users = sqliteTable('users', {
   email: text('email').notNull().unique(),
   role: text('role', { enum: userRoles }).notNull(),
   status: text('status', { enum: userStatuses }).notNull(),
+  secondFactor: text('second_factor', { enum: secondFactors }),
+  emailVerifiedAt: integer('email_verified_at', { mode: 'timestamp_ms' }),
+  lastAccessAt: integer('last_access_at', { mode: 'timestamp_ms' }),
   createdAt: createdAt(),
+});
+
+const ownerId = () =>
+  text('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' });
+
+export const passwords = sqliteTable('passwords', {
+  userId: ownerId().primaryKey(),
+  salt: text('salt').notNull(),
+  verifier: text('verifier').notNull(),
+  resetByEmail: integer('reset_by_email', { mode: 'boolean' }).notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+export const authenticatorApps = sqliteTable('authenticator_apps', {
+  userId: ownerId().primaryKey(),
+  encryptedSecret: text('encrypted_secret'),
+  pendingSecret: text('pending_secret'),
+  lastUsedStep: integer('last_used_step').notNull().default(0),
+});
+
+export const recoveryCodes = sqliteTable(
+  'recovery_codes',
+  {
+    userId: ownerId(),
+    codeHash: text('code_hash').notNull(),
+    usedAt: integer('used_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.codeHash] })],
+);
+
+export const oneTimeCodes = sqliteTable(
+  'one_time_codes',
+  {
+    userId: ownerId(),
+    purpose: text('purpose', { enum: codePurposes }).notNull(),
+    codeHash: text('code_hash').notNull(),
+    provesEmail: integer('proves_email', { mode: 'boolean' }).notNull(),
+    createdAt: createdAt(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.purpose] })],
+);
+
+export const sessions = sqliteTable(
+  'sessions',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    id: text('id').notNull().unique(),
+    userId: ownerId(),
+    stage: text('stage', { enum: sessionStages }).notNull(),
+    firstFactor: text('first_factor', { enum: firstFactors }).notNull(),
+    device: text('device').notNull(),
+    place: text('place'),
+    createdAt: createdAt(),
+    lastSeenAt: integer('last_seen_at', { mode: 'timestamp_ms' }).notNull(),
+    verifiedAt: integer('verified_at', { mode: 'timestamp_ms' }),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    index('sessions_user').on(table.userId),
+    index('sessions_expiry').on(table.expiresAt),
+  ],
+);
+
+export const attempts = sqliteTable(
+  'attempts',
+  {
+    key: text('key').primaryKey(),
+    count: integer('count').notNull(),
+    resetsAt: integer('resets_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [index('attempts_expiry').on(table.resetsAt)],
+);
+
+export const mailSettings = sqliteTable('mail_settings', {
+  id: text('id', { enum: ['current'] }).primaryKey(),
+  provider: text('provider', { enum: mailProviders }).notNull(),
+  sender: text('sender').notNull(),
+  encryptedConfiguration: text('encrypted_configuration').notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
 });
 
 export const connections = sqliteTable(

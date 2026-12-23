@@ -2731,8 +2731,27 @@
    "page": "v03",
    "is_interactive": true
   },
-  "Recuperar-Escritorio.dc.html": {
+  "CorreoPrueba-Escritorio.dc.html": {
    "x": 1410,
+   "y": 5080,
+   "w": 760,
+   "h": 800,
+   "title": "V-22 Correo de prueba",
+   "page": "v03",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "CorreoPrueba-Movil.dc.html": {
+   "x": 2230,
+   "y": 5080,
+   "w": 390,
+   "h": 844,
+   "title": "V-22 Correo de prueba",
+   "page": "v03",
+   "is_interactive": true
+  },
+  "Recuperar-Escritorio.dc.html": {
+   "x": 2820,
    "y": 5080,
    "w": 1280,
    "h": 800,
@@ -2742,7 +2761,7 @@
    "is_interactive": true
   },
   "Recuperar-Movil.dc.html": {
-   "x": 2750,
+   "x": 4160,
    "y": 5080,
    "w": 390,
    "h": 844,
@@ -2751,8 +2770,8 @@
    "is_interactive": true
   },
   "RecuperarCodigo-Escritorio.dc.html": {
-   "x": 3340,
-   "y": 5080,
+   "x": 0,
+   "y": 6044,
    "w": 1280,
    "h": 800,
    "title": "V-23 Recuperar contraseña · Código",
@@ -2761,8 +2780,8 @@
    "is_interactive": true
   },
   "RecuperarCodigo-Movil.dc.html": {
-   "x": 4680,
-   "y": 5080,
+   "x": 1340,
+   "y": 6044,
    "w": 390,
    "h": 844,
    "title": "V-23 Recuperar contraseña · Código",
@@ -2770,7 +2789,7 @@
    "is_interactive": true
   },
   "NuevaContrasena-Escritorio.dc.html": {
-   "x": 0,
+   "x": 1930,
    "y": 6044,
    "w": 1280,
    "h": 800,
@@ -2780,7 +2799,7 @@
    "is_interactive": true
   },
   "NuevaContrasena-Movil.dc.html": {
-   "x": 1340,
+   "x": 3270,
    "y": 6044,
    "w": 390,
    "h": 844,
@@ -2789,7 +2808,7 @@
    "is_interactive": true
   },
   "NuevaContrasenaExito-Escritorio.dc.html": {
-   "x": 1930,
+   "x": 3860,
    "y": 6044,
    "w": 1280,
    "h": 800,
@@ -2799,7 +2818,7 @@
    "is_interactive": true
   },
   "NuevaContrasenaExito-Movil.dc.html": {
-   "x": 3270,
+   "x": 5200,
    "y": 6044,
    "w": 390,
    "h": 844,
@@ -3889,6 +3908,8 @@
   "CorreoCodigo-Movil.dc.html",
   "CorreoInvitacion-Escritorio.dc.html",
   "CorreoInvitacion-Movil.dc.html",
+  "CorreoPrueba-Escritorio.dc.html",
+  "CorreoPrueba-Movil.dc.html",
   "Recuperar-Escritorio.dc.html",
   "Recuperar-Movil.dc.html",
   "RecuperarCodigo-Escritorio.dc.html",
@@ -4087,29 +4108,13 @@
    "maxW": 1280,
    "page": "v03"
   },
-  "v01-librerias": {
+  "v01-desplegar": {
    "x": 0,
    "y": -260,
-   "text": "Versión 0.1 · Librerías npm",
+   "text": "Versión 0.1 · Desplegar",
    "kind": "title1",
    "maxW": 1280,
-   "page": "librerias"
-  },
-  "v01-tokens": {
-   "x": 0,
-   "y": -260,
-   "text": "Versión 0.1 · Tokens de diseño",
-   "kind": "title1",
-   "maxW": 1280,
-   "page": "tokens"
-  },
-  "v01-avisos": {
-   "x": 0,
-   "y": -260,
-   "text": "Versión 0.1 · Avisos y ajustes",
-   "kind": "title1",
-   "maxW": 1280,
-   "page": "avisos"
+   "page": "desplegar"
   },
   "v01-anadir": {
    "x": 0,
@@ -4119,6 +4124,38 @@
    "maxW": 1280,
    "page": "anadir"
   },
+  "v01-librerias": {
+   "x": 0,
+   "y": -260,
+   "text": "Versión 0.1 · Librerías npm",
+   "kind": "title1",
+   "maxW": 1280,
+   "page": "librerias"
+  },
+  "v01-historial": {
+   "x": 0,
+   "y": -260,
+   "text": "Versión 0.1 · Historial y rollback",
+   "kind": "title1",
+   "maxW": 1280,
+   "page": "historial"
+  },
+  "v01-avisos": {
+   "x": 0,
+   "y": -260,
+   "text": "Versión 0.1 · Avisos y ajustes",
+   "kind": "title1",
+   "maxW": 1280,
+   "page": "avisos"
+  },
+  "v01-tokens": {
+   "x": 0,
+   "y": -260,
+   "text": "Versión 0.1 · Tokens de diseño",
+   "kind": "title1",
+   "maxW": 1280,
+   "page": "tokens"
+  },
   "v01-pipeline": {
    "x": 0,
    "y": -260,
@@ -4126,22 +4163,6 @@
    "kind": "title1",
    "maxW": 1280,
    "page": "pipeline"
-  },
-  "v01-desplegar": {
-   "x": 0,
-   "y": -260,
-   "text": "Versión 0.1 · Desplegar",
-   "kind": "title1",
-   "maxW": 1280,
-   "page": "desplegar"
-  },
-  "v01-programados": {
-   "x": 0,
-   "y": -260,
-   "text": "Versión 0.1 · Programados y reglas",
-   "kind": "title1",
-   "maxW": 1280,
-   "page": "programados"
   },
   "v01-proyectos": {
    "x": 0,
@@ -4151,13 +4172,13 @@
    "maxW": 1280,
    "page": "proyectos"
   },
-  "v01-historial": {
+  "v01-programados": {
    "x": 0,
    "y": -260,
-   "text": "Versión 0.1 · Historial y rollback",
+   "text": "Versión 0.1 · Programados y reglas",
    "kind": "title1",
    "maxW": 1280,
-   "page": "historial"
+   "page": "programados"
   }
  },
  "designSystems": []

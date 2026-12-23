@@ -348,6 +348,8 @@ Todo cambio visible se aprueba en el lienzo antes de programarlo. Esta carpeta n
 | [V-22](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-CorreoCodigo-Movil) | Correo con el código | Móvil | [`CorreoCodigo-Movil.dc.html`](canvas/CorreoCodigo-Movil.dc.html) |
 | [V-22](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-CorreoInvitacion-Escritorio) | Correo de invitación | Escritorio | [`CorreoInvitacion-Escritorio.dc.html`](canvas/CorreoInvitacion-Escritorio.dc.html) |
 | [V-22](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-CorreoInvitacion-Movil) | Correo de invitación | Móvil | [`CorreoInvitacion-Movil.dc.html`](canvas/CorreoInvitacion-Movil.dc.html) |
+| [V-22](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-CorreoPrueba-Escritorio) | Correo de prueba | Escritorio | [`CorreoPrueba-Escritorio.dc.html`](canvas/CorreoPrueba-Escritorio.dc.html) |
+| [V-22](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-CorreoPrueba-Movil) | Correo de prueba | Móvil | [`CorreoPrueba-Movil.dc.html`](canvas/CorreoPrueba-Movil.dc.html) |
 | [V-23](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-Recuperar-Escritorio) | Recuperar contraseña | Escritorio | [`Recuperar-Escritorio.dc.html`](canvas/Recuperar-Escritorio.dc.html) |
 | [V-23](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-Recuperar-Movil) | Recuperar contraseña | Móvil | [`Recuperar-Movil.dc.html`](canvas/Recuperar-Movil.dc.html) |
 | [V-23](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-RecuperarCodigo-Escritorio) | Recuperar contraseña · Código | Escritorio | [`RecuperarCodigo-Escritorio.dc.html`](canvas/RecuperarCodigo-Escritorio.dc.html) |
