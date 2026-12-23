@@ -1,0 +1,1002 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-23T20:15:00Z"
+ },
+ "title": "Nexus · Diseño de la interfaz",
+ "launch": {
+  "view": "canvas",
+  "page": "tokens"
+ },
+ "pages": [
+  {
+   "id": "tokens",
+   "name": "Tokens de diseño"
+  },
+  {
+   "id": "proyectos",
+   "name": "Proyectos"
+  },
+  {
+   "id": "anadir",
+   "name": "Añadir proyecto"
+  },
+  {
+   "id": "pipeline",
+   "name": "Pipeline"
+  },
+  {
+   "id": "desplegar",
+   "name": "Desplegar"
+  },
+  {
+   "id": "historial",
+   "name": "Historial"
+  },
+  {
+   "id": "programados",
+   "name": "Programados y reglas"
+  },
+  {
+   "id": "librerias",
+   "name": "Librerías npm"
+  },
+  {
+   "id": "avisos",
+   "name": "Avisos y ajustes"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 2517,
+   "title": "Tokens de diseño",
+   "page": "tokens",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Entrar-Movil.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-01 Entrar",
+   "page": "proyectos",
+   "is_interactive": true
+  },
+  "Proyectos-Movil.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-02 Proyectos",
+   "page": "proyectos",
+   "is_interactive": true
+  },
+  "Proyecto-Movil.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 898,
+   "title": "V-03 Proyecto",
+   "page": "proyectos",
+   "is_interactive": true
+  },
+  "ProyectosOscuro-Movil.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-02 Proyectos · Oscuro",
+   "page": "proyectos",
+   "is_interactive": true
+  },
+  "ProyectosCargando-Movil.dc.html": {
+   "x": 0,
+   "y": 1018,
+   "w": 390,
+   "h": 844,
+   "title": "V-02 Proyectos · Cargando",
+   "page": "proyectos",
+   "is_interactive": true
+  },
+  "ProyectosVacio-Movil.dc.html": {
+   "x": 470,
+   "y": 1018,
+   "w": 390,
+   "h": 844,
+   "title": "V-02 Proyectos · Vacío",
+   "page": "proyectos",
+   "is_interactive": true
+  },
+  "ProyectosError-Movil.dc.html": {
+   "x": 940,
+   "y": 1018,
+   "w": 390,
+   "h": 844,
+   "title": "V-02 Proyectos · Error",
+   "page": "proyectos",
+   "is_interactive": true
+  },
+  "ProyectosExito-Movil.dc.html": {
+   "x": 1410,
+   "y": 1018,
+   "w": 390,
+   "h": 844,
+   "title": "V-02 Proyectos · Éxito",
+   "page": "proyectos",
+   "is_interactive": true
+  },
+  "EntrarCargando-Movil.dc.html": {
+   "x": 1880,
+   "y": 1018,
+   "w": 390,
+   "h": 844,
+   "title": "V-01 Entrar · Cargando",
+   "page": "proyectos",
+   "is_interactive": true
+  },
+  "EntrarError-Movil.dc.html": {
+   "x": 2350,
+   "y": 1018,
+   "w": 390,
+   "h": 844,
+   "title": "V-01 Entrar · Error",
+   "page": "proyectos",
+   "is_interactive": true
+  },
+  "Proyectos-Escritorio.dc.html": {
+   "x": 0,
+   "y": 1982,
+   "w": 1280,
+   "h": 800,
+   "title": "V-02 Proyectos",
+   "page": "proyectos",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Proyecto-Escritorio.dc.html": {
+   "x": 1360,
+   "y": 1982,
+   "w": 1280,
+   "h": 800,
+   "title": "V-03 Proyecto",
+   "page": "proyectos",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Proyectos-EscritorioOscuro.dc.html": {
+   "x": 2720,
+   "y": 1982,
+   "w": 1280,
+   "h": 800,
+   "title": "V-02 Proyectos · Oscuro",
+   "page": "proyectos",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Entrar-Escritorio.dc.html": {
+   "x": 4080,
+   "y": 1982,
+   "w": 1280,
+   "h": 800,
+   "title": "V-01 Entrar",
+   "page": "proyectos",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ProyectosCargando-Escritorio.dc.html": {
+   "x": 0,
+   "y": 2902,
+   "w": 1280,
+   "h": 800,
+   "title": "V-02 Proyectos · Cargando",
+   "page": "proyectos",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ProyectosVacio-Escritorio.dc.html": {
+   "x": 1360,
+   "y": 2902,
+   "w": 1280,
+   "h": 800,
+   "title": "V-02 Proyectos · Vacío",
+   "page": "proyectos",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ProyectosError-Escritorio.dc.html": {
+   "x": 2720,
+   "y": 2902,
+   "w": 1280,
+   "h": 800,
+   "title": "V-02 Proyectos · Error",
+   "page": "proyectos",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ProyectosExito-Escritorio.dc.html": {
+   "x": 4080,
+   "y": 2902,
+   "w": 1280,
+   "h": 800,
+   "title": "V-02 Proyectos · Éxito",
+   "page": "proyectos",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AnadirRepo-Movil.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-04 Añadir proyecto · 1 Repositorio",
+   "page": "anadir",
+   "is_interactive": true
+  },
+  "AnadirPlantilla-Movil.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-04 Añadir proyecto · 2 Plantilla",
+   "page": "anadir",
+   "is_interactive": true
+  },
+  "AnadirEntornos-Movil.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-04 Añadir proyecto · 3 Entornos",
+   "page": "anadir",
+   "is_interactive": true
+  },
+  "AnadirSecretos-Movil.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-04 Añadir proyecto · 4 Secretos",
+   "page": "anadir",
+   "is_interactive": true
+  },
+  "AnadirSecreto-Movil.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-04 Añadir proyecto · Añadir secreto",
+   "page": "anadir",
+   "is_interactive": true
+  },
+  "AnadirCargando-Movil.dc.html": {
+   "x": 0,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "V-04 Añadir proyecto · Cargando",
+   "page": "anadir",
+   "is_interactive": true
+  },
+  "AnadirVacio-Movil.dc.html": {
+   "x": 470,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "V-04 Añadir proyecto · Vacío",
+   "page": "anadir",
+   "is_interactive": true
+  },
+  "AnadirCreando-Movil.dc.html": {
+   "x": 940,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "V-04 Añadir proyecto · Creando PR",
+   "page": "anadir",
+   "is_interactive": true
+  },
+  "AnadirError-Movil.dc.html": {
+   "x": 1410,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "V-04 Añadir proyecto · Error",
+   "page": "anadir",
+   "is_interactive": true
+  },
+  "AnadirExito-Movil.dc.html": {
+   "x": 1880,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "V-04 Añadir proyecto · Éxito",
+   "page": "anadir",
+   "is_interactive": true
+  },
+  "Anadir-Escritorio.dc.html": {
+   "x": 0,
+   "y": 1928,
+   "w": 1280,
+   "h": 800,
+   "title": "V-04 Añadir proyecto · 3 Entornos",
+   "page": "anadir",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AnadirSecretos-Escritorio.dc.html": {
+   "x": 1360,
+   "y": 1928,
+   "w": 1280,
+   "h": 800,
+   "title": "V-04 Añadir proyecto · 4 Secretos",
+   "page": "anadir",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Pipeline-Movil.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 975,
+   "title": "V-05 Pipeline · En curso",
+   "page": "pipeline",
+   "is_interactive": true
+  },
+  "Aprobacion-Movil.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 865,
+   "title": "V-06 Aprobación",
+   "page": "pipeline",
+   "is_interactive": true
+  },
+  "PipelineError-Movil.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 860,
+   "title": "V-05 Pipeline · Error",
+   "page": "pipeline",
+   "is_interactive": true
+  },
+  "PipelineExito-Movil.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-05 Pipeline · Éxito",
+   "page": "pipeline",
+   "is_interactive": true
+  },
+  "PipelineCargando-Movil.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-05 Pipeline · Cargando",
+   "page": "pipeline",
+   "is_interactive": true
+  },
+  "PipelineVacio-Movil.dc.html": {
+   "x": 2350,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-05 Pipeline · Vacío",
+   "page": "pipeline",
+   "is_interactive": true
+  },
+  "PipelineOscuro-Movil.dc.html": {
+   "x": 2820,
+   "y": 0,
+   "w": 390,
+   "h": 975,
+   "title": "V-05 Pipeline · Oscuro",
+   "page": "pipeline",
+   "is_interactive": true
+  },
+  "Pipeline-Escritorio.dc.html": {
+   "x": 0,
+   "y": 1095,
+   "w": 1280,
+   "h": 800,
+   "title": "V-05 Pipeline · En curso",
+   "page": "pipeline",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Aprobacion-Escritorio.dc.html": {
+   "x": 1360,
+   "y": 1095,
+   "w": 1280,
+   "h": 800,
+   "title": "V-06 Aprobación",
+   "page": "pipeline",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PipelineError-Escritorio.dc.html": {
+   "x": 2720,
+   "y": 1095,
+   "w": 1280,
+   "h": 800,
+   "title": "V-05 Pipeline · Error",
+   "page": "pipeline",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Desplegar-Movil.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-07 Desplegar",
+   "page": "desplegar",
+   "is_interactive": true
+  },
+  "DesplegarConfirmar-Movil.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-07 Desplegar · PRO paso a paso",
+   "page": "desplegar",
+   "is_interactive": true
+  },
+  "DesplegarCargando-Movil.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-07 Desplegar · Cargando",
+   "page": "desplegar",
+   "is_interactive": true
+  },
+  "DesplegarError-Movil.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-07 Desplegar · Error",
+   "page": "desplegar",
+   "is_interactive": true
+  },
+  "DesplegarVacio-Movil.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-07 Desplegar · Vacío",
+   "page": "desplegar",
+   "is_interactive": true
+  },
+  "DesplegarExito-Movil.dc.html": {
+   "x": 2350,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-07 Desplegar · Éxito",
+   "page": "desplegar",
+   "is_interactive": true
+  },
+  "Desplegar-Escritorio.dc.html": {
+   "x": 0,
+   "y": 964,
+   "w": 1280,
+   "h": 800,
+   "title": "V-07 Desplegar",
+   "page": "desplegar",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Historial-Movil.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 893,
+   "title": "V-08 Historial",
+   "page": "historial",
+   "is_interactive": true
+  },
+  "Rollback-Movil.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-08 Historial · Volver a esta versión",
+   "page": "historial",
+   "is_interactive": true
+  },
+  "RollbackCargando-Movil.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-08 Historial · Volviendo",
+   "page": "historial",
+   "is_interactive": true
+  },
+  "RollbackError-Movil.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-08 Historial · Error al volver",
+   "page": "historial",
+   "is_interactive": true
+  },
+  "RollbackExito-Movil.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-08 Historial · Éxito",
+   "page": "historial",
+   "is_interactive": true
+  },
+  "HistorialVacio-Movil.dc.html": {
+   "x": 2350,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-08 Historial · Vacío",
+   "page": "historial",
+   "is_interactive": true
+  },
+  "HistorialCargando-Movil.dc.html": {
+   "x": 2820,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-08 Historial · Cargando",
+   "page": "historial",
+   "is_interactive": true
+  },
+  "Historial-Escritorio.dc.html": {
+   "x": 0,
+   "y": 1013,
+   "w": 1280,
+   "h": 800,
+   "title": "V-08 Historial",
+   "page": "historial",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Rollback-Escritorio.dc.html": {
+   "x": 1360,
+   "y": 1013,
+   "w": 1280,
+   "h": 800,
+   "title": "V-08 Historial · Volver a esta versión",
+   "page": "historial",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Programados-Movil.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-09 Programados",
+   "page": "programados",
+   "is_interactive": true
+  },
+  "Programar-Movil.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-10 Programar",
+   "page": "programados",
+   "is_interactive": true
+  },
+  "Reglas-Movil.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-11 Reglas",
+   "page": "programados",
+   "is_interactive": true
+  },
+  "ProgramadosVacio-Movil.dc.html": {
+   "x": 0,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "V-09 Programados · Vacío",
+   "page": "programados",
+   "is_interactive": true
+  },
+  "ProgramadosCargando-Movil.dc.html": {
+   "x": 470,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "V-09 Programados · Cargando",
+   "page": "programados",
+   "is_interactive": true
+  },
+  "ProgramarError-Movil.dc.html": {
+   "x": 940,
+   "y": 964,
+   "w": 390,
+   "h": 890,
+   "title": "V-10 Programar · Error",
+   "page": "programados",
+   "is_interactive": true
+  },
+  "ProgramadosExito-Movil.dc.html": {
+   "x": 1410,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "V-09 Programados · Éxito",
+   "page": "programados",
+   "is_interactive": true
+  },
+  "ProgramadosBloqueado-Movil.dc.html": {
+   "x": 1880,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "V-09 Programados · Regla no cumplida",
+   "page": "programados",
+   "is_interactive": true
+  },
+  "Programados-Escritorio.dc.html": {
+   "x": 0,
+   "y": 1974,
+   "w": 1280,
+   "h": 800,
+   "title": "V-09 Programados",
+   "page": "programados",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Programar-Escritorio.dc.html": {
+   "x": 1360,
+   "y": 1974,
+   "w": 1280,
+   "h": 800,
+   "title": "V-10 Programar",
+   "page": "programados",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Reglas-Escritorio.dc.html": {
+   "x": 2720,
+   "y": 1974,
+   "w": 1280,
+   "h": 800,
+   "title": "V-11 Reglas",
+   "page": "programados",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Librerias-Movil.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-12 Librerías",
+   "page": "librerias",
+   "is_interactive": true
+  },
+  "Libreria-Movil.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-13 Librería",
+   "page": "librerias",
+   "is_interactive": true
+  },
+  "Publicar-Movil.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-14 Publicar",
+   "page": "librerias",
+   "is_interactive": true
+  },
+  "LibreriasCargando-Movil.dc.html": {
+   "x": 0,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "V-12 Librerías · Cargando",
+   "page": "librerias",
+   "is_interactive": true
+  },
+  "LibreriasVacio-Movil.dc.html": {
+   "x": 470,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "V-12 Librerías · Vacío",
+   "page": "librerias",
+   "is_interactive": true
+  },
+  "PublicarCargando-Movil.dc.html": {
+   "x": 940,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "V-14 Publicar · Publicando",
+   "page": "librerias",
+   "is_interactive": true
+  },
+  "PublicarError-Movil.dc.html": {
+   "x": 1410,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "V-14 Publicar · Error",
+   "page": "librerias",
+   "is_interactive": true
+  },
+  "PublicarExito-Movil.dc.html": {
+   "x": 1880,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "V-14 Publicar · Éxito",
+   "page": "librerias",
+   "is_interactive": true
+  },
+  "Librerias-Escritorio.dc.html": {
+   "x": 0,
+   "y": 1928,
+   "w": 1280,
+   "h": 800,
+   "title": "V-12 Librerías",
+   "page": "librerias",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Libreria-Escritorio.dc.html": {
+   "x": 1360,
+   "y": 1928,
+   "w": 1280,
+   "h": 800,
+   "title": "V-13 Librería",
+   "page": "librerias",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "CorreoFallo-Movil.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-16 Correo de fallo",
+   "page": "avisos",
+   "is_interactive": true
+  },
+  "Ajustes-Movil.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 955,
+   "title": "V-15 Ajustes",
+   "page": "avisos",
+   "is_interactive": true
+  },
+  "AjustesError-Movil.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 1019,
+   "title": "V-15 Ajustes · Error",
+   "page": "avisos",
+   "is_interactive": true
+  },
+  "AjustesExito-Movil.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 1023,
+   "title": "V-15 Ajustes · Éxito",
+   "page": "avisos",
+   "is_interactive": true
+  },
+  "AjustesCargando-Movil.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "V-15 Ajustes · Cargando",
+   "page": "avisos",
+   "is_interactive": true
+  },
+  "Ajustes-Escritorio.dc.html": {
+   "x": 0,
+   "y": 1143,
+   "w": 1280,
+   "h": 800,
+   "title": "V-15 Ajustes",
+   "page": "avisos",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "CorreoFallo-Escritorio.dc.html": {
+   "x": 1360,
+   "y": 1143,
+   "w": 720,
+   "h": 700,
+   "title": "V-16 Correo de fallo",
+   "page": "avisos",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Entrar-Movil.dc.html",
+  "Proyectos-Movil.dc.html",
+  "Proyecto-Movil.dc.html",
+  "ProyectosOscuro-Movil.dc.html",
+  "ProyectosCargando-Movil.dc.html",
+  "ProyectosVacio-Movil.dc.html",
+  "ProyectosError-Movil.dc.html",
+  "ProyectosExito-Movil.dc.html",
+  "EntrarCargando-Movil.dc.html",
+  "EntrarError-Movil.dc.html",
+  "Proyectos-Escritorio.dc.html",
+  "Proyecto-Escritorio.dc.html",
+  "Proyectos-EscritorioOscuro.dc.html",
+  "Entrar-Escritorio.dc.html",
+  "ProyectosCargando-Escritorio.dc.html",
+  "ProyectosVacio-Escritorio.dc.html",
+  "ProyectosError-Escritorio.dc.html",
+  "ProyectosExito-Escritorio.dc.html",
+  "AnadirRepo-Movil.dc.html",
+  "AnadirPlantilla-Movil.dc.html",
+  "AnadirEntornos-Movil.dc.html",
+  "AnadirSecretos-Movil.dc.html",
+  "AnadirSecreto-Movil.dc.html",
+  "AnadirCargando-Movil.dc.html",
+  "AnadirVacio-Movil.dc.html",
+  "AnadirCreando-Movil.dc.html",
+  "AnadirError-Movil.dc.html",
+  "AnadirExito-Movil.dc.html",
+  "Anadir-Escritorio.dc.html",
+  "AnadirSecretos-Escritorio.dc.html",
+  "Pipeline-Movil.dc.html",
+  "Aprobacion-Movil.dc.html",
+  "PipelineError-Movil.dc.html",
+  "PipelineExito-Movil.dc.html",
+  "PipelineCargando-Movil.dc.html",
+  "PipelineVacio-Movil.dc.html",
+  "PipelineOscuro-Movil.dc.html",
+  "Pipeline-Escritorio.dc.html",
+  "Aprobacion-Escritorio.dc.html",
+  "PipelineError-Escritorio.dc.html",
+  "Desplegar-Movil.dc.html",
+  "DesplegarConfirmar-Movil.dc.html",
+  "DesplegarCargando-Movil.dc.html",
+  "DesplegarError-Movil.dc.html",
+  "DesplegarVacio-Movil.dc.html",
+  "DesplegarExito-Movil.dc.html",
+  "Desplegar-Escritorio.dc.html",
+  "Historial-Movil.dc.html",
+  "Rollback-Movil.dc.html",
+  "RollbackCargando-Movil.dc.html",
+  "RollbackError-Movil.dc.html",
+  "RollbackExito-Movil.dc.html",
+  "HistorialVacio-Movil.dc.html",
+  "HistorialCargando-Movil.dc.html",
+  "Historial-Escritorio.dc.html",
+  "Rollback-Escritorio.dc.html",
+  "Programados-Movil.dc.html",
+  "Programar-Movil.dc.html",
+  "Reglas-Movil.dc.html",
+  "ProgramadosVacio-Movil.dc.html",
+  "ProgramadosCargando-Movil.dc.html",
+  "ProgramarError-Movil.dc.html",
+  "ProgramadosExito-Movil.dc.html",
+  "ProgramadosBloqueado-Movil.dc.html",
+  "Programados-Escritorio.dc.html",
+  "Programar-Escritorio.dc.html",
+  "Reglas-Escritorio.dc.html",
+  "Librerias-Movil.dc.html",
+  "Libreria-Movil.dc.html",
+  "Publicar-Movil.dc.html",
+  "LibreriasCargando-Movil.dc.html",
+  "LibreriasVacio-Movil.dc.html",
+  "PublicarCargando-Movil.dc.html",
+  "PublicarError-Movil.dc.html",
+  "PublicarExito-Movil.dc.html",
+  "Librerias-Escritorio.dc.html",
+  "Libreria-Escritorio.dc.html",
+  "CorreoFallo-Movil.dc.html",
+  "Ajustes-Movil.dc.html",
+  "AjustesError-Movil.dc.html",
+  "AjustesExito-Movil.dc.html",
+  "AjustesCargando-Movil.dc.html",
+  "Ajustes-Escritorio.dc.html",
+  "CorreoFallo-Escritorio.dc.html"
+ ],
+ "notes": {
+  "v01-pipeline": {
+   "x": 0,
+   "y": -260,
+   "text": "Versión 0.1 · Pipeline y aprobación",
+   "kind": "title1",
+   "maxW": 1280,
+   "page": "pipeline"
+  },
+  "v01-tokens": {
+   "x": 0,
+   "y": -260,
+   "text": "Versión 0.1 · Tokens de diseño",
+   "kind": "title1",
+   "maxW": 1280,
+   "page": "tokens"
+  },
+  "v01-librerias": {
+   "x": 0,
+   "y": -260,
+   "text": "Versión 0.1 · Librerías npm",
+   "kind": "title1",
+   "maxW": 1280,
+   "page": "librerias"
+  },
+  "v01-proyectos": {
+   "x": 0,
+   "y": -260,
+   "text": "Versión 0.1 · Entrar y proyectos",
+   "kind": "title1",
+   "maxW": 1280,
+   "page": "proyectos"
+  },
+  "v01-programados": {
+   "x": 0,
+   "y": -260,
+   "text": "Versión 0.1 · Programados y reglas",
+   "kind": "title1",
+   "maxW": 1280,
+   "page": "programados"
+  },
+  "v01-historial": {
+   "x": 0,
+   "y": -260,
+   "text": "Versión 0.1 · Historial y rollback",
+   "kind": "title1",
+   "maxW": 1280,
+   "page": "historial"
+  },
+  "v01-desplegar": {
+   "x": 0,
+   "y": -260,
+   "text": "Versión 0.1 · Desplegar",
+   "kind": "title1",
+   "maxW": 1280,
+   "page": "desplegar"
+  },
+  "v01-avisos": {
+   "x": 0,
+   "y": -260,
+   "text": "Versión 0.1 · Avisos y ajustes",
+   "kind": "title1",
+   "maxW": 1280,
+   "page": "avisos"
+  },
+  "v01-anadir": {
+   "x": 0,
+   "y": -260,
+   "text": "Versión 0.1 · Añadir proyecto",
+   "kind": "title1",
+   "maxW": 1280,
+   "page": "anadir"
+  }
+ },
+ "designSystems": []
+}

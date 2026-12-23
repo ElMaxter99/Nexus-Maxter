@@ -1,0 +1,186 @@
+# Arquitectura de Nexus
+
+Nexus será una web en Angular con una API pequeña, alojada en Cloudflare con una base de datos SQLite (D1). Tiene usuarios propios, y cada usuario conecta sus cuentas de GitHub, Vercel, Render y npm. Un proyecto agrupa componentes, y cada componente dice si lo desplegado es lo último del repositorio. Alojarlo cuesta 0 € al mes, y puede pasar a una Raspberry Pi sin reescribirlo.
+
+## Decisiones
+
+| N.º | Decisión | Elegido o recomendado | Alternativa |
+| --- | --- | --- | --- |
+| 1 | Dónde se aloja | Elegido: Cloudflare Workers, con D1 como base de datos | Raspberry Pi, como plan B |
+| 2 | Acceso a GitHub | GitHub App propia, instalada en ElMaxter99 y en gasolinaradar | Token personal: caduca y da más permisos de los necesarios |
+| 3 | Aprobación de PRO | En Nexus, que lanza PRO como una ejecución aparte | Revisores de GitHub: no disponibles en tus repos privados sin Enterprise |
+| 4 | Workflows existentes | Adaptarlos sin reescribirlos y ofrecer la plantilla después | Sustituirlos por la plantilla desde el primer día |
+| 5 | Workflows generados | Archivos completos dentro de cada repo | Workflows compartidos desde un repo central |
+| 6 | Docker en la Pi | Un runner por repo privado; los repos públicos despliegan desde el repo privado de Nexus | Runner propio también en repos públicos, que GitHub desaconseja |
+| 7 | Publicación en npm | Trusted publishing, sin token guardado | Token de npm como secreto del repo |
+| 8 | Correo | Resend | SMTP propio |
+
+## Cómo encajan las piezas
+
+![Nexus da las órdenes y GitHub Actions hace el trabajo](images/architecture.png)
+
+Nexus no entra en la Pi ni publica en npm por su cuenta: esos despliegues pasan por un workflow del repo.
+
+Vercel y Render son la excepción: Nexus llama a su API con la credencial de tu conexión.
+
+## Usuarios, conexiones y proyectos
+
+| Pieza | Qué es | Ejemplo |
+| --- | --- | --- |
+| Usuario | Quien entra en Nexus. Se identifica con GitHub | Maxter |
+| Conexión | Una cuenta externa de ese usuario | GitHub (ElMaxter99 y gasolinaradar), Vercel, Render, npm |
+| Proyecto | Un grupo de componentes con un nombre | GasolinaRadar, Castellón Comercio |
+| Componente | Un repositorio con su destino y sus entornos | GasolinaRadar-API en la Raspberry, con PRE y PRO |
+
+Cada fila de la base de datos lleva su usuario desde el primer día. Un segundo usuario tendría sus propias conexiones y no vería tus proyectos. Compartir un proyecto entre usuarios queda fuera de esta versión.
+
+### ¿Está desplegado lo último?
+
+Nexus guarda el commit desplegado en cada entorno y lo compara con la rama que alimenta ese entorno.
+
+| Destino | Qué se compara | Aviso |
+| --- | --- | --- |
+| Servidor propio, Vercel y Render | Commit desplegado y último commit de la rama | «4 por desplegar» |
+| npm | Versión en npm y versión del repositorio, más los cambios posteriores | «Por publicar» |
+
+### Qué permite cada conexión
+
+| Conexión | Qué hará Nexus | Límite |
+| --- | --- | --- |
+| GitHub | Lanzar workflows, leer su estado y abrir PR | Solo los repos donde instales la App |
+| Vercel | Ver qué hay en PRO, pasar una versión a PRO y volver atrás | En Hobby se vuelve solo a la versión anterior |
+| Render | Ver qué hay en PRO, desplegar un commit y volver atrás | En Hobby conserva 5 versiones; en servicios gratuitos caducan a los 7 días |
+| npm | Leer versiones públicas, sin credencial | Publicar desde Nexus queda para el final |
+
+Render solo envía avisos automáticos en su plan Pro, así que Nexus consultará su API: cada pocos segundos durante un despliegue y cada cinco minutos el resto del tiempo. En Vercel, volver atrás pausa el despliegue automático. En Render no se pausa al hacerlo por su API, así que Nexus lo apaga justo antes; si no puede apagarlo, no vuelve atrás, y si la vuelta falla, lo deja como estaba. En ambos casos, Nexus mostrará la pausa con un botón para reanudarlo. Consultar la API de Render no despierta un servicio gratuito dormido; abrir su URL sí.
+
+## Lo que ya tienes
+
+He revisado los repos de GasolinaRadar y varios de los personales. Esto condiciona el diseño:
+
+- **GasolinaRadar-API** ya compila la imagen en GitHub, la publica en GHCR y la despliega en la Pi sin corte. `deploy-pre.yml` acepta una rama, tag o commit, y `deploy-prod.yml` acepta un tag. Nexus puede manejarlos tal como están.
+- **Los dos entornos comparten la misma Raspberry Pi 4 de 4 GB**, con un solo runner registrado en el repo de la API.
+- **GasolinaRadar-app** fija la URL de la API al compilar. La web de PRE no se puede promover a PRO: hay que compilarla otra vez para cada entorno.
+- **La app móvil** genera APK, AAB e IPA en una release de GitHub. Google Play y App Store siguen pendientes en su hoja de ruta.
+- **@gasolinaradar/collectors** está en la 1.11.1 en el repo y en npm, y la API usa `^1.11.1`.
+
+## Stack
+
+| Pieza | Elección | Motivo |
+| --- | --- | --- |
+| Web | Angular 22, instalable en el móvil | Es lo que usan tu admin y tu app |
+| API | TypeScript con Hono | Funciona igual en Cloudflare y en Node, así que cambiar de alojamiento no obliga a reescribirla |
+| Datos | SQLite (D1) con Drizzle | Poco volumen y sin servidor que mantener |
+| Tiempo real | Webhooks de GitHub y WebSocket | El estado cambia en pantalla sin recargar |
+| Pruebas | Vitest, Playwright y axe | Lógica, recorridos en móvil y accesibilidad |
+
+## Dónde se aloja
+
+Cloudflare gana por dos razones. Si la Pi cae, Nexus sigue en pie y puede avisarte. Además, la clave de Nexus puede escribir en todos tus repos, y en la Pi conviviría con un runner que ejecuta código de esos repos.
+
+El plan gratuito da 100.000 peticiones al día, pero solo 10 ms de CPU por petición. Si se queda corto, el plan de pago cuesta 5 USD al mes. La Raspberry queda como plan B.
+
+## Crecer gastando poco
+
+| Paso | Cuándo | Qué se hace | Coste |
+| --- | --- | --- | --- |
+| 1 | Ahora | Cloudflare gratuito | 0 € al mes |
+| 2 | Alguna operación necesita más de 10 ms de CPU o se agota un cupo diario | Plan de pago de Cloudflare, sin cambiar código | Desde 5 USD al mes |
+| 3 | Quieres salir de Cloudflare | Raspberry Pi 3 de 1 GB | Luz y mantenimiento |
+
+Los cupos gratuitos que importan son 100.000 peticiones al día, 5 millones de filas leídas y 100.000 escritas al día, y 500 MB por base de datos. Con unos 30 componentes consultados cada cinco minutos salen unas 8.600 consultas externas al día. El registro completo de cada ejecución se queda en GitHub, así que la base crece despacio.
+
+### Pasar a la Raspberry
+
+1. Poner Nexus en pausa y exportar la base: `npx wrangler d1 export nexus --remote --output=nexus.sql`.
+2. Crear un archivo SQLite en la Raspberry con esa exportación y comparar el número de filas de cada tabla.
+3. Arrancar la misma API en Node, dentro de un contenedor.
+4. Volver a poner las claves, que nunca viajan en la exportación.
+5. Apuntar el dominio y el webhook de GitHub a la Raspberry mediante un túnel.
+
+Para que esto siga siendo posible, el código respeta cuatro reglas:
+
+- La lógica no usa nada propio de Cloudflare: base de datos, tiempo real, tareas programadas y claves están detrás de una interfaz, con una versión para Cloudflare y otra para Node.
+- Solo se usa SQL que entienda SQLite normal, sin tablas virtuales, que D1 no sabe exportar.
+- Las pruebas de la API se ejecutan en los dos entornos.
+- La exportación y la carga se ensayan en la CI antes de la primera versión. La documentación de Cloudflare no garantiza la carga en SQLite normal, así que hay que comprobarlo.
+
+Lo que se pierde al salir es la recuperación de la base a cualquier momento de los últimos 7 días, que habría que sustituir por copias diarias. Además, si la Raspberry cae, Nexus cae con ella.
+
+## Acceso y permisos
+
+- **Entrada:** inicio de sesión con GitHub, solo para usuarios dados de alta en Nexus. Hoy, solo tú. Desplegar en PRO exige haber entrado en las últimas 12 horas.
+- **Permisos de la App:** escritura en Actions, contenido, workflows, pull requests, secretos y despliegues; lectura del resto.
+- **Tokens:** se piden para cada operación y caducan en una hora.
+- **Confirmación de PRO:** la comprueba el servidor, no solo la pantalla.
+
+## Secretos
+
+- **De los proyectos:** el navegador los cifra con la clave pública del repo y Nexus los envía a GitHub Actions. Nexus guarda el nombre y la fecha, nunca el valor.
+- **De Nexus:** la clave de la App, la del correo y la que cifra las conexiones van en los secretos de Cloudflare.
+- **De las conexiones:** el token de Vercel y la clave de Render se guardan cifrados en la base de datos y no se vuelven a mostrar. En Vercel, el token puede limitarse a un equipo o proyecto y tener caducidad; en Render, la clave puede limitarse a leer y modificar servicios y a desplegar. El permiso de modificar hace falta para pausar el despliegue automático.
+- **Por entorno:** en un repo privado, los secretos por entorno requieren GitHub Pro. Con el plan Free usaré nombres terminados en `_PRE` y `_PRO`.
+- **El `.env` de la Pi** se queda donde está. Nexus no lo lee ni lo modifica.
+
+## Estado
+
+GitHub manda en ejecuciones y código. Nexus guarda proyectos, entornos, despliegues, aprobaciones, reglas, programaciones y avisos. Cada despliegue registra versión, commit, entorno, ejecución, resultado y a qué versión sustituyó.
+
+Si se pierde un webhook, una revisión cada cinco minutos corrige el estado.
+
+## Despliegue, aprobación y rollback
+
+1. Nexus revisa las condiciones: CI en verde, versión existente, secretos presentes y ningún despliegue en curso.
+2. Lanza el workflow de PRE y sigue la ejecución por su identificador.
+3. Con PRE correcto, espera tu aprobación en Nexus.
+4. Lanza PRO tras la confirmación escrita.
+
+«Volver a esta versión» cambia según el destino:
+
+| Destino | Cómo vuelve | Límite |
+| --- | --- | --- |
+| Docker | Despliega la imagen de esa versión | La API conserva 5 versiones; las anteriores se compilan de nuevo |
+| Vercel | Vuelta instantánea | En el plan Hobby, solo a la inmediatamente anterior; el resto se compila de nuevo |
+| Render | Reactiva la versión anterior | En Hobby, hasta 5 versiones; en servicios gratuitos, 7 días |
+| Móvil | Marca como vigente una release anterior | No desinstala lo que ya está en los teléfonos |
+| npm | Mueve la etiqueta `latest` | La versión publicada no se retira |
+
+Ningún rollback deshace cambios en la base de datos.
+
+## Plantillas
+
+Cada plantilla es una carpeta con sus campos, secretos, comprobaciones y workflows. Añadir una nueva no obliga a tocar el resto de Nexus. Los archivos generados llevan la versión de la plantilla, y Nexus propone una PR cuando hay una más nueva.
+
+## Límites que conviene conocer
+
+- **Registro en vivo:** verás cada etapa y paso al momento, pero GitHub no entrega el texto del registro hasta que termina el trabajo. Mientras tanto habrá un enlace a GitHub.
+- **Minutos de Actions:** GitHub Free incluye 12 USD al mes para repos privados. Son unos 2.000 minutos de Linux o 190 de macOS, así que compilar iOS conviene solo en releases. Los runners propios no gastan cuota.
+- **npm:** publicar sin token es posible con trusted publishing desde máquinas de GitHub. Las configuraciones nuevas dejan la versión en espera de una aprobación tuya en npm, salvo que permitas la publicación directa. Por eso primero llega el aviso y al final el botón de publicar.
+- **Correo:** Resend gratuito permite 100 correos al día y 3.000 al mes.
+
+## Orden de construcción
+
+1. Diseño: 0.1 aprobado; 0.2, con proyectos agrupados y conexiones, pendiente de tu OK.
+2. Acceso, conexiones, proyectos y qué falta por desplegar o publicar, solo lectura.
+3. Desplegar, aprobar y volver atrás con GasolinaRadar-API, primero en PRE.
+4. Crear los workflows de un repo nuevo con las plantillas.
+5. Desplegar y volver atrás en Vercel y Render.
+6. Programados, reglas, avisos por correo y, al final, publicar en npm.
+
+## Preguntas abiertas
+
+- ¿En qué dominio vive Nexus?
+- ¿Tienes GitHub Free o Pro, y Vercel Hobby o Pro?
+- En la app móvil, ¿empezamos con PRO como release de GitHub y dejamos las tiendas para después?
+
+## Fuentes
+
+- GitHub: [entornos y revisores](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments), [permisos de las Apps](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps), [coste de Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [identificador al lanzar un workflow](https://github.blog/changelog/2026-02-19-workflow-dispatch-api-now-returns-run-ids), [seguridad de runners propios](https://docs.github.com/en/actions/reference/security/secure-use), [registros en curso, hilo de la comunidad](https://github.com/orgs/community/discussions/75518)
+- Cloudflare: [límites](https://developers.cloudflare.com/workers/platform/limits/), [precios](https://developers.cloudflare.com/workers/platform/pricing/)
+- [Vercel: vuelta instantánea](https://vercel.com/docs/instant-rollback)
+- [npm: trusted publishing](https://docs.npmjs.com/trusted-publishers)
+- Render: [volver atrás](https://render.com/docs/rollbacks), [volver atrás por API](https://api-docs.render.com/reference/rollback-deploy), [despliegues](https://render.com/docs/deploys), [claves](https://render.com/docs/api-keys), [servicios gratuitos](https://render.com/docs/free), [webhooks](https://render.com/docs/webhooks)
+- D1: [límites](https://developers.cloudflare.com/d1/platform/limits/), [exportar datos](https://developers.cloudflare.com/d1/best-practices/import-export-data/)
+- Vercel: [tokens](https://vercel.com/docs/accounts/access-tokens)
+- [Resend: cuotas](https://resend.com/docs/knowledge-base/account-quotas-and-limits)
+- Tus repos: [despliegue de la API](https://github.com/ElMaxter99/GasolinaRadar-API/blob/develop/docs/despliegue.md), [runner de la Pi](https://github.com/ElMaxter99/GasolinaRadar-API/blob/develop/docs/ci-runner-self-hosted.md)
