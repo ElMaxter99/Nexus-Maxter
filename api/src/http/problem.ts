@@ -1,0 +1,33 @@
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
+
+const statuses = {
+  invalidRequest: 400,
+  invalidCredentials: 401,
+  invalidCode: 401,
+  signedOut: 401,
+  confirmationRequired: 403,
+  forbidden: 403,
+  notFound: 404,
+  alreadyDone: 409,
+  emailNotVerified: 409,
+  emailTaken: 409,
+  mailNotConfigured: 409,
+  usernameTaken: 409,
+  tooManyAttempts: 429,
+  mailRejected: 502,
+} as const satisfies Record<string, ContentfulStatusCode>;
+
+export type ProblemCode = keyof typeof statuses;
+
+export class Problem extends Error {
+  constructor(
+    readonly code: ProblemCode,
+    readonly details: { attemptsLeft?: number; retryAfterSeconds?: number; reason?: string } = {},
+  ) {
+    super(code);
+  }
+
+  get status() {
+    return statuses[this.code];
+  }
+}

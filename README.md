@@ -19,4 +19,20 @@ npm run rehearse:move
 
 `npm test` ejecuta las pruebas de la API en Node y en el entorno de Cloudflare. `npm run rehearse:move` ensaya el paso de la base de datos de Cloudflare a un SQLite normal.
 
-`npm start -w api` arranca la API en Node, con los datos en `nexus.sqlite` o en la ruta de `DATABASE_PATH`.
+`npm start -w api` arranca la API en Node, con los datos en `nexus.sqlite` o en la ruta de `DATABASE_PATH`. Necesita tres variables, que en Cloudflare van en los secretos y en local, en `api/.dev.vars`:
+
+| Variable | Contenido |
+| --- | --- |
+| `CREDENTIALS_KEY` | Cifra las credenciales guardadas. `openssl rand -base64 32` |
+| `ACCESS_KEY` | Protege contraseñas, códigos y sesiones. `openssl rand -base64 32` |
+| `APP_ORIGIN` | Dirección de la web, por ejemplo `https://nexus.example.com` |
+
+Cambiar `ACCESS_KEY` invalida todas las contraseñas y sesiones. En la Raspberry, `BEHIND_PROXY=true` si hay un proxy delante.
+
+## Primeras cuentas
+
+```bash
+ACCESS_KEY=… npm run accounts:create -w api -- --superadmin nombre=correo --user nombre=correo --remote
+```
+
+Muestra un código de un solo uso para el superadmin, válido 24 horas. Repetirlo da un código nuevo sin tocar las cuentas. Sin `--remote` usa la base local de Cloudflare, y con `--sqlite ruta`, un archivo.

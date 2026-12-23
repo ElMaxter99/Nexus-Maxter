@@ -9,7 +9,7 @@ export default defineConfig({
     projects: [
       {
         resolve: { alias: { '#test-database': path('test/runtime/node.ts') } },
-        test: { name: 'node', include: ['test/**/*.test.ts'] },
+        test: { name: 'node', include: ['test/**/*.test.ts', 'test/**/*.node-test.ts'] },
       },
       {
         resolve: { alias: { '#test-database': path('test/runtime/workers.ts') } },

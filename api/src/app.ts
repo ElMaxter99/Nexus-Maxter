@@ -1,13 +1,20 @@
 import { sql } from 'drizzle-orm';
 import { Hono } from 'hono';
-import type { Database } from './db/database';
+import { bodyLimit } from 'hono/body-limit';
+import { accountRoutes } from './account/routes';
+import { adminRoutes } from './admin/routes';
+import { authRoutes } from './auth/routes';
+import { Problem } from './http/problem';
+import type { Services } from './services';
 
-export function createApp(database: Database) {
+const MAX_BODY_BYTES = 32_000;
+
+export function createApp(services: Services) {
   const app = new Hono();
 
   app.get('/health', async (context) => {
     try {
-      await database.run(sql`select 1`);
+      await services.database.run(sql`select 1`);
       return context.json({ status: 'ok' });
     } catch (error) {
       console.error('Database unavailable', error);
@@ -15,5 +22,33 @@ export function createApp(database: Database) {
     }
   });
 
+  app.use('/api/*', async (context, next) => {
+    const reading = context.req.method === 'GET' || context.req.method === 'HEAD';
+    if (!reading && context.req.header('origin') !== services.origin) {
+      throw new Problem('forbidden');
+    }
+    await next();
+    context.header('Cache-Control', 'no-store');
+  });
+  app.use('/api/*', bodyLimit({ maxSize: MAX_BODY_BYTES, onError: rejectBody }));
+  app.route('/api/auth', authRoutes(services));
+  app.route('/api/account', accountRoutes(services));
+  app.route('/api/admin', adminRoutes(services));
+
+  app.notFound((context) => context.json({ code: 'notFound' }, 404));
+  app.onError((error, context) => {
+    if (!(error instanceof Problem)) {
+      console.error(error);
+      return context.json({ code: 'unexpected' }, 500);
+    }
+    const { retryAfterSeconds } = error.details;
+    if (retryAfterSeconds) context.header('Retry-After', String(retryAfterSeconds));
+    return context.json({ code: error.code, ...error.details }, error.status);
+  });
+
   return app;
+}
+
+function rejectBody(): never {
+  throw new Problem('invalidRequest');
 }
