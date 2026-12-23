@@ -1,0 +1,6 @@
+{
+  "files": { "includes": ["**", "!api/migrations", "!**/dist", "!**/.wrangler"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "linter": { "rules": { "complexity": { "useLiteralKeys": "off" } } },
+  "javascript": { "formatter": { "quoteStyle": "single" } }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "nexus",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "api"
+  ],
+  "scripts": {
+    "lint": "biome check api package.json biome.json",
+    "typecheck": "npm run typecheck -w api",
+    "test": "npm test -w api",
+    "rehearse:move": "npm run rehearse:move -w api",
+    "db:check": "npm run db:check -w api",
+    "build": "npm run build -w api"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12"
+  }
+}

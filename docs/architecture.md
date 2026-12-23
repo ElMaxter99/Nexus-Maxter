@@ -13,7 +13,7 @@ Nexus será una web en Angular con una API pequeña, alojada en Cloudflare con u
 | 5 | Workflows generados | Archivos completos dentro de cada repo | Workflows compartidos desde un repo central |
 | 6 | Docker en la Pi | Un runner por repo privado; los repos públicos despliegan desde el repo privado de Nexus | Runner propio también en repos públicos, que GitHub desaconseja |
 | 7 | Publicación en npm | Trusted publishing, sin token guardado | Token de npm como secreto del repo |
-| 8 | Correo | Resend | SMTP propio |
+| 8 | Correo | Resend o SMTP, a elegir en la configuración | Fijar uno solo en el código |
 
 ## Cómo encajan las piezas
 
@@ -27,7 +27,7 @@ Vercel y Render son la excepción: Nexus llama a su API con la credencial de tu 
 
 | Pieza | Qué es | Ejemplo |
 | --- | --- | --- |
-| Usuario | Quien entra en Nexus. Se identifica con GitHub | Maxter |
+| Usuario | Quien entra en Nexus. Tiene su propia cuenta, con contraseña y segundo factor | Maxter |
 | Conexión | Una cuenta externa de ese usuario | GitHub (ElMaxter99 y gasolinaradar), Vercel, Render, npm |
 | Proyecto | Un grupo de componentes con un nombre | GasolinaRadar, Castellón Comercio |
 | Componente | Un repositorio con su destino y sus entornos | GasolinaRadar-API en la Raspberry, con PRE y PRO |
@@ -48,11 +48,17 @@ Nexus guarda el commit desplegado en cada entorno y lo compara con la rama que a
 | Conexión | Qué hará Nexus | Límite |
 | --- | --- | --- |
 | GitHub | Lanzar workflows, leer su estado y abrir PR | Solo los repos donde instales la App |
-| Vercel | Ver qué hay en PRO, pasar una versión a PRO y volver atrás | En Hobby se vuelve solo a la versión anterior |
+| Vercel | Ver qué hay en PRO, pasar una versión a PRO y volver atrás | Con el plan gratuito se vuelve al instante solo a la versión anterior; las demás se compilan de nuevo |
 | Render | Ver qué hay en PRO, desplegar un commit y volver atrás | En Hobby conserva 5 versiones; en servicios gratuitos caducan a los 7 días |
 | npm | Leer versiones públicas, sin credencial | Publicar desde Nexus queda para el final |
 
 Render solo envía avisos automáticos en su plan Pro, así que Nexus consultará su API: cada pocos segundos durante un despliegue y cada cinco minutos el resto del tiempo. En Vercel, volver atrás pausa el despliegue automático. En Render no se pausa al hacerlo por su API, así que Nexus lo apaga justo antes; si no puede apagarlo, no vuelve atrás, y si la vuelta falla, lo deja como estaba. En ambos casos, Nexus mostrará la pausa con un botón para reanudarlo. Consultar la API de Render no despierta un servicio gratuito dormido; abrir su URL sí.
+
+### Cómo se identifica cada versión
+
+Cada versión tiene número, fecha, commit y la lista de funciones y arreglos que añadió, sacada de los títulos de sus PR. Si no hay PR, se usan los mensajes de los commits. El número es el tag del repositorio; si el componente no tiene tags, Nexus numera sus despliegues en orden. Antes de desplegar se ve qué se añade, y antes de volver atrás, qué se quita.
+
+En Vercel, cada despliegue conserva su propia dirección, así que una versión antigua se puede abrir sin volver a ella. Por defecto dura 30 días, y las tres últimas de producción se conservan siempre. Después caduca y hay que compilarla de nuevo.
 
 ## Lo que ya tienes
 
@@ -103,13 +109,17 @@ Para que esto siga siendo posible, el código respeta cuatro reglas:
 - La lógica no usa nada propio de Cloudflare: base de datos, tiempo real, tareas programadas y claves están detrás de una interfaz, con una versión para Cloudflare y otra para Node.
 - Solo se usa SQL que entienda SQLite normal, sin tablas virtuales, que D1 no sabe exportar.
 - Las pruebas de la API se ejecutan en los dos entornos.
-- La exportación y la carga se ensayan en la CI antes de la primera versión. La documentación de Cloudflare no garantiza la carga en SQLite normal, así que hay que comprobarlo.
+- La exportación y la carga se ensayan en la CI antes de la primera versión. La documentación de Cloudflare no garantiza la carga en SQLite normal, así que se comprueba en cada PR con `npm run rehearse:move`. La carga se hace con las referencias entre tablas desactivadas y se revisan al terminar.
 
 Lo que se pierde al salir es la recuperación de la base a cualquier momento de los últimos 7 días, que habría que sustituir por copias diarias. Además, si la Raspberry cae, Nexus cae con ella.
 
 ## Acceso y permisos
 
-- **Entrada:** inicio de sesión con GitHub, solo para usuarios dados de alta en Nexus. Hoy, solo tú. Desplegar en PRO exige haber entrado en las últimas 12 horas.
+- **Entrada:** cuenta propia de Nexus, con usuario o correo y contraseña, o con un código de un solo uso enviado al correo. No hay registro público. Desplegar en PRO pide de nuevo el código si han pasado más de 12 horas desde la entrada.
+- **Segundo factor:** app de autenticación o código por correo, con códigos de recuperación.
+- **Contraseña:** el navegador hace el cálculo pesado que la protege y el servidor guarda solo un resumen con clave. Así cabe en los 10 ms del plan gratuito, y una copia robada de la base no la revela.
+- **Superadmin:** gestiona usuarios, integraciones y correo. No ve los proyectos ni las credenciales de los demás.
+- **Primeras cuentas:** un script crea un usuario y un superadmin a partir de dos correos que recibe como parámetros. El superadmin entra con un código de un solo uso, define su contraseña y configura el correo; el usuario recibe una invitación.
 - **Permisos de la App:** escritura en Actions, contenido, workflows, pull requests, secretos y despliegues; lectura del resto.
 - **Tokens:** se piden para cada operación y caducan en una hora.
 - **Confirmación de PRO:** la comprueba el servidor, no solo la pantalla.
@@ -117,8 +127,8 @@ Lo que se pierde al salir es la recuperación de la base a cualquier momento de 
 ## Secretos
 
 - **De los proyectos:** el navegador los cifra con la clave pública del repo y Nexus los envía a GitHub Actions. Nexus guarda el nombre y la fecha, nunca el valor.
-- **De Nexus:** la clave de la App, la del correo y la que cifra las conexiones van en los secretos de Cloudflare.
-- **De las conexiones:** el token de Vercel y la clave de Render se guardan cifrados en la base de datos y no se vuelven a mostrar. En Vercel, el token puede limitarse a un equipo o proyecto y tener caducidad; en Render, la clave puede limitarse a leer y modificar servicios y a desplegar. El permiso de modificar hace falta para pausar el despliegue automático.
+- **De Nexus:** la clave de la App y la que cifra las conexiones van en los secretos de Cloudflare. La del correo la pone el superadmin y se guarda cifrada en la base de datos.
+- **De las conexiones:** GitHub y Vercel se conectan con «Continuar con…», y Render, con una clave. Un token de Vercel queda como alternativa. Tokens y claves se guardan cifrados en la base de datos y no se vuelven a mostrar. En Vercel, el token puede limitarse a un equipo o proyecto y tener caducidad; en Render, la clave puede limitarse a leer y modificar servicios y a desplegar. El permiso de modificar hace falta para pausar el despliegue automático.
 - **Por entorno:** en un repo privado, los secretos por entorno requieren GitHub Pro. Con el plan Free usaré nombres terminados en `_PRE` y `_PRO`.
 - **El `.env` de la Pi** se queda donde está. Nexus no lo lee ni lo modifica.
 
@@ -140,7 +150,7 @@ Si se pierde un webhook, una revisión cada cinco minutos corrige el estado.
 | Destino | Cómo vuelve | Límite |
 | --- | --- | --- |
 | Docker | Despliega la imagen de esa versión | La API conserva 5 versiones; las anteriores se compilan de nuevo |
-| Vercel | Vuelta instantánea | En el plan Hobby, solo a la inmediatamente anterior; el resto se compila de nuevo |
+| Vercel | Vuelta instantánea | Con el plan gratuito, solo a la inmediatamente anterior; el resto se compila de nuevo |
 | Render | Reactiva la versión anterior | En Hobby, hasta 5 versiones; en servicios gratuitos, 7 días |
 | Móvil | Marca como vigente una release anterior | No desinstala lo que ya está en los teléfonos |
 | npm | Mueve la etiqueta `latest` | La versión publicada no se retira |
@@ -160,7 +170,7 @@ Cada plantilla es una carpeta con sus campos, secretos, comprobaciones y workflo
 
 ## Orden de construcción
 
-1. Diseño: 0.1 aprobado; 0.2, con proyectos agrupados y conexiones, pendiente de tu OK.
+1. Diseño: 0.1, 0.2 y 0.3 aprobados.
 2. Acceso, conexiones, proyectos y qué falta por desplegar o publicar, solo lectura.
 3. Desplegar, aprobar y volver atrás con GasolinaRadar-API, primero en PRE.
 4. Crear los workflows de un repo nuevo con las plantillas.
@@ -170,14 +180,14 @@ Cada plantilla es una carpeta con sus campos, secretos, comprobaciones y workflo
 ## Preguntas abiertas
 
 - ¿En qué dominio vive Nexus?
-- ¿Tienes GitHub Free o Pro, y Vercel Hobby o Pro?
+- ¿Tienes GitHub Free o Pro?
 - En la app móvil, ¿empezamos con PRO como release de GitHub y dejamos las tiendas para después?
 
 ## Fuentes
 
 - GitHub: [entornos y revisores](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments), [permisos de las Apps](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps), [coste de Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [identificador al lanzar un workflow](https://github.blog/changelog/2026-02-19-workflow-dispatch-api-now-returns-run-ids), [seguridad de runners propios](https://docs.github.com/en/actions/reference/security/secure-use), [registros en curso, hilo de la comunidad](https://github.com/orgs/community/discussions/75518)
 - Cloudflare: [límites](https://developers.cloudflare.com/workers/platform/limits/), [precios](https://developers.cloudflare.com/workers/platform/pricing/)
-- [Vercel: vuelta instantánea](https://vercel.com/docs/instant-rollback)
+- [Vercel: vuelta instantánea](https://vercel.com/docs/instant-rollback), [cuánto se conserva cada despliegue](https://vercel.com/docs/deployment-retention), [integraciones](https://vercel.com/docs/integrations/create-integration)
 - [npm: trusted publishing](https://docs.npmjs.com/trusted-publishers)
 - Render: [volver atrás](https://render.com/docs/rollbacks), [volver atrás por API](https://api-docs.render.com/reference/rollback-deploy), [despliegues](https://render.com/docs/deploys), [claves](https://render.com/docs/api-keys), [servicios gratuitos](https://render.com/docs/free), [webhooks](https://render.com/docs/webhooks)
 - D1: [límites](https://developers.cloudflare.com/d1/platform/limits/), [exportar datos](https://developers.cloudflare.com/d1/best-practices/import-export-data/)
