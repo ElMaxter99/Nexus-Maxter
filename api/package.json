@@ -1,0 +1,33 @@
+{
+  "name": "@nexus/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "rehearse:move": "tsx scripts/rehearse-move.ts",
+    "db:check": "drizzle-kit check && drizzle-kit generate --name drift && test -z \"$(git status --porcelain -- migrations)\"",
+    "build": "wrangler deploy --dry-run",
+    "start": "tsx src/runtime/node.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "better-sqlite3": "^13.2.0",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.5",
+    "semver": "^7.8.6",
+    "tsx": "^4.23.16"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^24",
+    "@types/semver": "^7.8.0",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^6",
+    "vitest": "4.1.12",
+    "wrangler": "^4.177.0"
+  }
+}

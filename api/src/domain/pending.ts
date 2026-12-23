@@ -1,0 +1,59 @@
+import semver from 'semver';
+
+export type CommitComparison = {
+  status: 'identical' | 'ahead' | 'behind' | 'diverged';
+  aheadBy: number;
+};
+
+export type DeploymentState =
+  | { kind: 'unknown' }
+  | { kind: 'neverDeployed' }
+  | { kind: 'upToDate' }
+  | { kind: 'pending'; commits: number }
+  | { kind: 'newerThanBranch' }
+  | { kind: 'diverged'; commits: number };
+
+export function deploymentState(
+  deployedCommit: string | null,
+  comparison: CommitComparison | null,
+): DeploymentState {
+  if (!deployedCommit) return { kind: 'neverDeployed' };
+  if (!comparison) return { kind: 'unknown' };
+  switch (comparison.status) {
+    case 'identical':
+      return { kind: 'upToDate' };
+    case 'ahead':
+      return { kind: 'pending', commits: comparison.aheadBy };
+    case 'behind':
+      return { kind: 'newerThanBranch' };
+    case 'diverged':
+      return { kind: 'diverged', commits: comparison.aheadBy };
+  }
+}
+
+export type PackageVersions = {
+  repository: string | null;
+  published: string | null;
+  commitsSincePublished: number | null;
+};
+
+export type PublicationState =
+  | { kind: 'unknown' }
+  | { kind: 'neverPublished' }
+  | { kind: 'upToDate' }
+  | { kind: 'readyToPublish'; version: string }
+  | { kind: 'needsNewVersion'; commits: number }
+  | { kind: 'newerThanRepository'; version: string };
+
+export function publicationState(versions: PackageVersions): PublicationState {
+  const repository = semver.valid(versions.repository);
+  if (!repository) return { kind: 'unknown' };
+  if (versions.published === null) return { kind: 'neverPublished' };
+  const published = semver.valid(versions.published);
+  if (!published) return { kind: 'unknown' };
+  if (semver.gt(repository, published)) return { kind: 'readyToPublish', version: repository };
+  if (semver.lt(repository, published)) return { kind: 'newerThanRepository', version: published };
+  if (versions.commitsSincePublished === null) return { kind: 'unknown' };
+  if (versions.commitsSincePublished === 0) return { kind: 'upToDate' };
+  return { kind: 'needsNewVersion', commits: versions.commitsSincePublished };
+}
