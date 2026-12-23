@@ -54,7 +54,7 @@ export function invitationMessage({
       { label: 'Usuario', value: username },
       { label: 'Caduca', value: `Mañana, ${time(expiresAt)}` },
     ],
-    button: { label: 'Entrar', url: `${origin}/codigo?usuario=${encodeURIComponent(username)}` },
+    button: { label: 'Entrar', url: `${origin}/code?user=${encodeURIComponent(username)}` },
   });
 }
 
