@@ -52,7 +52,7 @@ Nexus guarda el commit desplegado en cada entorno y lo compara con la rama que a
 | Render | Ver qué hay en PRO, desplegar un commit y volver atrás | En Hobby conserva 5 versiones; en servicios gratuitos caducan a los 7 días |
 | npm | Leer versiones públicas, sin credencial | Publicar desde Nexus queda para el final |
 
-Render solo envía avisos automáticos en su plan Pro, así que Nexus consultará su API: cada pocos segundos durante un despliegue y cada cinco minutos el resto del tiempo. Tanto en Vercel como en Render, volver atrás pausa el despliegue automático, y Nexus lo mostrará con un botón para reanudarlo. Consultar la API de Render no despierta un servicio gratuito dormido; abrir su URL sí.
+Render solo envía avisos automáticos en su plan Pro, así que Nexus consultará su API: cada pocos segundos durante un despliegue y cada cinco minutos el resto del tiempo. En Vercel, volver atrás pausa el despliegue automático. En Render no se pausa al hacerlo por su API, así que Nexus lo apaga justo antes; si no puede apagarlo, no vuelve atrás, y si la vuelta falla, lo deja como estaba. En ambos casos, Nexus mostrará la pausa con un botón para reanudarlo. Consultar la API de Render no despierta un servicio gratuito dormido; abrir su URL sí.
 
 ## Lo que ya tienes
 
@@ -118,7 +118,7 @@ Lo que se pierde al salir es la recuperación de la base a cualquier momento de 
 
 - **De los proyectos:** el navegador los cifra con la clave pública del repo y Nexus los envía a GitHub Actions. Nexus guarda el nombre y la fecha, nunca el valor.
 - **De Nexus:** la clave de la App, la del correo y la que cifra las conexiones van en los secretos de Cloudflare.
-- **De las conexiones:** el token de Vercel y la clave de Render se guardan cifrados en la base de datos y no se vuelven a mostrar. En Vercel, el token puede limitarse a un equipo o proyecto y tener caducidad; en Render, la clave puede limitarse a leer servicios y desplegar.
+- **De las conexiones:** el token de Vercel y la clave de Render se guardan cifrados en la base de datos y no se vuelven a mostrar. En Vercel, el token puede limitarse a un equipo o proyecto y tener caducidad; en Render, la clave puede limitarse a leer y modificar servicios y a desplegar. El permiso de modificar hace falta para pausar el despliegue automático.
 - **Por entorno:** en un repo privado, los secretos por entorno requieren GitHub Pro. Con el plan Free usaré nombres terminados en `_PRE` y `_PRO`.
 - **El `.env` de la Pi** se queda donde está. Nexus no lo lee ni lo modifica.
 
@@ -179,7 +179,7 @@ Cada plantilla es una carpeta con sus campos, secretos, comprobaciones y workflo
 - Cloudflare: [límites](https://developers.cloudflare.com/workers/platform/limits/), [precios](https://developers.cloudflare.com/workers/platform/pricing/)
 - [Vercel: vuelta instantánea](https://vercel.com/docs/instant-rollback)
 - [npm: trusted publishing](https://docs.npmjs.com/trusted-publishers)
-- Render: [volver atrás](https://render.com/docs/rollbacks), [despliegues](https://render.com/docs/deploys), [claves](https://render.com/docs/api-keys), [servicios gratuitos](https://render.com/docs/free), [webhooks](https://render.com/docs/webhooks)
+- Render: [volver atrás](https://render.com/docs/rollbacks), [volver atrás por API](https://api-docs.render.com/reference/rollback-deploy), [despliegues](https://render.com/docs/deploys), [claves](https://render.com/docs/api-keys), [servicios gratuitos](https://render.com/docs/free), [webhooks](https://render.com/docs/webhooks)
 - D1: [límites](https://developers.cloudflare.com/d1/platform/limits/), [exportar datos](https://developers.cloudflare.com/d1/best-practices/import-export-data/)
 - Vercel: [tokens](https://vercel.com/docs/accounts/access-tokens)
 - [Resend: cuotas](https://resend.com/docs/knowledge-base/account-quotas-and-limits)
