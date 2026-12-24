@@ -76,7 +76,7 @@ El comando lo ejecutas tú en otra terminal. El agente comprueba el avance con `
 | El token no llega a Workers y D1 | Créalo de nuevo con los dos permisos en *Edit* y limitado a la cuenta que elegiste |
 | El entorno `production` admite otras ramas | Deja solo `master` en la página que indica |
 | La CI de master no está en verde | Espera a que termine o corrige el fallo |
-| El despliegue ha fallado | Abre el enlace que muestra: ahí está el motivo |
+| El despliegue ha fallado | Abre el enlace que muestra: ahí está el motivo. Si es el token de Cloudflare, repite el comando y responde que sí a cambiarlo |
 | Hay varias cuentas de Cloudflare | Ejecuta `CLOUDFLARE_ACCOUNT_ID=<id> npm run setup:check` |
 
 Si lo dejas antes de entrar como superadmin, al repetirlo cambia las claves que todavía no protegen nada y te avisa: guarda las nuevas en lugar de las anteriores. Una vez dentro, no las vuelve a tocar.

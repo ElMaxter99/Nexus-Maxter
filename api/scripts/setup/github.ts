@@ -12,6 +12,7 @@ type Deployment = {
   id: number;
   html_url: string;
   status: string;
+  conclusion: string | null;
   head_branch: string;
   head_sha: string;
 };
@@ -120,6 +121,10 @@ export class Repository {
 
   private lastCommit(): string {
     return read(`${this.api}/commits/${BRANCH}`).sha;
+  }
+
+  hasFailedDeployment(): boolean {
+    return this.lastDeployment()?.conclusion === 'failure';
   }
 
   async deploy() {
