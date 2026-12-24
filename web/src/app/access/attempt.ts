@@ -10,6 +10,8 @@ export class Attempt {
   private readonly lock = new Countdown();
   private readonly failure = signal<unknown>(undefined);
 
+  private service: string | undefined;
+
   readonly busy = signal(false);
   readonly locked = this.lock.running;
 
@@ -25,16 +27,17 @@ export class Attempt {
       return { kind: 'wait' as const, text: `Demasiados intentos. Espera ${this.lock.text()}` };
     const failure = this.failure();
     if (!failure || this.codeError() || isLock(failure)) return undefined;
-    return { kind: 'bad' as const, text: problemText(failure) };
+    return { kind: 'bad' as const, text: problemText(failure, this.service) };
   });
 
   clear() {
     this.failure.set(undefined);
   }
 
-  async run(action: () => Promise<unknown>): Promise<boolean> {
+  async run(action: () => Promise<unknown>, service?: string): Promise<boolean> {
     if (this.busy() || this.locked()) return false;
     this.clear();
+    this.service = service;
     this.busy.set(true);
     try {
       await action();

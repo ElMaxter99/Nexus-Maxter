@@ -7,7 +7,7 @@ import { Chrome } from './chrome';
   selector: 'nx-page',
   imports: [Icon, RouterLink],
   template: `
-    <div class="page" [class.form]="form()">
+    <div class="page" [class.form]="form()" [class.open]="form() === 'open'">
       <header class="page-header" [class.with-back]="back()">
         @if (back(); as link) {
           <a class="icon-button back" [routerLink]="link.path" aria-label="Volver">
@@ -30,7 +30,8 @@ import { Chrome } from './chrome';
 export class Page {
   readonly heading = input.required<string>();
   readonly back = input<{ path: string; label: string }>();
-  readonly form = input(false);
+  /** An open form lays its cards on the page instead of being a card itself. */
+  readonly form = input<boolean | 'open'>(false);
   readonly task = input(false);
 
   constructor() {

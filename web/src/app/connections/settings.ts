@@ -1,0 +1,88 @@
+import { Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { Api } from '../core/api';
+import { SessionStore } from '../core/session';
+import { displayName, plural } from '../core/text';
+import { ThemeStore, themes } from '../core/theme';
+import { Page } from '../shell/page';
+import { Badge } from '../ui/badge';
+import { Icon } from '../ui/icon';
+import { LoadError } from '../ui/load-error';
+import { createLoader } from '../ui/loader';
+import { Segments } from '../ui/segments';
+import { FirstSteps } from './first-steps';
+import { type Connection, providers } from './providers';
+
+@Component({
+  imports: [Badge, Icon, LoadError, Page, RouterLink, Segments],
+  template: `
+    <nx-page heading="Ajustes">
+      <div class="columns">
+        <div>
+          <a class="option" routerLink="/account">
+            <span class="tile round"><nx-icon name="user" [size]="24" /></span>
+            <span class="lines">
+              <span class="label-main">{{ displayName(user?.username ?? '') }}</span>
+              <span class="label-sub">{{ user?.email }}</span>
+            </span>
+            <nx-icon class="chevron" name="chevron" [size]="18" />
+          </a>
+        </div>
+        <div class="column">
+          <h2>Conexiones</h2>
+          @if (connections.value(); as all) {
+            <ul class="list">
+              @for (connection of all; track connection.provider) {
+                <li>
+                  <a class="row" [routerLink]="['/connections', connection.provider]">
+                    <span class="tile">
+                      <nx-icon [name]="providers[connection.provider].icon" [size]="19" />
+                    </span>
+                    <span class="lines">
+                      <span class="label-main">{{ providers[connection.provider].name }}</span>
+                      <span class="label-sub">{{ describe(connection) }}</span>
+                    </span>
+                    <nx-badge [kind]="connection.account ? 'ok' : 'off'">
+                      {{ connection.account ? 'Conectado' : 'Sin conectar' }}
+                    </nx-badge>
+                    <nx-icon class="chevron" name="chevron" [size]="18" />
+                  </a>
+                </li>
+              }
+            </ul>
+          } @else if (connections.failure()) {
+            <nx-load-error (retry)="connections.load()" />
+          } @else {
+            <span class="skeleton block" aria-busy="true"></span>
+          }
+          <h2>Tema</h2>
+          <nx-segments
+            label="Tema"
+            [options]="themes"
+            [value]="theme.current()"
+            (valueChange)="theme.choose($event)"
+          />
+        </div>
+      </div>
+    </nx-page>
+  `,
+})
+export class Settings {
+  private readonly api = inject(Api);
+  protected readonly user = inject(SessionStore).current()?.user;
+  protected readonly theme = inject(ThemeStore);
+  protected readonly themes = themes;
+  protected readonly providers = providers;
+  protected readonly displayName = displayName;
+  protected readonly connections = createLoader(() => this.api.get<Connection[]>('/connections'));
+
+  constructor() {
+    inject(FirstSteps).finish();
+  }
+
+  protected describe({ provider, account, accounts }: Connection) {
+    if (!account) return 'Sin conectar';
+    if (provider === 'github' && accounts) return plural(accounts, 'cuenta', 'cuentas');
+    return account;
+  }
+}

@@ -1,7 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { Icon } from './icon';
 
-const badgeIcons = {
+export const badgeIcons = {
   ok: 'check',
   run: 'spinner',
   wait: 'clock',

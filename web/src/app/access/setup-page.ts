@@ -21,7 +21,7 @@ import { SessionStore } from '../core/session';
 export class SetupPage {
   private readonly session = inject(SessionStore);
   readonly heading = input.required<string>();
-  readonly step = input.required<1 | 2>();
+  readonly step = input.required<1 | 2 | 3>();
   protected readonly steps = computed(() =>
     this.session.current()?.user.role === 'superadmin' ? [1, 2] : [1, 2, 3],
   );

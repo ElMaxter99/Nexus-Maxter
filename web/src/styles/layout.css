@@ -463,6 +463,30 @@ nx-page {
     border-radius: 0 0 14px 14px;
   }
 
+  .page.open .page-body {
+    max-width: 640px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .page.open .foot {
+    max-width: 640px;
+    margin-top: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .page.form .page-body > .button,
+  .column form > .button {
+    align-self: flex-start;
+  }
+
+  .page .foot:not(:has(> :not(.phone-only))) {
+    display: none;
+  }
+
   .page .foot > .button.primary {
     flex: none;
   }

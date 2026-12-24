@@ -1,6 +1,13 @@
 import { Injectable, signal } from '@angular/core';
 
 export type Theme = 'light' | 'dark' | 'system';
+
+export const themes: { value: Theme; label: string }[] = [
+  { value: 'light', label: 'Claro' },
+  { value: 'dark', label: 'Oscuro' },
+  { value: 'system', label: 'Sistema' },
+];
+
 const KEY = 'nexus.theme';
 
 @Injectable({ providedIn: 'root' })

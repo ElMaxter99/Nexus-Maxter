@@ -35,9 +35,11 @@ export class SessionStore {
   }
 
   async enter() {
+    const settingUp = this.current()?.stage === 'setup';
     const session = await this.refresh();
     if (this.unreachable()) throw new ApiProblem('offline');
-    await this.router.navigateByUrl(homeOf(session));
+    const connecting = settingUp && session?.stage === 'active' && session.user.role === 'user';
+    await this.router.navigateByUrl(connecting ? '/connections' : homeOf(session));
   }
 
   async leave() {
@@ -79,7 +81,7 @@ export function homeOf(session: Session | null) {
         ? '/setup/second-factor'
         : '/setup/app';
     case 'active':
-      return session.user.role === 'superadmin' ? '/users' : '/account';
+      return session.user.role === 'superadmin' ? '/users' : '/projects';
     default:
       return '/login';
   }

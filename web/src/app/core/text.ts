@@ -5,10 +5,13 @@ export function displayName(username: string) {
 }
 
 const messages: Partial<Record<string, string>> = {
+  authorizationExpired: 'La conexión ha caducado',
   emailTaken: 'Ya hay un usuario con ese correo',
   invalidCredentials: 'Usuario o contraseña incorrectos',
   invalidRequest: 'Revisa los datos',
   mailNotConfigured: 'Falta configurar el correo',
+  nameTaken: 'Ya existe otro con ese nombre',
+  notFound: 'Ya no existe',
   offline: 'Sin conexión con Nexus',
   usernameTaken: 'Ya hay un usuario con ese nombre',
 };
@@ -22,7 +25,13 @@ const mailReasons: Partial<Record<string, string>> = {
   quota: 'ha llegado al límite de envíos',
 };
 
-export function problemText(error: unknown, mailer = 'El correo') {
+const providerReasons: Partial<Record<string, string>> = {
+  credentials: 'no acepta el acceso',
+  permissions: 'no da permiso',
+  quota: 'ha llegado al límite de consultas',
+};
+
+export function problemText(error: unknown, service?: string) {
   if (!(error instanceof ApiProblem)) return 'Algo ha fallado';
   const { attemptsLeft, reason } = error.details;
   if (error.code === 'invalidCode') {
@@ -30,9 +39,31 @@ export function problemText(error: unknown, mailer = 'El correo') {
     return `Código incorrecto. ${attemptsLeft === 1 ? 'Queda 1 intento' : `Quedan ${attemptsLeft} intentos`}`;
   }
   if (error.code === 'mailRejected') {
-    return `${mailer} ${mailReasons[reason ?? ''] ?? 'rechaza el envío'}`;
+    return `${service ?? 'El correo'} ${mailReasons[reason ?? ''] ?? 'rechaza el envío'}`;
+  }
+  if (error.code === 'connectionInUse') return `${service ?? 'La conexión'} está en uso`;
+  if (error.code === 'providerRejected') {
+    return `${service ?? 'El proveedor'} ${providerReasons[reason ?? ''] ?? 'no responde'}`;
   }
   return messages[error.code] ?? 'Algo ha fallado';
+}
+
+export const plural = (count: number, one: string, many: string) =>
+  `${count} ${count === 1 ? one : many}`;
+
+export function since(value: string | Date, now = new Date()) {
+  const date = new Date(value);
+  const hour = time.format(date);
+  const oneOClock = date.getHours() === 1;
+  return relativeDay(value, now) === 'hoy'
+    ? `desde ${oneOClock ? 'la' : 'las'} ${hour}`
+    : `desde el ${relativeDay(value, now)}, ${hour}`.replace('el ayer', 'ayer');
+}
+
+export function elapsed(value: string | Date, now = new Date()) {
+  const minutes = Math.floor((now.getTime() - new Date(value).getTime()) / 60_000);
+  if (minutes < 1) return 'Ahora mismo';
+  return minutes < 60 ? `Hace ${minutes} min` : displayName(relativeTime(value, now));
 }
 
 const time = new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' });

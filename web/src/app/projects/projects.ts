@@ -1,0 +1,126 @@
+import { Component, computed, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { Api } from '../core/api';
+import { elapsed, plural } from '../core/text';
+import { Page } from '../shell/page';
+import { Badge } from '../ui/badge';
+import { Icon } from '../ui/icon';
+import { LoadError } from '../ui/load-error';
+import { createLoader } from '../ui/loader';
+import { TargetIcon } from '../ui/target-icon';
+import { CheckFailures } from './check-failures';
+import { type ProjectSummary, summaryBadges, targetsOf } from './project-details';
+import { Refresher } from './refresher';
+
+@Component({
+  imports: [Badge, CheckFailures, Icon, LoadError, Page, RouterLink, TargetIcon],
+  template: `
+    <nx-page heading="Proyectos">
+      @if (!projects.failure() && projects.value()?.length !== 0) {
+        <ng-container action>
+          <a class="icon-button filled phone-only" routerLink="new" aria-label="Nuevo proyecto">
+            <nx-icon name="plus" [size]="22" />
+          </a>
+          <a class="button primary wide-only" routerLink="new">
+            <nx-icon name="plus" [size]="18" />
+            Nuevo proyecto
+          </a>
+        </ng-container>
+      }
+      @if (projects.value(); as all) {
+        <nx-check-failures
+          kind="wait"
+          [targets]="failing().targets"
+          [busy]="refresher.pending().size > 0"
+          (retry)="retry()"
+        />
+        @if (cards(); as cards) {
+          @if (cards.length) {
+            <ul class="cards">
+              @for (project of cards; track project.id) {
+                <li>
+                  <a class="card project" [routerLink]="[project.id]">
+                    <span class="identity-row">
+                      <span class="lines">
+                        <span class="label-main title">{{ project.name }}</span>
+                        <span class="label-sub">{{ project.detail }}</span>
+                      </span>
+                      <nx-icon class="chevron" name="chevron" [size]="18" />
+                    </span>
+                    @if (project.targets.length) {
+                      <span class="tiles">
+                        @for (target of project.targets; track target) {
+                          <nx-target-icon [target]="target" [small]="true" />
+                        }
+                      </span>
+                      <span class="badges">
+                        @for (badge of project.badges; track badge.label) {
+                          <nx-badge [kind]="badge.kind">{{ badge.label }}</nx-badge>
+                        }
+                      </span>
+                    }
+                  </a>
+                </li>
+              }
+            </ul>
+          } @else {
+            <div class="empty">
+              <span class="emblem accent"><nx-icon name="package" [size]="32" /></span>
+              <h2>Sin proyectos</h2>
+              <a class="button primary" routerLink="new">
+                <nx-icon name="plus" [size]="18" />
+                Crear proyecto
+              </a>
+            </div>
+          }
+        }
+      } @else if (projects.failure()) {
+        <nx-load-error text="No se han podido cargar" (retry)="projects.load()" />
+      } @else {
+        <ul class="cards" aria-busy="true">
+          @for (card of [1, 2, 3]; track card) {
+            <li class="card project">
+              <span class="skeleton text"></span>
+              <span class="skeleton text short"></span>
+              <span class="tiles">
+                @for (tile of [1, 2, 3]; track tile) {
+                  <span class="skeleton tile"></span>
+                }
+              </span>
+              <span class="skeleton pill"></span>
+            </li>
+          }
+        </ul>
+      }
+    </nx-page>
+  `,
+})
+export class Projects {
+  private readonly api = inject(Api);
+  protected readonly refresher = new Refresher();
+  protected readonly projects = createLoader(() => this.api.get<ProjectSummary[]>('/projects'));
+  protected readonly failing = computed(() => {
+    const components = (this.projects.value() ?? []).flatMap((project) => project.components);
+    const failing = components.filter(({ checkFailure }) => checkFailure);
+    return { ids: failing.map(({ id }) => id), targets: failing.map(({ target }) => target) };
+  });
+  protected readonly cards = computed(() =>
+    this.projects.value()?.map(({ id, name, lastActivityAt, components }) => ({
+      id,
+      name,
+      targets: targetsOf(components),
+      badges: summaryBadges(components),
+      detail: [
+        components.length
+          ? plural(components.length, 'componente', 'componentes')
+          : 'Sin componentes',
+        ...(lastActivityAt ? [elapsed(lastActivityAt)] : []),
+      ].join(' · '),
+    })),
+  );
+
+  protected async retry() {
+    await this.refresher.refresh(this.failing().ids, () => {});
+    await this.projects.load();
+  }
+}
