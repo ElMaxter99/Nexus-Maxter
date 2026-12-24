@@ -23,10 +23,12 @@ Con «Only on this account», la App solo se puede instalar en la cuenta que la 
 | Permiso | Acceso |
 | --- | --- |
 | Actions, Contents, Deployments, Pull requests, Secrets, Workflows | Lectura y escritura |
-| Checks, Commit statuses, Metadata | Lectura |
+| Administration, Checks, Commit statuses, Metadata | Lectura |
 | Organization: Members | Lectura |
 
 Members sirve para saber si quien conecta administra la organización. Nexus solo acepta la cuenta propia y las organizaciones que administra; las demás se ignoran, aunque tenga acceso a algún repositorio.
+
+Administration sirve solo para saber si el runner del servidor está conectado antes de desplegar. Sin ese permiso, Nexus despliega igual, pero no puede avisar de que la Raspberry está apagada.
 
 Después, generar un Client secret y una Private key. A Nexus van el App ID, el Client ID, el Client secret, el contenido del archivo `.pem` y un secreto para el webhook, creado con `openssl rand -hex 32`.
 

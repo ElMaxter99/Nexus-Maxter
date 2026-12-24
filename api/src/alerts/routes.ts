@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { countAttempt, limits } from '../auth/attempts';
 import { readBody } from '../http/request';
-import { requireStage, type SessionVariables } from '../http/session';
+import { requireRole, requireStage, type SessionVariables } from '../http/session';
 import { testMessage } from '../mail/messages';
 import { sendMail } from '../mail/settings';
 import type { Services } from '../services';
@@ -9,7 +9,7 @@ import { preferencesRequest, readPreferences, savePreferences } from './preferen
 
 export function alertRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
-  routes.use(requireStage(services, 'active'));
+  routes.use(requireStage(services, 'active'), requireRole('user'));
 
   routes.get('/', async (context) =>
     context.json(await readPreferences(services, context.get('session').userId)),

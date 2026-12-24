@@ -25,6 +25,7 @@ const request = {
   requirePre: true,
   requireIdle: true,
   requireApproval: false,
+  confirmation: 'PRO',
 };
 const recurring = {
   ...request,
@@ -43,14 +44,23 @@ beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   ({ services, clock } = await createTestServices(await createTestDatabase()));
   await seedUser(services.database, 'ana');
-  facts = { ci: 'passed', succeededInPre: true, inProgress: false };
+  facts = {
+    ci: 'passed',
+    workedInPre: true,
+    inProgress: false,
+    version: 'available',
+    serverOffline: false,
+  };
   started = [];
   const keys = () => started.map(({ idempotencyKey }) => idempotencyKey);
   gateway = {
-    latest: async () => ({ commit: 'a'.repeat(40), version: null }),
-    facts: async () => facts,
-    findStarted: async (_, key) => (keys().includes(key) ? `op-${keys().indexOf(key) + 1}` : null),
-    start: async (deployment) => `op-${started.push(deployment)}`,
+    findStarted: async (_, __, key) =>
+      keys().includes(key) ? `op-${keys().indexOf(key) + 1}` : null,
+    start: async (_, deployment, judge) => {
+      const verdict = judge(facts);
+      if (verdict.kind !== 'allowed') return verdict;
+      return { kind: 'started', deploymentId: `op-${started.push(deployment)}` };
+    },
   };
 });
 
@@ -109,6 +119,12 @@ describe('schedules', () => {
     expect((await ana.post('/schedules', { ...request, componentId: 'web' })).status).toBe(404);
   });
 
+  it('ask for the word PRO', async () => {
+    const ana = await signIn('ana');
+    const { confirmation: _, ...unconfirmed } = request;
+    expect((await ana.post('/schedules', unconfirmed)).body.reason).toBe('confirmation');
+  });
+
   it('ask for a recent identity check only for PRO', async () => {
     const ana = await signIn('ana', { verified: false });
     expect((await ana.post('/schedules', { ...request, date: '2026-12-30' })).status).toBe(403);
@@ -133,16 +149,21 @@ describe('due schedules', () => {
     await runAt('2026-12-24T02:00:00Z');
     await runAt('2026-12-24T02:01:00Z');
     expect(started).toMatchObject([
-      { commit: COMMIT, version: 'v1.30.0', environment: 'pro', requiresApproval: true },
+      {
+        ref: 'v1.30.0',
+        expectedCommit: COMMIT,
+        environment: 'pro',
+        requiresApproval: true,
+      },
     ]);
     expect(await stored()).toMatchObject({ status: 'done', lastDeploymentId: 'op-1' });
   });
 
-  it('take the latest commit of a branch and repeat', async () => {
+  it('follow a branch and repeat', async () => {
     await (await signIn('ana')).post('/schedules', recurring);
     await runAt('2026-12-24T02:00:00Z');
     await runAt('2026-12-25T02:00:00Z');
-    expect(started.map(({ commit }) => commit)).toEqual(['a'.repeat(40), 'a'.repeat(40)]);
+    expect(started.map(({ ref }) => ref)).toEqual(['main', 'main']);
     expect((await stored()).nextRunAt).toEqual(new Date('2026-12-26T02:00:00Z'));
   });
 
@@ -187,8 +208,8 @@ describe('due schedules', () => {
   it('recognise a deployment started before a crash', async () => {
     await (await signIn('ana')).post('/schedules', request);
     const { start } = gateway;
-    gateway.start = async (deployment) => {
-      await start(deployment);
+    gateway.start = async (...args) => {
+      await start(...args);
       throw new Error('Connection lost');
     };
     await runAt('2026-12-24T02:00:00Z');
@@ -209,9 +230,10 @@ describe('due schedules', () => {
     const ana = await signIn('ana');
     const { body } = await ana.post('/schedules', request);
     facts.ci = 'failed';
-    gateway.facts = async () => {
+    const { start } = gateway;
+    gateway.start = async (...args) => {
       await ana.put(`/schedules/${body.id}`, { ...request, date: '2026-12-29' });
-      return facts;
+      return start(...args);
     };
     await runAt('2026-12-24T02:00:00Z');
     expect(await stored()).toMatchObject({

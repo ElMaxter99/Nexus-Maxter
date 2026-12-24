@@ -13,28 +13,32 @@ import type { Services } from '../services';
 import { rulesFor } from './rules';
 import type { Schedule } from './schedules';
 
-export type DeploymentTarget = {
+export type DeploymentRequest = {
   userId: string;
   componentId: string;
   environment: EnvironmentName;
+  ref: string;
+  expectedCommit: string | null;
+  requiresApproval: boolean;
+  idempotencyKey: string;
 };
-export type Release = { commit: string; version: string | null };
-export type DeploymentRequest = DeploymentTarget &
-  Release & { requiresApproval: boolean; idempotencyKey: string };
+export type Outcome =
+  Exclude<Verdict, { kind: 'allowed' }> | { kind: 'started'; deploymentId: string };
 
 export type DeploymentGateway = {
-  latest: (target: DeploymentTarget, branch: string) => Promise<Release>;
-  facts: (target: DeploymentTarget, commit: string) => Promise<DeploymentFacts>;
-  findStarted: (userId: string, idempotencyKey: string) => Promise<string | null>;
-  start: (request: DeploymentRequest) => Promise<string>;
+  findStarted: (services: Services, userId: string, key: string) => Promise<string | null>;
+  start: (
+    services: Services,
+    request: DeploymentRequest,
+    judge: (facts: DeploymentFacts) => Verdict,
+  ) => Promise<Outcome>;
 };
-
-type Outcome = Exclude<Verdict, { kind: 'allowed' }> | { kind: 'started'; deploymentId: string };
 
 const MINUTE = 60_000;
 export const GRACE_MINUTES = 30;
 const LEASE_MINUTES = 5;
-const BATCH = 5;
+// A Worker on the free plan can make 50 external requests per run and each start takes about 12.
+const BATCH = 2;
 
 export async function runDueSchedules(services: Services, gateway: DeploymentGateway) {
   const { database, now } = services;
@@ -73,30 +77,26 @@ async function attempt(
   schedule: Schedule,
 ): Promise<Outcome> {
   const { userId, componentId, environment, nextRunAt } = schedule;
-  const target = { userId, componentId, environment };
   const idempotencyKey = `schedule:${schedule.id}:${nextRunAt.getTime()}`;
   try {
-    const started = await gateway.findStarted(userId, idempotencyKey);
+    const started = await gateway.findStarted(services, userId, idempotencyKey);
     if (started) return { kind: 'started', deploymentId: started };
     if (services.now().getTime() > graceEnd(schedule)) return blocked('missed');
 
-    const release = schedule.commit
-      ? { commit: schedule.commit, version: schedule.version }
-      : await gateway.latest(target, schedule.branch ?? '');
-    const [facts, rules] = await Promise.all([
-      gateway.facts(target, release.commit),
-      rulesFor(services, userId, componentId),
-    ]);
-    const verdict = evaluate(environment, withRules(schedule, rules), facts, services.now());
-    if (verdict.kind !== 'allowed') return verdict;
-
-    const deploymentId = await gateway.start({
-      ...target,
-      ...release,
-      requiresApproval: schedule.requireApproval,
-      idempotencyKey,
-    });
-    return { kind: 'started', deploymentId };
+    const conditions = withRules(schedule, await rulesFor(services, userId, componentId));
+    return await gateway.start(
+      services,
+      {
+        userId,
+        componentId,
+        environment,
+        ref: schedule.branch ?? schedule.version ?? schedule.commit ?? '',
+        expectedCommit: schedule.commit,
+        requiresApproval: schedule.requireApproval,
+        idempotencyKey,
+      },
+      (facts) => evaluate(environment, conditions, facts, services.now()),
+    );
   } catch (error) {
     console.error('Scheduled deployment could not start', error);
     return { kind: 'waiting', blockers: ['unavailable'] };

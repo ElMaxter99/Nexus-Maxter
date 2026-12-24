@@ -7,6 +7,7 @@ import { alertRoutes } from './alerts/routes';
 import { authRoutes } from './auth/routes';
 import { connectionRoutes } from './connections/routes';
 import { Problem } from './http/problem';
+import { deploymentRoutes, operationRoutes } from './operations/routes';
 import { componentRoutes, libraryRoutes, projectRoutes } from './projects/routes';
 import { ruleRoutes, scheduleRoutes } from './schedules/routes';
 import type { Services } from './services';
@@ -43,6 +44,8 @@ export function createApp(services: Services) {
   app.route('/api/alerts', alertRoutes(services));
   app.route('/api/projects', projectRoutes(services));
   app.route('/api/components', componentRoutes(services));
+  app.route('/api/components', deploymentRoutes(services));
+  app.route('/api/operations', operationRoutes(services));
   app.route('/api/libraries', libraryRoutes(services));
   app.route('/api/admin', adminRoutes(services));
 

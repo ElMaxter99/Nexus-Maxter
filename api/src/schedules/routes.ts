@@ -1,9 +1,8 @@
 import { Hono } from 'hono';
 import { requireRecent } from '../account/routes';
-import type { Session } from '../auth/sessions';
-import type { EnvironmentName } from '../domain/rules';
 import { readBody } from '../http/request';
-import { requireStage, type SessionVariables } from '../http/session';
+import { requireRole, requireStage, type SessionVariables } from '../http/session';
+import { requireProConfirmation } from '../operations/routes';
 import type { Services } from '../services';
 import { createRule, deleteRule, listRules, ruleRequest, updateRule } from './rules';
 import {
@@ -19,11 +18,7 @@ import {
 
 export function scheduleRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
-  routes.use(requireStage(services, 'active'));
-
-  function confirmPro(session: Session, environment: EnvironmentName) {
-    if (environment === 'pro') requireRecent(services, session);
-  }
+  routes.use(requireStage(services, 'active'), requireRole('user'));
 
   routes.get('/', async (context) =>
     context.json(await listSchedules(services, context.get('session').userId)),
@@ -31,15 +26,15 @@ export function scheduleRoutes(services: Services) {
 
   routes.post('/', async (context) => {
     const session = context.get('session');
-    const request = await readBody(context, scheduleRequest);
-    confirmPro(session, request.environment);
+    const { confirmation, ...request } = await readBody(context, scheduleRequest);
+    requireProConfirmation(services, session, request.environment, confirmation);
     return context.json(await createSchedule(services, session.userId, request), 201);
   });
 
   routes.put('/:id', async (context) => {
     const session = context.get('session');
-    const request = await readBody(context, scheduleRequest);
-    confirmPro(session, request.environment);
+    const { confirmation, ...request } = await readBody(context, scheduleRequest);
+    requireProConfirmation(services, session, request.environment, confirmation);
     const schedule = await getSchedule(services, session.userId, context.req.param('id'));
     return context.json(await updateSchedule(services, schedule, request));
   });
@@ -53,7 +48,7 @@ export function scheduleRoutes(services: Services) {
   routes.post('/:id/resume', async (context) => {
     const session = context.get('session');
     const schedule = await getSchedule(services, session.userId, context.req.param('id'));
-    confirmPro(session, schedule.environment);
+    if (schedule.environment === 'pro') requireRecent(services, session);
     return context.json(await resumeSchedule(services, schedule));
   });
 
@@ -68,7 +63,7 @@ export function scheduleRoutes(services: Services) {
 
 export function ruleRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
-  routes.use(requireStage(services, 'active'));
+  routes.use(requireStage(services, 'active'), requireRole('user'));
 
   routes.get('/', async (context) =>
     context.json(await listRules(services, context.get('session').userId)),

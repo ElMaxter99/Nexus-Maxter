@@ -4,10 +4,12 @@ import { isWeekend } from './calendar';
 export const ruleKinds = ['ciPassed', 'proAfterPre', 'noProOnWeekends'] as const;
 export const blockers = [
   'ciFailed',
-  'ciMissing',
   'ciRunning',
   'preNotDeployed',
   'deploymentInProgress',
+  'versionUnavailable',
+  'serverOffline',
+  'notSupported',
   'weekend',
   'missed',
   'unavailable',
@@ -26,8 +28,10 @@ export type Conditions = {
 
 export type DeploymentFacts = {
   ci: 'passed' | 'failed' | 'running' | 'none' | 'unknown';
-  succeededInPre: boolean;
+  workedInPre: boolean;
   inProgress: boolean;
+  version: 'available' | 'missing' | 'unknown';
+  serverOffline: boolean;
 };
 
 export type Verdict =
@@ -35,7 +39,12 @@ export type Verdict =
   | { kind: 'waiting'; blockers: Blocker[] }
   | { kind: 'blocked'; blockers: Blocker[] };
 
-const temporary = new Set<Blocker>(['ciRunning', 'deploymentInProgress', 'unavailable']);
+const temporary = new Set<Blocker>([
+  'ciRunning',
+  'deploymentInProgress',
+  'serverOffline',
+  'unavailable',
+]);
 
 export function withRules(
   conditions: Omit<Conditions, 'avoidWeekends'>,
@@ -59,17 +68,19 @@ export function evaluate(
   const found: Blocker[] = [];
   if (conditions.requireCi) {
     if (facts.ci === 'failed') found.push('ciFailed');
-    if (facts.ci === 'none') found.push('ciMissing');
     if (facts.ci === 'running') found.push('ciRunning');
     if (facts.ci === 'unknown') found.push('unavailable');
   }
   if (environment === 'pro') {
-    if (conditions.requirePre && !facts.succeededInPre) found.push('preNotDeployed');
+    if (conditions.requirePre && !facts.workedInPre) found.push('preNotDeployed');
     if (conditions.avoidWeekends && isWeekend(moment)) found.push('weekend');
   }
+  if (facts.version === 'missing') found.push('versionUnavailable');
+  if (facts.version === 'unknown') found.push('unavailable');
+  if (facts.serverOffline) found.push('serverOffline');
   if (conditions.requireIdle && facts.inProgress) found.push('deploymentInProgress');
 
   if (found.length === 0) return { kind: 'allowed' };
   const kind = found.every((blocker) => temporary.has(blocker)) ? 'waiting' : 'blocked';
-  return { kind, blockers: found };
+  return { kind, blockers: [...new Set(found)] };
 }

@@ -27,9 +27,10 @@ export const scheduleRequest = z.object({
   requirePre: z.boolean(),
   requireIdle: z.boolean(),
   requireApproval: z.boolean(),
+  confirmation: z.string().max(20).optional(),
 });
 
-type ScheduleRequest = z.infer<typeof scheduleRequest>;
+type ScheduleRequest = Omit<z.infer<typeof scheduleRequest>, 'confirmation'>;
 
 export async function listSchedules({ database }: Services, userId: string) {
   const rows = await database

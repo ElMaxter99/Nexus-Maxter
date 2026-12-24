@@ -16,13 +16,11 @@ type Alert = typeof failureAlerts.$inferSelect;
 const MINUTE = 60_000;
 const LEASE_MINUTES = 5;
 const RETRY_MINUTES = [1, 5, 15, 60, 240];
-const LOG_LINES = 12;
-const LOG_LINE_LENGTH = 300;
-const BATCH = 5;
+const BATCH = 2;
 
 export async function notifyDeploymentFailure(
   services: Services,
-  { userId, deploymentId, failedAt, log, ...details }: DeploymentFailure,
+  { userId, deploymentId, failedAt, ...details }: DeploymentFailure,
 ) {
   const preferences = await readPreferences(services, userId);
   if (!preferences[details.environment === 'pro' ? 'proFailure' : 'preFailure']) return;
@@ -35,9 +33,6 @@ export async function notifyDeploymentFailure(
       content: {
         ...details,
         failedAt: failedAt.toISOString(),
-        log: log
-          .slice(-LOG_LINES)
-          .map((line) => ({ ...line, text: line.text.slice(0, LOG_LINE_LENGTH) })),
       },
       attempts: 0,
       attemptAt: time,
