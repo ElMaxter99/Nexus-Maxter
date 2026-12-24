@@ -446,3 +446,18 @@ test('compiles when Vercel refuses the instant return', async ({ nexus, page }) 
   await nexus.expectAccessible();
   expect(sent[1]).toMatchObject({ returnTo: 'd47', rebuild: true, confirmation: 'PRO' });
 });
+
+test('keeps searching until every version is read', async ({ nexus, page }) => {
+  let rounds = 0;
+  await answer(nexus, {
+    ...component,
+    'GET /components/api/history': () => {
+      rounds++;
+      const incomplete = rounds < 20;
+      return { versions: incomplete ? [] : [version(7)], next: null, incomplete, failure: null };
+    },
+  });
+  await page.goto('/components/api/history?environment=pro');
+  await expect(page.getByRole('link', { name: 'v1.7.0' })).toBeVisible();
+  expect(rounds).toBe(20);
+});
