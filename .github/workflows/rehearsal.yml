@@ -20,6 +20,8 @@ jobs:
       - run: gh --version && git --version
       - run: npm install
         working-directory: rehearsal
+      - run: chmod +x rehearsal/node_modules/node-pty/prebuilds/*/spawn-helper
+        if: runner.os == 'macOS'
       - run: npm ci
       - name: Primera vez, con npm run setup
         run: node rehearsal/run.mjs . --npm
@@ -32,6 +34,9 @@ jobs:
       - name: Abrir el navegador
         if: always() && matrix.os != 'ubuntu-latest'
         run: npx tsx rehearsal/browser.ts
+      - name: Instalar con npm 12
+        if: always()
+        run: npx --yes npm@12 ci && node -e "new (require('better-sqlite3'))(':memory:')"
   wsl:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -50,7 +55,8 @@ jobs:
           export PATH="$PWD/$(basename "$(cat name)" .tar.xz)/bin:/usr/bin:/bin"
           git clone -q --depth 1 -b ensayo/setup https://github.com/ElMaxter99/Nexus-Maxter.git nexus
           cd nexus
-          (cd rehearsal && npm install)
           npm ci
+          sudo apt-get update -qq && sudo apt-get install -qq -y build-essential python3 > /dev/null
+          (cd rehearsal && npm install)
           node rehearsal/run.mjs . --npm
           node rehearsal/run.mjs . --interrupt Pega.el.token

@@ -86,5 +86,5 @@ if (gh.runs.length > 1) problems.push(`deployments launched: ${gh.runs.length}`)
 if (existsSync(join(dir, 'unknown'))) problems.push(`unknown: ${readFileSync(join(dir, 'unknown'), 'utf8').slice(0, 400)}`);
 const failed = opt('--fail') && readFileSync(join(dir, 'calls'), 'utf8').split('\n')[opt('--fail') - 1];
 console.log(JSON.stringify({ platform: process.platform, scenario: failed || process.argv.slice(3).join(' ') || 'first time', firstExit: first.code, lastExit: last.code, problems, dir }, null, 1));
-if (problems.length) console.log(last.text);
+if (problems.length) console.log(last.text.replace(/(\r?\n\s*)+/g, '\n').slice(-3000), '\nERRORS\n', readFileSync(join(dir, 'errors'), 'utf8'), '\nCALLS\n', readFileSync(join(dir, 'calls'), 'utf8'));
 server.kill(); process.exit(problems.length ? 1 : 0);

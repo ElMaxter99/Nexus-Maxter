@@ -7,8 +7,8 @@ if (dir) {
   const { spawnSync, spawn } = cp;
   cp.spawnSync = (c, a, o) => c === 'gh' ? spawnSync(process.execPath, [join(import.meta.dirname, 'fake-gh.mjs'), ...a], { ...o, env: { ...process.env, NODE_OPTIONS: '' } }) : spawnSync(c, a, o);
   cp.spawn = (c, a, o) => {
-    if (process.argv.join(' ').includes('setup') && ['open', 'explorer', 'xdg-open'].includes(c)) {
-      const url = a[0]; appendFileSync(join(dir, 'opened'), url + '\n');
+    if (process.argv.join(' ').includes('setup') && ['open', 'rundll32', 'xdg-open'].includes(c)) {
+      const url = a.at(-1); appendFileSync(join(dir, 'opened'), url + '\n');
       if (url.startsWith('http://localhost')) (async () => {
         const html = await (await realFetch(url)).text(); const state = html.match(/state=(\w+)/)[1];
         await realFetch(`${url}created?code=good&state=${state}`);
@@ -17,6 +17,10 @@ if (dir) {
     }
     return spawn(c, a, o);
   };
+  if (process.argv[1]?.includes('setup')) {
+    const error = console.error; console.error = (...x) => { appendFileSync(join(dir, 'errors'), x.join(' ') + '\n'); error(...x); };
+    process.on('exit', (code) => appendFileSync(join(dir, 'errors'), `exit ${code}\n`));
+  }
   syncBuiltinESMExports();
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (u, o) => {

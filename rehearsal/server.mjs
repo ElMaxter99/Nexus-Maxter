@@ -44,6 +44,7 @@ createServer(async (req, res) => {
     else out = s.script ? ok(Object.keys(s.secrets).map((name) => ({ name, type: 'secret_text' }))) : bad(404, 10007, 'This Worker does not exist on your account.');
   } else if (p.endsWith('/workers/scripts/nexus') && m === 'PUT') { s.script = true; save(s); out = ok({ id: 'nexus' }); }
   else if (p.endsWith('/workers/scripts')) out = ok(s.script ? [{ id: 'nexus' }] : []);
+  else if (p === '/oauth2/auth' || p === '/favicon.ico') out = ok({});
   else { appendFileSync(join(dir, 'unknown'), `${m} ${p} ${body.slice(0, 100)}\n`); out = bad(404, 10007, 'This Worker does not exist on your account.'); }
   const { status = 200, ...json } = out;
   res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(json));
