@@ -4,7 +4,7 @@ test('chooses the alerts that arrive by email', async ({ nexus, page }) => {
   await nexus.signIn(
     await nexus.account({ username: 'marta', password: PASSWORD, secondFactor: 'app' }),
   );
-  await page.goto('/account');
+  await page.goto('/settings');
   const success = page.getByRole('switch', { name: 'Despliegue correcto' });
   await expect(success).not.toBeChecked();
   await nexus.expectAccessible();

@@ -19,7 +19,7 @@ import { type Connection, providers } from './providers';
   template: `
     <nx-page heading="Ajustes">
       <div class="columns">
-        <div>
+        <div class="column">
           <a class="option" routerLink="/account">
             <span class="tile round"><nx-icon name="user" [size]="24" /></span>
             <span class="lines">
@@ -28,8 +28,6 @@ import { type Connection, providers } from './providers';
             </span>
             <nx-icon class="chevron" name="chevron" [size]="18" />
           </a>
-        </div>
-        <div class="column">
           <h2>Conexiones</h2>
           @if (connections.value(); as all) {
             <ul class="list">
@@ -56,6 +54,8 @@ import { type Connection, providers } from './providers';
           } @else {
             <span class="skeleton block" aria-busy="true"></span>
           }
+        </div>
+        <div class="column">
           <nx-mail-alerts />
           <h2>Tema</h2>
           <nx-segments
