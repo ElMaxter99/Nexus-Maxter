@@ -171,6 +171,17 @@ Cada plantilla es un archivo de `api/src/templates/catalog/` con sus campos, sec
 
 Los archivos que genera cada plantilla con datos de ejemplo están en `api/test/templates/examples/`. Se actualizan con `npm test -w api -- -u` y la CI los revisa con actionlint.
 
+### Cómo llega al repositorio
+
+| Paso | Qué hace Nexus | Permisos del token |
+| --- | --- | --- |
+| Revisar | Lee la rama por defecto: qué falta, qué comandos hay y qué workflows se pueden usar | Contents, lectura |
+| Previsualizar | Lista los archivos y los secretos, y dice cuáles están guardados | Contents y Secrets, lectura |
+| Guardar un secreto | Recibe el valor ya cifrado por el navegador y lo pasa a GitHub | Secrets, escritura |
+| Crear la PR | Escribe en una rama `nexus/…` y abre la PR. Repetirlo usa la misma rama y la misma PR | Contents, Pull requests y Workflows, escritura |
+
+Cada token sirve solo para ese repositorio. Nexus nunca escribe en la rama por defecto.
+
 ## Límites que conviene conocer
 
 - **Registro en vivo:** verás cada etapa y paso al momento, pero GitHub no entrega el texto del registro hasta que termina el trabajo. Mientras tanto habrá un enlace a GitHub.
