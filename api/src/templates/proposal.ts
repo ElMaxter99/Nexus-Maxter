@@ -49,7 +49,9 @@ export async function propose(
     }),
   );
 
-  const kept = files.filter(({ state, written }) => state === 'foreign' && !written);
+  const kept = files.filter(
+    ({ state, written }) => (state === 'foreign' || state === 'edited') && !written,
+  );
   const existing = findDeployments(
     Object.fromEntries(kept.map(({ path, content }) => [path, content])),
   );
@@ -76,7 +78,9 @@ export async function propose(
       input: current.input,
       accepts: current.accepts,
     };
-    for (const name of current.secrets) require({ name, environment: null });
+    for (const name of current.secrets) {
+      require(output.secrets.find((secret) => secret.name === name) ?? { name, environment: null });
+    }
   }
   for (const secret of output.secrets) if (secret.environment === null) require(secret);
 

@@ -155,6 +155,26 @@ describe('proposal', () => {
     expect(await outdatedFiles(server, files)).toEqual([CI]);
   });
 
+  it('trusts an edited workflow only while it can still be launched', async () => {
+    const { settings, repository } = samples.mobile;
+    const generated = await propose(template('mobile'), settings, repository);
+    const current = generated.files.find(({ path }) => path === PRO)?.content ?? '';
+    const withRelease = (content: string) =>
+      propose(template('mobile'), settings, {
+        ...repository,
+        files: { ...repository.files, [PRO]: content },
+      });
+
+    const edited = await withRelease(`${current}# mío\n`);
+    expect(states(edited)[PRO]).toEqual({ state: 'edited', written: false });
+    expect(edited.workflows).toEqual(generated.workflows);
+    expect(edited.secrets).toEqual(generated.secrets);
+
+    const broken = await withRelease(current.replace('workflow_dispatch:', 'workflow_call:'));
+    expect(states(broken)[PRO]).toEqual({ state: 'edited', written: false });
+    expect(broken.workflows).toEqual({ pre: generated.workflows.pre });
+  });
+
   it('never overwrites the compose file', async () => {
     const proposal = await proposeServer({ [COMPOSE]: 'services: {}\n' }, [COMPOSE]);
     expect(states(proposal)[COMPOSE]).toEqual({ state: 'unchanged', written: false });
