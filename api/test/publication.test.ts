@@ -247,6 +247,10 @@ describe('the plan of a publication', () => {
     ['npm has a newer one', () => ({ [`GET ${PACKAGE}/latest`]: latest({ version: '1.1.0' }) })],
     ['npm does not answer', () => ({ [VERSION]: () => failure(503) })],
     [
+      'npm does not tell its latest version',
+      () => ({ [`GET ${PACKAGE}/latest`]: () => failure(503) }),
+    ],
+    [
       'the checks fail',
       () => ({ [`GET ${REPO}/commits/${NEW}/status`]: { state: 'failure', total_count: 1 } }),
     ],

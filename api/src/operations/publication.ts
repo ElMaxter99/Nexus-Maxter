@@ -58,7 +58,7 @@ export async function planPublication(
   const commit = tagged ?? (await resolveCommit(token, repository, state.commit));
   if (!commit) throw new Problem('notFound');
 
-  const latest = await readLatest(packageName).catch(ignoreProblem);
+  const latest = await readLatest(packageName).catch(noRelease);
   const checks: Check[] = await Promise.all([
     commitChecks(token, repository, commit.sha, [PUBLISH_WORKFLOW])
       .catch(unknownState)
@@ -68,7 +68,7 @@ export async function planPublication(
       status,
       blocking: true,
     })),
-    unpublishedState(packageName, version, latest?.version ?? null).then((status) => ({
+    unpublishedState(packageName, version, latest).then((status) => ({
       name: 'unpublished' as const,
       status,
       blocking: true,
@@ -128,9 +128,10 @@ async function versionState(
 async function unpublishedState(
   packageName: string,
   version: string,
-  latest: string | null,
+  latest: { version: string } | null | undefined,
 ): Promise<ChecksState> {
-  if (latest && !semver.prerelease(version) && semver.lte(version, latest)) return 'failed';
+  if (latest === undefined) return 'unknown';
+  if (latest && !semver.prerelease(version) && semver.lte(version, latest.version)) return 'failed';
   return isPublished(packageName, version).then((published) => passedIf(!published), unknownState);
 }
 
@@ -139,7 +140,8 @@ async function workflowState(files: Record<string, string>): Promise<ChecksState
   return installed !== null && installed < npmTemplate.version ? 'none' : 'passed';
 }
 
-function ignoreProblem(error: unknown): null {
-  if (error instanceof Problem) return null;
-  throw error;
+/** Null when the package has no release, undefined when npm could not tell. */
+function noRelease(error: unknown) {
+  if (!(error instanceof Problem)) throw error;
+  return error.code === 'notFound' ? null : undefined;
 }
