@@ -1,8 +1,10 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, effect, inject, input } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../core/api';
 import { plural, problemText, since } from '../core/text';
+import type { Activity } from '../deploy/deployment';
+import { poll } from '../deploy/poll';
 import { CheckFailures } from '../projects/check-failures';
 import { Commits } from '../projects/commits';
 import {
@@ -22,6 +24,9 @@ import { createLoader } from '../ui/loader';
 import { Note } from '../ui/note';
 import { TargetIcon } from '../ui/target-icon';
 import { libraryVersions } from './library-versions';
+import { awaitsApproval } from './publication';
+
+const FOLLOW_EVERY = 10_000;
 
 @Component({
   imports: [
@@ -53,6 +58,17 @@ import { libraryVersions } from './library-versions';
             <nx-icon name="gear" [size]="18" />
             Ajustes
           </a>
+          @if (publication(); as active) {
+            <a class="button primary wide-only" [routerLink]="['publications', active.id]">
+              Ver publicación
+              <nx-icon name="chevron" [size]="18" />
+            </a>
+          } @else if (publishable()) {
+            <a class="button primary wide-only" routerLink="publish">
+              <nx-icon name="rocket" [size]="18" />
+              Publicar {{ versions().repository }}
+            </a>
+          }
         </ng-container>
       }
       @if (library.value(); as current) {
@@ -63,6 +79,12 @@ import { libraryVersions } from './library-versions';
             [busy]="checking()"
             (retry)="refresh()"
           />
+        } @else if (publication(); as active) {
+          @if (awaitsApproval(active)) {
+            <nx-note kind="wait">{{ active.version }} espera tu aprobación en npm</nx-note>
+          } @else {
+            <nx-note kind="run">{{ active.version }} se está publicando</nx-note>
+          }
         } @else if (unpublished()) {
           <nx-note kind="wait" icon="warning">El repositorio va por delante de npm</nx-note>
         }
@@ -112,12 +134,37 @@ import { libraryVersions } from './library-versions';
         <span class="skeleton heading"></span>
         <span class="skeleton half-block"></span>
       }
-      @if (changesUrl(); as url) {
+      @if (publication() || changesUrl()) {
         <ng-container foot>
-          <a class="button wide phone-only" [href]="url" target="_blank" rel="noopener">
-            <nx-icon name="external" [size]="18" />
-            Ver cambios en GitHub
-          </a>
+          @if (changesUrl(); as url) {
+            @if (publication() || publishable()) {
+              <a
+                class="button phone-only"
+                aria-label="Ver cambios en GitHub"
+                [href]="url"
+                target="_blank"
+                rel="noopener"
+              >
+                <nx-icon name="external" [size]="18" />
+              </a>
+            } @else {
+              <a class="button wide phone-only" [href]="url" target="_blank" rel="noopener">
+                <nx-icon name="external" [size]="18" />
+                Ver cambios en GitHub
+              </a>
+            }
+          }
+          @if (publication(); as active) {
+            <a class="button primary phone-only" [routerLink]="['publications', active.id]">
+              Ver publicación
+              <nx-icon name="chevron" [size]="18" />
+            </a>
+          } @else if (publishable()) {
+            <a class="button primary phone-only" routerLink="publish">
+              <nx-icon name="rocket" [size]="18" />
+              Publicar {{ versions().repository }}
+            </a>
+          }
         </ng-container>
       }
     </nx-page>
@@ -160,6 +207,22 @@ export class Library {
   protected readonly dependents = createLoader(() =>
     this.api.get<Dependent[]>(`${this.path()}/dependents`),
   );
+  private readonly activity = createLoader(async () => {
+    const activity = await this.api.get<Activity>(`${this.path()}/operations`);
+    if (this.publication() && !activity.operations.some(isRunning)) void this.library.load();
+    return activity;
+  });
+  protected readonly publication = computed(() =>
+    this.activity.value()?.operations.find(isRunning),
+  );
+  protected readonly awaitsApproval = awaitsApproval;
+  private readonly watch = poll(
+    () => this.activity.load(),
+    () => (this.publication() ? FOLLOW_EVERY : null),
+  );
+  protected readonly publishable = computed(() =>
+    ['readyToPublish', 'neverPublished'].includes(this.library.value()?.state.kind ?? ''),
+  );
   protected readonly failureText = computed(() => problemText(this.library.failure()));
   protected readonly checking = computed(() => this.refresher.pending().size > 0);
   protected readonly failedCheck = computed(() => {
@@ -191,6 +254,12 @@ export class Library {
       : undefined;
   });
 
+  constructor() {
+    effect(() => {
+      if (this.publication()) this.watch();
+    });
+  }
+
   protected refresh() {
     return this.refresher.refresh([this.libraryId()], (library) => {
       this.library.set(library);
@@ -202,3 +271,5 @@ export class Library {
     return `/components/${this.libraryId()}`;
   }
 }
+
+const isRunning = ({ status }: Activity['operations'][number]) => status === 'running';

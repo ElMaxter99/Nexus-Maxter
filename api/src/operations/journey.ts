@@ -15,7 +15,7 @@ export async function describeOperation(services: Services, userId: string, id: 
       : null,
     findNext(services, operation),
   ]);
-  const { name, target, repository } = component;
+  const { name, target, repository, externalId } = component;
   const url = environments.find((environment) => environment.name === operation.environment)?.url;
   const needsApproval =
     operation.kind === 'deploy' &&
@@ -25,7 +25,13 @@ export async function describeOperation(services: Services, userId: string, id: 
   return {
     ...visible(operation),
     staleReason,
-    component: { id: component.id, name, target, repository },
+    component: {
+      id: component.id,
+      name,
+      target,
+      repository,
+      packageName: target === 'npm' ? externalId : null,
+    },
     siteUrl: url ?? null,
     source: source && {
       stages: source.stages,
