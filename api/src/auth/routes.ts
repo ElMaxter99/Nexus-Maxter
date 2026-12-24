@@ -111,6 +111,7 @@ export function authRoutes(services: Services) {
 
   routes.post('/passkey/options', async (context) => {
     await limitPasskeys(context);
+    services.runInBackground(context, purgePasskeyChallenges(services));
     return context.json(await startPasskeyAccess(services));
   });
 
@@ -233,6 +234,5 @@ async function describeSession(services: Services, session: Session) {
 async function purgeExpired(services: Services) {
   await purgeAttempts(services);
   await purgeCodes(services);
-  await purgePasskeyChallenges(services);
   await purgeSessions(services);
 }
