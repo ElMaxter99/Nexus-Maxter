@@ -78,7 +78,7 @@ beforeEach(async () => {
   replies = {
     [TOKENS]: { token: 'ghs_demo' },
     [GRAPHQL]: repositoryWith(),
-    [`GET ${REPOSITORY}/actions/secrets`]: { secrets: [{ name: 'GHCR_CLEANUP_TOKEN' }] },
+    [`GET ${REPOSITORY}/actions/secrets`]: { secrets: [{ name: 'REGISTRY_TOKEN' }] },
     [`GET ${REPOSITORY}/actions/secrets/public-key`]: { key_id: '7', key: 'a2V5' },
     [`PUT ${REPOSITORY}/actions/secrets/HEALTH_TOKEN`]: () => new Response(null, { status: 204 }),
     [`GET ${REPOSITORY}/git/commits/base`]: { tree: { sha: 'tree0' } },
@@ -155,7 +155,7 @@ describe('preview', () => {
       { path: '.github/workflows/deploy-prod.yml', state: 'new', written: true },
       { path: 'docker-compose.deploy.yml', state: 'new', written: true },
     ]);
-    expect(body.secrets).toEqual([{ name: 'GHCR_CLEANUP_TOKEN', environment: null, saved: true }]);
+    expect(body.secrets).toEqual([{ name: 'REGISTRY_TOKEN', environment: null, saved: true }]);
     expect(calls.map(({ method, url }) => `${method} ${url.split('?')[0]}`)).toEqual([
       TOKENS,
       GRAPHQL,
