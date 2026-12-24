@@ -291,6 +291,14 @@ export async function listCommits(token: string, repository: string, base: strin
 
 export const firstLine = (message: string) => message.split('\n', 1)[0]?.slice(0, 200) ?? '';
 
+export async function listBranchCommits(token: string, repository: string, branch: string) {
+  const commits = await read(
+    await get(`/repos/${repository}/commits?sha=${encodeURIComponent(branch)}&per_page=30`, token),
+    z.array(z.object({ sha: z.string(), commit: z.object({ message: z.string() }) })),
+  );
+  return commits.map(({ sha, commit }) => ({ commit: sha, title: firstLine(commit.message) }));
+}
+
 export async function listVersionTags(token: string, repository: string) {
   const tags = await read(
     await get(`/repos/${repository}/tags?per_page=${PAGE_SIZE}`, token),
