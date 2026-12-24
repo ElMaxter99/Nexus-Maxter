@@ -1,0 +1,183 @@
+import type { badgeIcons } from '../ui/badge';
+import type { Target } from '../ui/target-icon';
+
+export type EnvironmentName = 'pre' | 'pro';
+export type Repetition = 'once' | 'daily' | 'weekdays' | 'weekly';
+export type Blocker =
+  | 'ciFailed'
+  | 'ciRunning'
+  | 'preNotDeployed'
+  | 'deploymentInProgress'
+  | 'versionUnavailable'
+  | 'serverOffline'
+  | 'notSupported'
+  | 'weekend'
+  | 'missed'
+  | 'unavailable';
+export type Release =
+  { kind: 'version'; commit: string; version: string | null } | { kind: 'branch'; branch: string };
+export type RunOutcome =
+  'succeeded' | 'failed' | 'running' | 'waiting' | 'cancelled' | 'blocked' | null;
+
+export type Conditions = {
+  requireCi: boolean;
+  requirePre: boolean;
+  requireIdle: boolean;
+  requireApproval: boolean;
+};
+
+export type Schedule = Conditions & {
+  id: string;
+  componentId: string;
+  component: string;
+  target: Target;
+  environment: EnvironmentName;
+  release: Release;
+  date: string;
+  time: string;
+  repeat: Repetition;
+  status: 'active' | 'paused' | 'blocked' | 'done';
+  nextRunAt: string;
+  blockedBy: Blocker[];
+  waitingUntil: string | null;
+  lastRun: { at: string; outcome: RunOutcome } | null;
+  checksUrl: string | null;
+};
+
+export type ScheduleTarget = {
+  id: string;
+  name: string;
+  target: Target;
+  environments: { name: EnvironmentName; branch: string | null; deployed: string | null }[];
+};
+
+export type BadgeText = { kind: keyof typeof badgeIcons; label: string };
+
+const TIME_ZONE = 'Europe/Madrid';
+const DAY = 86_400_000;
+
+export const repetitionNames: Record<Repetition, string> = {
+  once: 'Una vez',
+  daily: 'Cada día',
+  weekdays: 'De lunes a viernes',
+  weekly: 'Cada semana',
+};
+
+export const conditionNames: Record<keyof Conditions, string> = {
+  requireCi: 'CI en verde',
+  requirePre: 'PRE funciona',
+  requireIdle: 'Sin otro despliegue en curso',
+  requireApproval: 'Aprobación manual',
+};
+
+const blockerNames: Record<Blocker, string> = {
+  ciFailed: 'CI en rojo',
+  ciRunning: 'CI en marcha',
+  preNotDeployed: 'Sin pasar por PRE',
+  deploymentInProgress: 'Otro despliegue en curso',
+  versionUnavailable: 'Versión no disponible',
+  serverOffline: 'Servidor sin conexión',
+  notSupported: 'Despliegue no disponible',
+  weekend: 'Fin de semana',
+  missed: 'Nexus no estaba activo',
+  unavailable: 'Proveedor sin respuesta',
+};
+
+const waits: Partial<Record<Blocker, string>> = {
+  ciRunning: 'a la CI',
+  deploymentInProgress: 'a otro despliegue',
+  serverOffline: 'al servidor',
+  unavailable: 'al proveedor',
+};
+
+const format = (options: Intl.DateTimeFormatOptions, locale = 'es') =>
+  new Intl.DateTimeFormat(locale, { timeZone: TIME_ZONE, ...options });
+const clock = format({ hour: '2-digit', minute: '2-digit' });
+const weekday = format({ weekday: 'long' });
+const shortDate = format({ day: 'numeric', month: 'short' });
+const isoDate = format({ year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA');
+
+export const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+export const localDay = (moment: Date) => isoDate.format(moment);
+
+export const clockTime = (moment: string) => clock.format(new Date(moment));
+
+export function dayName(moment: string | Date, now = new Date(), withWeekday = false) {
+  const date = new Date(moment);
+  const days = (Date.parse(localDay(date)) - Date.parse(localDay(now))) / DAY;
+  if (days === 0) return 'hoy';
+  if (days === 1) return 'mañana';
+  if (days === -1) return 'ayer';
+  return withWeekday && days > 0 && days < 7 ? weekday.format(date) : shortDate.format(date);
+}
+
+export const dayAndTime = (moment: string, now = new Date(), withWeekday = false) =>
+  `${capitalize(dayName(moment, now, withWeekday))}, ${clockTime(moment)}`;
+
+export function nextMoment({ repeat, nextRunAt }: Schedule, now = new Date()) {
+  return dayAndTime(nextRunAt, now, repeat !== 'once');
+}
+
+export function summary(schedule: Schedule, now = new Date()) {
+  return schedule.repeat === 'once'
+    ? nextMoment(schedule, now)
+    : `${repetitionNames[schedule.repeat]}, ${schedule.time}`;
+}
+
+export function fullDate(date: string, time: string) {
+  const day = new Date(`${date}T12:00:00Z`);
+  return `${capitalize(weekday.format(day))}, ${shortDate.format(day)}, ${time}`;
+}
+
+export const versionName = ({ version, commit }: { version: string | null; commit: string }) =>
+  version ?? commit.slice(0, 7);
+
+export const releaseName = (release: Release) =>
+  release.kind === 'branch' ? release.branch : versionName(release);
+
+export const reasonsOf = ({ blockedBy }: Schedule) =>
+  blockedBy.map((blocker) => blockerNames[blocker]).join(', ');
+
+export function stateOf(schedule: Schedule, now = new Date()): BadgeText {
+  const { status, repeat, nextRunAt, waitingUntil, blockedBy } = schedule;
+  if (status === 'paused') return { kind: 'off', label: 'En pausa' };
+  if (status === 'done') return { kind: 'ok', label: 'Lanzado' };
+  const [reason] = blockedBy;
+  if (status === 'blocked') return { kind: 'bad', label: nameOf(reason) };
+  if (waitingUntil) return { kind: 'wait', label: nameOf(reason) };
+  if (repeat === 'once') return { kind: 'ok', label: 'Listo' };
+  return { kind: 'ok', label: `Próximo: ${dayName(nextRunAt, now, true)}` };
+}
+
+export function waitingText({ waitingUntil, blockedBy }: Schedule) {
+  if (!waitingUntil) return undefined;
+  const reason = blockedBy.map((blocker) => waits[blocker]).find(Boolean);
+  return `Esperando ${reason ?? ''} hasta las ${clockTime(waitingUntil)}`.replace('  ', ' ');
+}
+
+export function missedText(schedule: Schedule, now = new Date()) {
+  const { lastRun, blockedBy, waitingUntil } = schedule;
+  if (waitingUntil || lastRun?.outcome !== 'blocked' || blockedBy.length === 0) return undefined;
+  const day = capitalize(dayName(lastRun.at, now));
+  return `${day} no se ha desplegado: ${reasonsOf(schedule)}`;
+}
+
+const outcomeKinds = {
+  succeeded: 'ok',
+  failed: 'bad',
+  blocked: 'bad',
+  running: 'run',
+  waiting: 'wait',
+  cancelled: 'off',
+} as const;
+
+export function lastRunOf({ lastRun }: Schedule, now = new Date()): BadgeText | undefined {
+  if (!lastRun) return undefined;
+  const kind = lastRun.outcome ? outcomeKinds[lastRun.outcome] : 'off';
+  return { kind, label: dayAndTime(lastRun.at, now) };
+}
+
+function nameOf(blocker: Blocker | undefined) {
+  return blocker ? blockerNames[blocker] : 'Sin desplegar';
+}

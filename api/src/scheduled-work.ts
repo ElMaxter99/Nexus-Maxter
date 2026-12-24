@@ -1,4 +1,4 @@
-import { deliverFailureAlerts } from './alerts/failures';
+import { deliverAlerts } from './alerts/outbox';
 import { refreshRunning } from './operations/operations';
 import { refreshOldest } from './projects/refresh-oldest';
 import { deploymentGateway } from './schedules/gateway';
@@ -8,7 +8,7 @@ import type { Services } from './services';
 const tasks = {
   runningDeployments: (services: Services) => refreshRunning(services, 1),
   schedules: (services: Services) => runDueSchedules(services, deploymentGateway),
-  failureAlerts: deliverFailureAlerts,
+  alerts: deliverAlerts,
   components: refreshOldest,
 };
 

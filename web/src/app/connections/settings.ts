@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { MailAlerts } from '../alerts/mail-alerts';
 import { Api } from '../core/api';
 import { SessionStore } from '../core/session';
 import { displayName, plural } from '../core/text';
@@ -14,7 +15,7 @@ import { FirstSteps } from './first-steps';
 import { type Connection, providers } from './providers';
 
 @Component({
-  imports: [Badge, Icon, LoadError, Page, RouterLink, Segments],
+  imports: [Badge, Icon, LoadError, MailAlerts, Page, RouterLink, Segments],
   template: `
     <nx-page heading="Ajustes">
       <div class="columns">
@@ -55,6 +56,7 @@ import { type Connection, providers } from './providers';
           } @else {
             <span class="skeleton block" aria-busy="true"></span>
           }
+          <nx-mail-alerts />
           <h2>Tema</h2>
           <nx-segments
             label="Tema"

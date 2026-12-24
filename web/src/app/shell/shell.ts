@@ -14,6 +14,7 @@ type Destination = { path: string; label: string; icon: IconName; sections?: str
 const destinations: Record<'user' | 'superadmin', Destination[]> = {
   user: [
     { path: '/projects', label: 'Proyectos', icon: 'package', sections: ['/components'] },
+    { path: '/schedules', label: 'Programados', icon: 'clock' },
     { path: '/libraries', label: 'Librerías', icon: 'books' },
     {
       path: '/settings',

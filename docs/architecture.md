@@ -163,7 +163,7 @@ Una sola tarea se ejecuta cada minuto y hace todo el trabajo periódico (`api/sr
 - **Retrasos:** si Nexus estaba caído y han pasado más de 30 minutos, no despliega fuera de hora.
 - **Sin duplicados:** cada ejecución lleva una clave propia, y un reintento reconoce el despliegue que ya se lanzó.
 - **PRO:** programar o editar un despliegue en PRO pide escribir «PRO» e identidad reciente, como desplegar. Reanudarlo pide solo la identidad.
-- **Correos de fallo:** uno por despliegue, con hasta cinco reintentos si el envío falla. El registro incluido se borra de la base al terminar.
+- **Correos:** uno por cada fallo, por cada programado que no se despliega, por cada aprobación pendiente y, si se activa, por cada despliegue correcto. Hay hasta cinco reintentos si el envío falla. El contenido, registro incluido, se borra de la base al terminar.
 
 ## Plantillas
 

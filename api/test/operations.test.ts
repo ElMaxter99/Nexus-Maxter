@@ -389,6 +389,16 @@ describe('a server deployment', () => {
   beforeEach(() => addComponent('server'));
 
   it('goes through PRE, waits for approval and reaches PRO', async () => {
+    const outbox: Mail[] = [];
+    await configureMail(services);
+    replies['POST https://api.resend.com/emails'] = ({ body }: Call) =>
+      captureResend(outbox)(null, { body: JSON.stringify(body) });
+    await browser.put('/alerts', {
+      proFailure: true,
+      preFailure: true,
+      approvalPending: true,
+      success: true,
+    });
     const started = await deploy('pre', { ref: 'v1.30.0' });
     expect(started.status).toBe(202);
     expect(sent(`POST ${REPO}/actions/workflows/deploy-pre.yml/dispatches`)[0]?.body).toEqual({
@@ -444,6 +454,11 @@ describe('a server deployment', () => {
       replacedVersion: 'v1.29.3',
     });
     expect(await readEnvironment('pro')).toMatchObject({ deployedVersion: 'v1.30.0' });
+    expect(outbox.map(({ subject }) => subject)).toEqual([
+      'PRO · Tienda · API espera tu aprobación',
+      'PRE · Tienda · API está en PRE',
+      'PRO · Tienda · API está en PRO',
+    ]);
   });
 
   it('can be rejected, and only once', async () => {

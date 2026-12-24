@@ -152,6 +152,7 @@ test('connects a provider and keeps the ones in use', async ({ nexus, page }) =>
 test('does not disconnect what a component uses', async ({ nexus, page }) => {
   await openShop(nexus, page);
   await page.goto('/settings');
+  await expect(page.getByRole('switch', { name: 'Fallos en PRO' })).toBeChecked();
   await expect(page.locator('.skeleton')).toHaveCount(0);
   await nexus.expectAccessible();
   for (const provider of ['github', 'vercel', 'render', 'npm']) {

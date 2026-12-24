@@ -109,6 +109,40 @@ export const routes: Routes = [
         ],
       },
       {
+        path: 'schedules',
+        canActivate: [inStage('active', 'user')],
+        children: [
+          {
+            path: '',
+            title: 'Programados',
+            loadComponent: () => import('./schedules/schedules').then((file) => file.Schedules),
+          },
+          {
+            path: 'rules',
+            title: 'Reglas',
+            loadComponent: () => import('./schedules/rules').then((file) => file.Rules),
+          },
+          {
+            path: 'new',
+            title: 'Programar',
+            loadComponent: () =>
+              import('./schedules/schedule-form').then((file) => file.ScheduleForm),
+          },
+          {
+            path: ':id',
+            title: 'Programado',
+            loadComponent: () =>
+              import('./schedules/schedule-details').then((file) => file.ScheduleDetails),
+          },
+          {
+            path: ':id/edit',
+            title: 'Programar',
+            loadComponent: () =>
+              import('./schedules/schedule-form').then((file) => file.ScheduleForm),
+          },
+        ],
+      },
+      {
         path: 'components/:id',
         canActivate: [inStage('active', 'user')],
         children: [

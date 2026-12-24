@@ -10,7 +10,7 @@ export const preferencesRequest = z.object({
   success: z.boolean(),
 });
 
-type Preferences = z.infer<typeof preferencesRequest>;
+export type Preferences = z.infer<typeof preferencesRequest>;
 
 const defaults: Preferences = {
   proFailure: true,

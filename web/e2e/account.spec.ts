@@ -1,5 +1,22 @@
 import { expect, PASSWORD, test } from './fixtures';
 
+test('chooses the alerts that arrive by email', async ({ nexus, page }) => {
+  await nexus.signIn(
+    await nexus.account({ username: 'marta', password: PASSWORD, secondFactor: 'app' }),
+  );
+  await page.goto('/account');
+  const success = page.getByRole('switch', { name: 'Despliegue correcto' });
+  await expect(success).not.toBeChecked();
+  await nexus.expectAccessible();
+  const saved = page.waitForResponse('**/api/alerts');
+  await success.click();
+  expect((await saved).ok()).toBe(true);
+  await page.reload();
+  await expect(success).toBeChecked();
+  await page.getByRole('button', { name: 'Enviar prueba' }).click();
+  await expect(page.getByText('Correo de prueba enviado')).toBeVisible();
+});
+
 test('changes the password and leaves', async ({ nexus, page }) => {
   const account = await nexus.account({
     username: 'maxter',

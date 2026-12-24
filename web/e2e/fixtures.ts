@@ -55,9 +55,16 @@ export class Nexus {
   async expectAccessible() {
     for (const colorScheme of ['light', 'dark'] as const) {
       await this.page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-      await this.page.evaluate(() =>
-        Promise.allSettled(document.getAnimations().map(({ finished }) => finished)),
-      );
+      await this.page.evaluate(async () => {
+        const nextFrame = () => new Promise(requestAnimationFrame);
+        let stillFrames = 0;
+        while (stillFrames < 3) {
+          const animations = document.getAnimations();
+          await Promise.allSettled(animations.map(({ finished }) => finished));
+          stillFrames = animations.length > 0 ? 0 : stillFrames + 1;
+          await nextFrame();
+        }
+      });
       const { violations } = await new AxeBuilder({ page: this.page }).analyze();
       expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
       const overflow = await this.page.evaluate(
