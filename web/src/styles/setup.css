@@ -1,0 +1,240 @@
+nx-choose-target,
+nx-choose-repository,
+nx-choose-provider,
+nx-choose-provider > form,
+nx-review-repository,
+nx-edit-environments,
+nx-edit-environments > form,
+nx-finish-setup,
+nx-setup-step,
+nx-creating,
+nx-disconnected,
+nx-pull-request-opened {
+  display: contents;
+}
+
+nx-setup-step .page-body > .steps {
+  padding: 0;
+}
+
+.column.choices {
+  gap: 10px;
+}
+
+.choice {
+  position: relative;
+  cursor: pointer;
+}
+
+.choice input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.choice .label-sub:empty {
+  display: none;
+}
+
+.choice .chosen {
+  color: var(--accent);
+}
+
+.choice:has(:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.choice:has(:checked) .tile {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.choice:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.choice.unavailable {
+  background: var(--sunken);
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.choice.unavailable:hover {
+  border-color: var(--border);
+}
+
+.choice.unavailable .tile {
+  background: var(--border);
+  color: var(--text-muted);
+}
+
+.row.short {
+  min-height: 56px;
+}
+
+.file-name {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.files > li {
+  padding: 8px 0;
+}
+
+.files nx-segments {
+  margin: 4px 0 8px;
+  display: block;
+}
+
+.file {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.file .mono {
+  min-width: 0;
+  flex: 1;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.file-state {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ok-text {
+  color: var(--ok);
+}
+
+.wait-text {
+  color: var(--wait);
+}
+
+.card-head {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.card-head .icon-button {
+  margin: -6px -10px -6px 0;
+  color: var(--text-muted);
+}
+
+.branch-row {
+  padding: 14px 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.branch-row nx-environment-tag {
+  min-width: 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+}
+
+.branch-row nx-select-field {
+  min-width: 0;
+  flex: 1;
+}
+
+.empty.small {
+  min-height: 0;
+  padding: 28px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.empty h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.outcome {
+  width: 100%;
+  max-width: 320px;
+}
+
+.step-names {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+nx-github-access {
+  display: contents;
+}
+
+@media (min-width: 768px) {
+  .step-names {
+    display: flex !important;
+    flex-wrap: wrap;
+    gap: 12px 28px;
+  }
+
+  .step-names li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  .step-names .reached {
+    color: var(--text);
+  }
+
+  .step-number {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--border);
+    color: var(--text-muted);
+    font-size: 14px;
+  }
+
+  .reached .step-number {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  nx-setup-step .page .foot,
+  .narrow .page .foot {
+    padding: 0;
+    position: static;
+    justify-content: flex-end;
+    border: 0;
+    background: none;
+  }
+
+  .narrow .page .foot {
+    justify-content: flex-start;
+  }
+
+  .narrow .page-body,
+  .page-body > .column.choices {
+    max-width: 640px;
+  }
+
+  .button.add {
+    align-self: flex-start;
+  }
+}

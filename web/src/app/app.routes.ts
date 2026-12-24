@@ -98,6 +98,19 @@ export const routes: Routes = [
         ],
       },
       {
+        path: 'projects/:projectId/components/new',
+        title: 'Añadir componente',
+        canActivate: [inStage('active', 'user')],
+        loadComponent: () => import('./setup/add-component').then((file) => file.AddComponent),
+      },
+      {
+        path: 'components/:id/workflows',
+        title: 'Actualizar workflows',
+        canActivate: [inStage('active', 'user')],
+        loadComponent: () =>
+          import('./setup/update-workflows').then((file) => file.UpdateWorkflows),
+      },
+      {
         path: 'users',
         canActivate: [inStage('active', 'superadmin')],
         children: [

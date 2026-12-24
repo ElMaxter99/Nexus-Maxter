@@ -88,6 +88,7 @@ export async function describeSetup(services: Services, userId: string, componen
   return {
     component: { id: component.id, projectId: component.projectId, name: component.name },
     repository: component.repository,
+    defaultBranch: snapshot.defaultBranch,
     template: { id: template.id, version: template.version },
     version: component.environments.find(({ name }) => name === 'pro')?.deployedVersion ?? null,
     settings: component.templateSettings ?? {
