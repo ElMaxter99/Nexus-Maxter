@@ -5,6 +5,7 @@ import {
   checksWorkflow,
   expression,
   installDependencies,
+  type Job,
   manualRun,
   NODE_VERSION,
   type Step,
@@ -27,7 +28,7 @@ export const publishesDirectly = (workflow = '') =>
 
 export const npmTemplate = defineTemplate({
   id: 'npm',
-  version: 1,
+  version: 2,
   target: 'npm',
   reads: ['package.json', 'package-lock.json'],
   settings: z.object({ approval: z.boolean().default(true) }),
@@ -47,28 +48,8 @@ export const npmTemplate = defineTemplate({
         permissions: {},
         concurrency: { group: 'publish', 'cancel-in-progress': false },
         jobs: {
-          publish: {
-            name: 'Publicar',
-            'runs-on': 'ubuntu-latest',
-            'timeout-minutes': 20,
-            permissions: { contents: 'read', 'id-token': 'write' },
-            steps: [
-              checkout(taggedCommit),
-              ...publishSetup,
-              {
-                name: 'Comprobar versión',
-                env: { TAG: expression('inputs.tag') },
-                run: checkVersion,
-              },
-              { name: 'Pruebas', run: 'npm test --if-present' },
-              { name: 'Compilar', run: 'npm run build --if-present' },
-              { name: 'Preparar npm', run: 'npm install --global npm@^11.15.0' },
-              {
-                name: approval ? STAGE_STEP : PUBLISH_STEP,
-                run: publish(approval ? 'npm stage publish' : 'npm publish'),
-              },
-            ],
-          },
+          build: buildJob,
+          publish: publishJob(approval),
         },
       }),
     ],
@@ -77,18 +58,17 @@ export const npmTemplate = defineTemplate({
   }),
 });
 
-const publishSetup: Step[] = [
-  {
-    name: 'Preparar Node',
-    uses: 'actions/setup-node@v7',
-    with: {
-      'node-version': NODE_VERSION,
-      'registry-url': 'https://registry.npmjs.org',
-      'package-manager-cache': false,
-    },
+const PACKAGE = 'package.tgz';
+
+const setupNode: Step = {
+  name: 'Preparar Node',
+  uses: 'actions/setup-node@v7',
+  with: {
+    'node-version': NODE_VERSION,
+    'registry-url': 'https://registry.npmjs.org',
+    'package-manager-cache': false,
   },
-  installDependencies,
-];
+};
 
 const checkVersion = `version=$(node -p "require('./package.json').version")
 if [ "\${TAG#v}" != "$version" ]; then
@@ -97,10 +77,60 @@ if [ "\${TAG#v}" != "$version" ]; then
 fi
 `;
 
-const publish = (command: string) => `version=$(node -p "require('./package.json').version")
-case "$version" in
-  *-*) ${command} --access public --tag next ;;
-  *) ${command} --access public ;;
+const pack = `npm run prepublishOnly --if-present
+mv "$(npm pack --silent | tail -n 1)" ${PACKAGE}
+`;
+
+const buildJob: Job = {
+  name: 'Preparar paquete',
+  'runs-on': 'ubuntu-latest',
+  'timeout-minutes': 20,
+  permissions: { contents: 'read' },
+  steps: [
+    checkout(taggedCommit),
+    setupNode,
+    installDependencies,
+    { name: 'Comprobar versión', env: { TAG: expression('inputs.tag') }, run: checkVersion },
+    { name: 'Pruebas', run: 'npm test --if-present' },
+    { name: 'Compilar', run: 'npm run build --if-present' },
+    { name: 'Empaquetar', run: pack },
+    {
+      name: 'Guardar paquete',
+      uses: 'actions/upload-artifact@v7',
+      with: { name: 'package', path: PACKAGE, 'if-no-files-found': 'error' },
+    },
+  ],
+};
+
+/** Only this job can identify itself to npm, so it never runs code from the repository. */
+const publishJob = (approval: boolean): Job => {
+  const name = approval ? STAGE_STEP : PUBLISH_STEP;
+  return {
+    name,
+    needs: 'build',
+    'runs-on': 'ubuntu-latest',
+    'timeout-minutes': 10,
+    permissions: { 'id-token': 'write' },
+    steps: [
+      setupNode,
+      { name: 'Preparar npm', run: 'npm install --global npm@^11.15.0' },
+      {
+        name: 'Recoger paquete',
+        uses: 'actions/download-artifact@v8',
+        with: { name: 'package' },
+      },
+      {
+        name,
+        env: { TAG: expression('inputs.tag') },
+        run: publish(approval ? 'npm stage publish' : 'npm publish'),
+      },
+    ],
+  };
+};
+
+const publish = (command: string) => `case "$TAG" in
+  *-*) ${command} ./${PACKAGE} --ignore-scripts --access public --tag next ;;
+  *) ${command} ./${PACKAGE} --ignore-scripts --access public ;;
 esac
 `;
 

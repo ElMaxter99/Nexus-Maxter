@@ -89,7 +89,7 @@ function publishJob(conclusion: string | null) {
     started_at: '2026-12-23T20:00:00Z',
     completed_at: conclusion ? '2026-12-23T20:01:00Z' : null,
   };
-  return { jobs: [{ ...step, id: 5, name: 'Publicar', steps: [step] }] };
+  return { jobs: [{ ...step, id: 5, name: 'Enviar a npm', steps: [step] }] };
 }
 
 const plan = () => browser.post('/components/parser/deployments/plan', { environment: 'pro' });

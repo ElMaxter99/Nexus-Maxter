@@ -174,7 +174,7 @@ Cada plantilla es un archivo de `api/src/templates/catalog/` con sus campos, sec
 | Servidor con Docker | `ci.yml`, `deploy-pre.yml`, `deploy-prod.yml` y `docker-compose.deploy.yml` | Imagen en GHCR y runner propio. PRO usa la misma imagen que PRE. Si la versión nueva falla, vuelve la anterior |
 | Vercel y Render | `ci.yml` | Nexus llama a su API |
 | App móvil con Capacitor | `ci.yml`, `deploy-pre.yml` y `deploy-prod.yml` | PRE deja un APK de prueba; PRO crea una release con APK, AAB e IPA sin firmar |
-| Librería npm | `ci.yml` y `publish.yml` | Trusted publishing, a la espera de tu aprobación en npm |
+| Librería npm | `ci.yml` y `publish.yml` | Trusted publishing, a la espera de tu aprobación en npm. Solo el job que envía el paquete puede identificarse ante npm, y no ejecuta código del repositorio |
 
 - **PRO solo se lanza desde Nexus.** Los workflows generados no se disparan con un tag, para que la aprobación no se pueda saltar.
 - **Lo que ya existe se respeta.** Nexus reconoce los workflows que se pueden lanzar con una rama, un commit o un tag y los usa sin tocarlos. Un archivo hecho o editado a mano solo se sustituye si lo eliges.
