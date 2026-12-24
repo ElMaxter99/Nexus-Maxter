@@ -2,6 +2,7 @@ import {
   afterRenderEffect,
   Component,
   computed,
+  DestroyRef,
   type ElementRef,
   effect,
   inject,
@@ -35,7 +36,6 @@ type HistoryPart = {
 
 const TYPING_PAUSE = 300;
 const SHOWN_NOTES = 2;
-const MOST_ROUNDS = 12;
 
 @Component({
   imports: [Badge, Field, Highlight, Icon, LoadError, Page, ReleaseSheet, RouterLink, Segments],
@@ -245,6 +245,7 @@ export class HistoryPage {
   );
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.request++);
     effect(() => {
       const component = this.component.value();
       this.name();
@@ -318,17 +319,16 @@ export class HistoryPage {
     if (before !== null) query.set('before', String(before));
     this.gathering.set(true);
     try {
-      for (let round = 0; round < MOST_ROUNDS; round++) {
+      let complete = false;
+      while (!complete) {
         const part = await this.api.get<HistoryPart>(`/components/${this.id()}/history?${query}`);
         if (request !== this.request) return;
-        const complete = !part.incomplete || Boolean(part.failure);
+        complete = !part.incomplete || Boolean(part.failure);
         if (part.versions.length > 0 || complete) {
           this.versions.set([...previous, ...part.versions]);
         }
         this.next.set(part.next);
-        if (complete) return;
       }
-      if (!this.versions()) this.versions.set(previous);
     } finally {
       if (request === this.request) this.gathering.set(false);
     }

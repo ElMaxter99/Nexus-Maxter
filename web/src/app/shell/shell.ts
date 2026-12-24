@@ -10,7 +10,10 @@ import { ConfirmIdentity } from './confirm-identity';
 type Destination = { path: string; label: string; icon: IconName };
 
 const destinations: Record<'user' | 'superadmin', Destination[]> = {
-  user: [{ path: '/account', label: 'Ajustes', icon: 'gear' }],
+  user: [
+    { path: '/schedules', label: 'Programados', icon: 'clock' },
+    { path: '/account', label: 'Ajustes', icon: 'gear' },
+  ],
   superadmin: [
     { path: '/users', label: 'Usuarios', icon: 'users' },
     { path: '/mail', label: 'Correo', icon: 'mail' },

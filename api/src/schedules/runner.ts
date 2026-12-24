@@ -1,4 +1,6 @@
 import { and, asc, eq, lte } from 'drizzle-orm';
+import { describeNotDeployed } from '../alerts/describe';
+import { sendAlert } from '../alerts/outbox';
 import { schedules, users } from '../db/schema';
 import { nextRun } from '../domain/calendar';
 import {
@@ -9,9 +11,10 @@ import {
   type Verdict,
   withRules,
 } from '../domain/rules';
+import { getEnvironment } from '../operations/components';
 import type { Services } from '../services';
 import { rulesFor } from './rules';
-import type { Schedule } from './schedules';
+import { graceEnd, type Schedule } from './schedules';
 
 export type DeploymentRequest = {
   userId: string;
@@ -35,7 +38,6 @@ export type DeploymentGateway = {
 };
 
 const MINUTE = 60_000;
-export const GRACE_MINUTES = 30;
 const LEASE_MINUTES = 5;
 // A Worker on the free plan can make 50 external requests per run and each start takes about 12.
 const BATCH = 2;
@@ -81,7 +83,7 @@ async function attempt(
   try {
     const started = await gateway.findStarted(services, userId, idempotencyKey);
     if (started) return { kind: 'started', deploymentId: started };
-    if (services.now().getTime() > graceEnd(schedule)) return blocked('missed');
+    if (services.now() > graceEnd(schedule)) return blocked('missed');
 
     const conditions = withRules(schedule, await rulesFor(services, userId, componentId));
     return await gateway.start(
@@ -103,10 +105,11 @@ async function attempt(
   }
 }
 
-async function record({ database, now }: Services, schedule: Schedule, outcome: Outcome) {
+async function record(services: Services, schedule: Schedule, outcome: Outcome) {
+  const { database, now } = services;
   const time = now();
   const retryAt = new Date(time.getTime() + MINUTE);
-  if (outcome.kind === 'waiting' && retryAt.getTime() <= graceEnd(schedule)) {
+  if (outcome.kind === 'waiting' && retryAt <= graceEnd(schedule)) {
     await database
       .update(schedules)
       .set({ attemptAt: retryAt, blockedBy: outcome.blockers })
@@ -116,16 +119,27 @@ async function record({ database, now }: Services, schedule: Schedule, outcome: 
 
   const started = outcome.kind === 'started';
   const next = schedule.repeat === 'once' ? null : nextRun(schedule, time);
-  await database
+  const [recorded] = await database
     .update(schedules)
     .set({
       blockedBy: started ? [] : outcome.blockers,
-      ...(started && { lastRunAt: time, lastDeploymentId: outcome.deploymentId }),
+      lastRunAt: started ? time : schedule.nextRunAt,
+      lastDeploymentId: started ? outcome.deploymentId : null,
       ...(next
         ? { nextRunAt: next, attemptAt: next }
         : { status: started ? ('done' as const) : ('blocked' as const) }),
     })
-    .where(unchanged(schedule));
+    .where(unchanged(schedule))
+    .returning();
+  if (recorded && !started) {
+    await alertNotDeployed(services, schedule, outcome.blockers).catch(console.error);
+  }
+}
+
+async function alertNotDeployed(services: Services, schedule: Schedule, blockers: Blocker[]) {
+  const { userId, componentId, environment } = schedule;
+  const place = await getEnvironment(services, userId, componentId, environment);
+  await sendAlert(services, await describeNotDeployed(services, place, schedule, blockers));
 }
 
 function unchanged({ userId, id, attemptAt }: Schedule) {
@@ -135,10 +149,6 @@ function unchanged({ userId, id, attemptAt }: Schedule) {
     eq(schedules.status, 'active'),
     eq(schedules.attemptAt, attemptAt),
   );
-}
-
-function graceEnd({ nextRunAt }: Schedule) {
-  return nextRunAt.getTime() + GRACE_MINUTES * MINUTE;
 }
 
 function blocked(blocker: Blocker): Outcome {

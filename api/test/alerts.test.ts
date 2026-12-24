@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
-import { type DeploymentFailure, notifyDeploymentFailure } from '../src/alerts/failures';
+import { type Alert, sendAlert } from '../src/alerts/outbox';
 import { openSession } from '../src/auth/sessions';
-import { failureAlerts, users } from '../src/db/schema';
+import { alertPreferences, alerts, users } from '../src/db/schema';
+import type { AlertContent } from '../src/mail/messages';
 import { runScheduledWork } from '../src/scheduled-work';
 import type { Services } from '../src/services';
 import {
@@ -15,21 +16,24 @@ import {
   ORIGIN,
 } from './support';
 
-const failure: DeploymentFailure = {
+const failure = {
   userId: 'ana-id',
-  deploymentId: 'op-1',
-  component: 'Tienda · API',
-  environment: 'pro',
-  version: 'v1.30.0',
-  stage: 'Desplegar en PRO',
-  failedAt: new Date('2026-12-23T19:58:00Z'),
-  activeVersion: 'v1.29.3',
-  log: [
-    { text: 'Arrancando api-green', failed: false },
-    { text: 'Health <503>', failed: true },
-  ],
-  path: '/operations/op-1',
-};
+  key: 'failure:op-1',
+  content: {
+    kind: 'failure',
+    component: 'Tienda · API',
+    environment: 'pro',
+    version: 'v1.30.0',
+    stage: 'Desplegar en PRO',
+    at: '2026-12-23T19:58:00.000Z',
+    activeVersion: 'v1.29.3',
+    log: [
+      { text: 'Arrancando api-green', failed: false },
+      { text: 'Health <503>', failed: true },
+    ],
+    path: '/operations/op-1',
+  },
+} satisfies Alert;
 
 let services: Services;
 let clock: { now: Date };
@@ -65,7 +69,7 @@ const wait = (minutes: number) => {
 
 describe('failure alerts', () => {
   it('say what failed and link to the detail', async () => {
-    await notifyDeploymentFailure(services, failure);
+    await sendAlert(services, failure);
     expect(outbox).toHaveLength(1);
     const [mail] = outbox;
     expect(mail?.to).toBe('ana@example.com');
@@ -77,29 +81,29 @@ describe('failure alerts', () => {
   });
 
   it('are sent once per deployment', async () => {
-    await notifyDeploymentFailure(services, failure);
-    await notifyDeploymentFailure(services, failure);
+    await sendAlert(services, failure);
+    await sendAlert(services, failure);
     await runScheduledWork(services);
     expect(outbox).toHaveLength(1);
   });
 
   it('are retried and forget the log once sent', async () => {
     vi.stubGlobal('fetch', captureResend(outbox, { status: 500, name: 'down' }));
-    await notifyDeploymentFailure(services, failure);
+    await sendAlert(services, failure);
     vi.stubGlobal('fetch', captureResend(outbox));
     await runScheduledWork(services);
     expect(outbox).toEqual([]);
     wait(1);
     await runScheduledWork(services);
     expect(outbox).toHaveLength(1);
-    const [alert] = await services.database.select().from(failureAlerts);
+    const [alert] = await services.database.select().from(alerts);
     expect(alert).toMatchObject({ content: null, attemptAt: null, attempts: 2 });
   });
 
   it('are abandoned after the last retry', async () => {
     const send = vi.fn(captureResend(outbox, { status: 500, name: 'down' }));
     vi.stubGlobal('fetch', send);
-    await notifyDeploymentFailure(services, failure);
+    await sendAlert(services, failure);
     for (let run = 0; run < 8; run += 1) {
       wait(24 * 60);
       await runScheduledWork(services);
@@ -109,7 +113,7 @@ describe('failure alerts', () => {
 
   it('skip a disabled user', async () => {
     await services.database.update(users).set({ status: 'disabled' });
-    await notifyDeploymentFailure(services, failure);
+    await sendAlert(services, failure);
     expect(outbox).toEqual([]);
   });
 
@@ -123,10 +127,44 @@ describe('failure alerts', () => {
       success: false,
     });
     expect((await ana.put('/alerts', { ...preferences, preFailure: false })).status).toBe(200);
-    await notifyDeploymentFailure(services, { ...failure, environment: 'pre' });
+    await sendAlert(services, {
+      ...failure,
+      content: { ...failure.content, environment: 'pre' },
+    });
     expect(outbox).toEqual([]);
-    await notifyDeploymentFailure(services, { ...failure, deploymentId: 'op-2' });
+    await sendAlert(services, { ...failure, key: 'failure:op-2' });
     expect(outbox).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      { kind: 'notDeployed', reasons: ['ciFailed', 'weekend'], activeVersion: 'v1.29.3' },
+      'PRO · No se ha desplegado Tienda · API',
+      ['Motivo: CI en rojo, Fin de semana', 'Previsto: Hoy, 20:58', 'Activa: v1.29.3'],
+    ],
+    [
+      { kind: 'approval', activeVersion: 'v1.29.3' },
+      'PRO · Tienda · API espera tu aprobación',
+      ['Ahora: v1.29.3', 'Hora: Hoy, 20:58'],
+    ],
+    [
+      { kind: 'success', previousVersion: null },
+      'PRO · Tienda · API está en PRO',
+      ['Versión: v1.30.0', 'Hora: Hoy, 20:58'],
+    ],
+  ] as const)('also tell about %o', async (details, subject, lines) => {
+    await services.database.insert(alertPreferences).values({
+      userId: 'ana-id',
+      proFailure: true,
+      preFailure: true,
+      approvalPending: true,
+      success: true,
+    });
+    const { component, environment, version, at, path } = failure.content;
+    const content = { component, environment, version, at, path, ...details } as AlertContent;
+    await sendAlert(services, { ...failure, content });
+    expect(outbox[0]?.subject).toBe(subject);
+    for (const line of lines) expect(outbox[0]?.text).toContain(line);
   });
 
   it('can be tried from the settings, with a limit', async () => {

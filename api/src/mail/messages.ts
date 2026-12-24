@@ -1,19 +1,23 @@
 import { localDate, TIME_ZONE } from '../domain/calendar';
-import type { EnvironmentName } from '../domain/rules';
+import type { Blocker, EnvironmentName } from '../domain/rules';
 
 export type Message = { subject: string; text: string; html: string };
 
 export type LogLine = { text: string; failed: boolean };
-export type FailureContent = {
+type AlertBase = {
   component: string;
   environment: EnvironmentName;
   version: string;
-  stage: string;
-  failedAt: string;
-  activeVersion: string | null;
-  log: LogLine[];
+  at: string;
   path: `/${string}`;
 };
+export type AlertContent = AlertBase &
+  (
+    | { kind: 'failure'; stage: string; activeVersion: string | null; log: LogLine[] }
+    | { kind: 'notDeployed'; reasons: Blocker[]; activeVersion: string | null }
+    | { kind: 'approval'; activeVersion: string | null }
+    | { kind: 'success'; previousVersion: string | null }
+  );
 
 type Row = { label: string; value: string; monospace?: boolean };
 type Content = {
@@ -75,22 +79,71 @@ export function invitationMessage({
   });
 }
 
-export function failureMessage(
-  { component, environment, version, stage, failedAt, activeVersion, log, path }: FailureContent,
+const reasonNames: Record<Blocker, string> = {
+  ciFailed: 'CI en rojo',
+  ciRunning: 'CI en marcha',
+  preNotDeployed: 'Sin pasar por PRE',
+  deploymentInProgress: 'Otro despliegue en curso',
+  versionUnavailable: 'Versión no disponible',
+  serverOffline: 'Servidor sin conexión',
+  notSupported: 'Despliegue no disponible',
+  weekend: 'Fin de semana',
+  missed: 'Nexus no estaba activo',
+  unavailable: 'Proveedor sin respuesta',
+};
+
+export function alertMessage(
+  content: AlertContent,
   { origin, now }: { origin: string; now: Date },
 ): Message {
-  return compose({
-    title: `Ha fallado ${component}`,
-    environment,
-    rows: [
-      { label: 'Versión', value: version, monospace: true },
-      { label: 'Etapa', value: stage },
-      { label: 'Hora', value: dayAndTime(new Date(failedAt), now) },
-      ...(activeVersion ? [{ label: 'Activa', value: activeVersion, monospace: true }] : []),
-    ],
-    log,
-    button: { label: 'Ver el fallo', url: `${origin}${path}` },
-  });
+  const { component, environment, path } = content;
+  const at = dayAndTime(new Date(content.at), now);
+  const version = { label: 'Versión', value: content.version, monospace: true };
+  const other = (label: string, value: string | null) =>
+    value ? [{ label, value, monospace: true }] : [];
+  const button = (label: string) => ({ label, url: `${origin}${path}` });
+
+  switch (content.kind) {
+    case 'failure':
+      return compose({
+        title: `Ha fallado ${component}`,
+        environment,
+        rows: [
+          version,
+          { label: 'Etapa', value: content.stage },
+          { label: 'Hora', value: at },
+          ...other('Activa', content.activeVersion),
+        ],
+        log: content.log,
+        button: button('Ver el fallo'),
+      });
+    case 'notDeployed':
+      return compose({
+        title: `No se ha desplegado ${component}`,
+        environment,
+        rows: [
+          version,
+          { label: 'Motivo', value: content.reasons.map((name) => reasonNames[name]).join(', ') },
+          { label: 'Previsto', value: at },
+          ...other('Activa', content.activeVersion),
+        ],
+        button: button('Ver el programado'),
+      });
+    case 'approval':
+      return compose({
+        title: `${component} espera tu aprobación`,
+        environment,
+        rows: [version, ...other('Ahora', content.activeVersion), { label: 'Hora', value: at }],
+        button: button('Revisar'),
+      });
+    case 'success':
+      return compose({
+        title: `${component} está en ${environment.toUpperCase()}`,
+        environment,
+        rows: [version, ...other('Antes', content.previousVersion), { label: 'Hora', value: at }],
+        button: button('Ver el despliegue'),
+      });
+  }
 }
 
 export function testMessage(): Message {

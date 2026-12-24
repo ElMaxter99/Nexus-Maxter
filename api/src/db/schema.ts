@@ -13,7 +13,7 @@ import { repetitions } from '../domain/calendar';
 import type { ReleaseNotes } from '../domain/release-notes';
 import { type Blocker, ruleKinds } from '../domain/rules';
 import type { Stage } from '../domain/stages';
-import type { FailureContent } from '../mail/messages';
+import type { AlertContent } from '../mail/messages';
 
 export const userRoles = ['user', 'superadmin'] as const;
 export const userStatuses = ['invited', 'active', 'disabled'] as const;
@@ -425,18 +425,18 @@ export const alertPreferences = sqliteTable('alert_preferences', {
   success: integer('success', { mode: 'boolean' }).notNull(),
 });
 
-export const failureAlerts = sqliteTable(
-  'failure_alerts',
+export const alerts = sqliteTable(
+  'alerts',
   {
     userId: ownerId(),
-    deploymentId: text('deployment_id').notNull(),
-    content: text('content', { mode: 'json' }).$type<FailureContent>(),
+    key: text('key').notNull(),
+    content: text('content', { mode: 'json' }).$type<AlertContent>(),
     attempts: integer('attempts').notNull(),
     attemptAt: integer('attempt_at', { mode: 'timestamp_ms' }),
     createdAt: createdAt(),
   },
   (table) => [
-    primaryKey({ columns: [table.userId, table.deploymentId] }),
-    index('failure_alerts_due').on(table.attemptAt),
+    primaryKey({ columns: [table.userId, table.key] }),
+    index('alerts_due').on(table.attemptAt),
   ],
 );
