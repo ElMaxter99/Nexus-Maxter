@@ -1,0 +1,58 @@
+name: Vigilar Nexus
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  issues: write
+
+concurrency:
+  group: monitor
+
+jobs:
+  check:
+    if: vars.NEXUS_URL
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Comprobar que responde
+        id: health
+        env:
+          NEXUS_URL: ${{ vars.NEXUS_URL }}
+        run: |
+          for attempt in 1 2 3 4; do
+            if [ "$attempt" -gt 1 ]; then sleep 30; fi
+            if curl --fail --silent --show-error --max-time 15 "${NEXUS_URL%/}/health" |
+              jq --exit-status '.status == "ok"' > /dev/null; then
+              echo 'status=up' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Intento $attempt sin respuesta"
+          done
+          echo 'status=down' >> "$GITHUB_OUTPUT"
+          echo '::warning::Nexus no responde'
+      - name: Abrir o cerrar el aviso
+        env:
+          STATUS: ${{ steps.health.outputs.status }}
+          TITLE: Nexus no responde
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GUIDE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/master/docs/deployment.md#si-nexus-no-responde
+        run: |
+          issue=$(gh api --method GET "repos/$GH_REPO/issues" -f state=open -f 'creator=github-actions[bot]' \
+            --jq '[.[] | select(.title == env.TITLE)][0].number // empty')
+          if [ "$STATUS" = down ] && [ -z "$issue" ]; then
+            gh api "repos/$GH_REPO/issues" --silent -f title="$TITLE" \
+              -f "assignees[]=$GITHUB_REPOSITORY_OWNER" \
+              -f body="Han fallado cuatro comprobaciones seguidas en [esta ejecución]($RUN_URL). La guía explica [qué mirar]($GUIDE_URL). Este aviso se cierra solo cuando Nexus vuelva a responder."
+          elif [ "$STATUS" = up ] && [ -n "$issue" ]; then
+            gh api "repos/$GH_REPO/issues/$issue/comments" --silent -f body="Nexus [vuelve a responder]($RUN_URL)."
+            gh api --method PATCH "repos/$GH_REPO/issues/$issue" --silent -f state=closed
+          fi
+      - name: Evitar que GitHub pare la vigilancia
+        run: gh api --method PUT "repos/$GH_REPO/actions/workflows/monitor.yml/enable"
