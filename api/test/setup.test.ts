@@ -122,14 +122,16 @@ describe('inspection', () => {
       defaultBranch: 'main',
       private: true,
       obstacles: [],
+      files: ['Dockerfile', 'package.json', 'package-lock.json'],
       scripts: ['build', 'build:pre'],
+      savedSecrets: ['REGISTRY_TOKEN'],
       environments: {
         pre: { file: 'deploy-pre.yml', input: 'ref', accepts: 'ref' },
         pro: { file: 'deploy-prod.yml', input: 'tag', accepts: 'tag' },
       },
     });
     expect(bodyOf(TOKENS)).toEqual({
-      permissions: { contents: 'read' },
+      permissions: { contents: 'read', secrets: 'read' },
       repositories: ['tienda-api'],
     });
   });
@@ -252,6 +254,64 @@ describe('pull request', () => {
     replies[TOKENS] = failure(422);
     const { status, body } = await ana.post('/setup/pull-request', request);
     expect([status, body.code, body.reason]).toEqual([502, 'providerRejected', 'permissions']);
+  });
+});
+
+describe('the branch', () => {
+  it('is ready before the pull request, which reuses it', async () => {
+    const { body } = await ana.post('/setup/branch', request);
+    expect(body).toEqual({ branch: branches[0]?.replace('refs/heads/', ''), files: 4 });
+    expect(sent(`POST ${REPOSITORY}/pulls`)).toHaveLength(0);
+
+    expect((await ana.post('/setup/pull-request', request)).body.pullRequest.number).toBe(7);
+    expect(branches).toHaveLength(1);
+  });
+});
+
+describe('the setup of a component', () => {
+  const component = {
+    target: 'server',
+    repository: request.repository,
+    environments: [{ name: 'pro', branch: 'main', workflow: 'deploy-prod.yml' }],
+  };
+
+  async function addComponent(changes: object) {
+    replies[`GET ${REPOSITORY}`] = {
+      full_name: request.repository,
+      private: true,
+      archived: false,
+      default_branch: 'main',
+    };
+    const project = await ana.post('/projects', { name: 'Tienda' });
+    const added = await ana.post(`/projects/${project.body.id}/components`, {
+      ...component,
+      ...changes,
+    });
+    return added.body[0].id as string;
+  }
+
+  it('says which files come from an older template', async () => {
+    const id = await addComponent({ templateSettings: request.settings });
+    const old = '# Nexus · server@0 · 0000000000000000\nname: Desplegar\n';
+    replies[GRAPHQL] = repositoryWith({
+      workflows: { 'deploy-pre.yml': old, 'ci.yml': 'on: push' },
+    });
+    const { status, body } = await ana.get(`/setup/components/${id}`);
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      component: { id, name: 'tienda-api' },
+      repository: request.repository,
+      template: { id: 'server', version: 1 },
+      settings: request.settings,
+      outdated: ['.github/workflows/deploy-pre.yml'],
+    });
+  });
+
+  it('is only for components that use a template', async () => {
+    const id = await addComponent({});
+    const { status, body } = await ana.get(`/setup/components/${id}`);
+    expect([status, body.code]).toEqual([409, 'notSupported']);
+    expect((await ana.get('/setup/components/otro')).status).toBe(404);
   });
 });
 

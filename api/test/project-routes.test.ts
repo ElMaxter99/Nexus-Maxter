@@ -358,14 +358,39 @@ describe('GitHub Actions components', () => {
     ]);
   });
 
-  it.each([{ workflowInput: 'tag' }, { workflowAccepts: 'tag' }, { workflowInput: 'a b' }])(
-    'reject an incomplete or malformed input: %o',
-    async (environment) => {
-      const id = await newProject();
-      const { status } = await ana.post(`/projects/${id}/components`, server(environment));
-      expect(status).toBe(400);
-    },
-  );
+  it('keep the settings of their template, address and approval', async () => {
+    const id = await newProject();
+    const templateSettings = { environments: { pro: { directory: 'apps/api/prod' } } };
+    const component = await add(id, {
+      ...server({ url: 'https://api.example.com', requiresApproval: false }),
+      templateSettings,
+    });
+    expect((await ana.get(`/components/${component}`)).body).toMatchObject({
+      usesTemplate: true,
+      environments: [{ url: 'https://api.example.com', requiresApproval: false }],
+    });
+  });
+
+  it('reject settings that their template does not accept', async () => {
+    const id = await newProject();
+    const templateSettings = { environments: { pro: { directory: '../otro' } } };
+    const { status } = await ana.post(`/projects/${id}/components`, {
+      ...server({}),
+      templateSettings,
+    });
+    expect(status).toBe(400);
+  });
+
+  it.each([
+    { workflowInput: 'tag' },
+    { workflowAccepts: 'tag' },
+    { workflowInput: 'a b' },
+    { url: 'http://api.example.com' },
+  ])('reject an incomplete or malformed input: %o', async (environment) => {
+    const id = await newProject();
+    const { status } = await ana.post(`/projects/${id}/components`, server(environment));
+    expect(status).toBe(400);
+  });
 });
 
 describe('Vercel components', () => {

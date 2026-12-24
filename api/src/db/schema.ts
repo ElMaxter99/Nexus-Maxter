@@ -189,6 +189,7 @@ export const components = sqliteTable(
     target: text('target', { enum: targets }).notNull(),
     connectionId: text('connection_id'),
     externalId: text('external_id'),
+    templateSettings: text('template_settings', { mode: 'json' }).$type<Record<string, unknown>>(),
     createdAt: createdAt(),
   },
   (table) => [
@@ -217,6 +218,7 @@ export const environments = sqliteTable(
     workflowInput: text('workflow_input'),
     workflowAccepts: text('workflow_accepts', { enum: workflowRefs }),
     url: text('url'),
+    requiresApproval: integer('requires_approval', { mode: 'boolean' }).notNull().default(true),
     deployedId: text('deployed_id'),
     deployedCommit: text('deployed_commit'),
     deployedVersion: text('deployed_version'),

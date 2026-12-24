@@ -45,6 +45,7 @@ export type TemplateDefinition<Schema extends z.ZodType> = {
 };
 
 export type Template = Omit<TemplateDefinition<z.ZodType>, 'settings' | 'build'> & {
+  accepts: (settings: unknown) => boolean;
   build: (settings: unknown, repository: RepositorySnapshot) => TemplateOutput;
 };
 
@@ -55,6 +56,7 @@ export function defineTemplate<Schema extends z.ZodType>({
 }: TemplateDefinition<Schema>): Template {
   return {
     ...template,
+    accepts: (values) => settings.safeParse(values).success,
     build: (values, repository) => build(settings.parse(values), repository),
   };
 }

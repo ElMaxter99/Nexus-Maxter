@@ -5,6 +5,8 @@ import { readBody } from '../http/request';
 import { requireRole, requireStage, type SessionVariables } from '../http/session';
 import type { Services } from '../services';
 import {
+  createSetupBranch,
+  describeSetup,
   inspectRepository,
   openSetup,
   previewSetup,
@@ -27,6 +29,17 @@ export function setupRoutes(services: Services) {
   routes.post('/preview', async (context) => {
     const request = await readBody(context, setupRequest);
     return context.json(await previewSetup(services, context.get('session').userId, request));
+  });
+
+  routes.get('/components/:id', async (context) =>
+    context.json(
+      await describeSetup(services, context.get('session').userId, context.req.param('id')),
+    ),
+  );
+
+  routes.post('/branch', async (context) => {
+    const request = await readBody(context, setupRequest);
+    return context.json(await createSetupBranch(services, context.get('session').userId, request));
   });
 
   routes.post('/pull-request', async (context) => {

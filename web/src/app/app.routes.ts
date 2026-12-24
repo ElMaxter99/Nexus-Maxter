@@ -109,6 +109,19 @@ export const routes: Routes = [
         ],
       },
       {
+        path: 'projects/:projectId/components/new',
+        title: 'Añadir componente',
+        canActivate: [inStage('active', 'user')],
+        loadComponent: () => import('./setup/add-component').then((file) => file.AddComponent),
+      },
+      {
+        path: 'components/:id/workflows',
+        title: 'Actualizar workflows',
+        canActivate: [inStage('active', 'user')],
+        loadComponent: () =>
+          import('./setup/update-workflows').then((file) => file.UpdateWorkflows),
+      },
+      {
         path: 'schedules',
         canActivate: [inStage('active', 'user')],
         children: [
@@ -273,10 +286,6 @@ export const routes: Routes = [
             title: 'Ajustes del proyecto',
             loadComponent: () =>
               import('./projects/project-settings').then((file) => file.ProjectSettings),
-          },
-          {
-            path: 'projects/:projectId/components/new',
-            redirectTo: 'projects/:projectId/libraries/new',
           },
           {
             path: 'projects/:projectId/libraries/new',
