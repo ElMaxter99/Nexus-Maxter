@@ -1,0 +1,56 @@
+name: Ensayar la puesta en marcha
+on:
+  push:
+    branches: [ensayo/setup]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: gh --version && git --version
+      - run: npm install
+        working-directory: rehearsal
+      - run: npm ci
+      - name: Primera vez, con npm run setup
+        run: node rehearsal/run.mjs . --npm
+      - name: Interrumpir al pegar el token
+        if: always()
+        run: node rehearsal/run.mjs . --interrupt Pega.el.token
+      - name: Fallo al guardar la GitHub App
+        if: always()
+        run: node rehearsal/run.mjs . --fail 16
+      - name: Abrir el navegador
+        if: always() && matrix.os != 'ubuntu-latest'
+        run: npx tsx rehearsal/browser.ts
+  wsl:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: Vampire/setup-wsl@v7
+        with:
+          distribution: Ubuntu-24.04
+          additional-packages: curl git xz-utils ca-certificates
+      - name: Primera vez en WSL
+        shell: wsl-bash {0}
+        run: |
+          set -e
+          cd ~
+          curl -fsSL https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt | grep linux-x64.tar.xz | awk '{print $2}' > name
+          curl -fsSL "https://nodejs.org/dist/latest-v24.x/$(cat name)" | tar xJ
+          export PATH="$PWD/$(basename "$(cat name)" .tar.xz)/bin:/usr/bin:/bin"
+          git clone -q --depth 1 -b ensayo/setup https://github.com/ElMaxter99/Nexus-Maxter.git nexus
+          cd nexus
+          (cd rehearsal && npm install)
+          npm ci
+          node rehearsal/run.mjs . --npm
+          node rehearsal/run.mjs . --interrupt Pega.el.token
