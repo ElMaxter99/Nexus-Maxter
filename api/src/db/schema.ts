@@ -19,6 +19,8 @@ export const sessionStages = ['secondFactor', 'setup', 'newPassword', 'active'] 
 export const codePurposes = ['access', 'secondFactor', 'recovery'] as const;
 export const mailProviders = ['resend', 'smtp'] as const;
 export const environmentNames = ['pre', 'pro'] as const;
+export const branchComparisons = ['identical', 'ahead', 'behind', 'diverged'] as const;
+export const deploymentStatuses = ['running', 'succeeded', 'failed', 'cancelled'] as const;
 
 const createdAt = () => integer('created_at', { mode: 'timestamp_ms' }).notNull();
 
@@ -191,16 +193,52 @@ export const environments = sqliteTable(
     componentId: text('component_id').notNull(),
     name: text('name', { enum: environmentNames }).notNull(),
     branch: text('branch').notNull(),
+    workflow: text('workflow'),
     url: text('url'),
     deployedCommit: text('deployed_commit'),
     deployedVersion: text('deployed_version'),
+    deployedAt: integer('deployed_at', { mode: 'timestamp_ms' }),
+    lastStatus: text('last_status', { enum: deploymentStatuses }),
+    availableCommit: text('available_commit'),
+    availableVersion: text('available_version'),
+    comparison: text('comparison', { enum: branchComparisons }),
+    pendingCommits: integer('pending_commits'),
     checkedAt: integer('checked_at', { mode: 'timestamp_ms' }),
+    checkFailure: text('check_failure'),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.componentId, table.name] }),
     foreignKey({
       columns: [table.userId, table.componentId],
       foreignColumns: [components.userId, components.id],
+    }).onDelete('cascade'),
+  ],
+);
+
+export const deployments = sqliteTable(
+  'deployments',
+  {
+    userId: text('user_id').notNull(),
+    componentId: text('component_id').notNull(),
+    environment: text('environment', { enum: environmentNames }).notNull(),
+    externalId: text('external_id').notNull(),
+    number: integer('number').notNull(),
+    version: text('version'),
+    commit: text('commit_sha'),
+    branch: text('branch'),
+    title: text('title').notNull(),
+    status: text('status', { enum: deploymentStatuses }).notNull(),
+    url: text('url'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.userId, table.componentId, table.environment, table.externalId],
+    }),
+    unique().on(table.userId, table.componentId, table.environment, table.number),
+    foreignKey({
+      columns: [table.userId, table.componentId, table.environment],
+      foreignColumns: [environments.userId, environments.componentId, environments.name],
     }).onDelete('cascade'),
   ],
 );
