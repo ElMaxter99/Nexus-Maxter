@@ -1,0 +1,63 @@
+export type SourceCommit = { sha: string; message: string; parents: string[] };
+export type Note = { title: string; pullRequest: number | null; commit: string };
+export type ReleaseNotes = {
+  features: Note[];
+  fixes: Note[];
+  others: Note[];
+  truncated: boolean;
+};
+
+const MERGED_PULL_REQUEST = /^Merge pull request #(\d+) from \S+/;
+const PLAIN_MERGE = /^Merge (remote-tracking )?(branch|commit|tag)/;
+const SQUASHED = /\s*\(#(\d+)\)$/;
+const CONVENTIONAL = /^([a-z]+)(?:\([^)]*\))?!?:\s*/i;
+
+export function releaseNotes(commits: SourceCommit[], truncated = false): ReleaseNotes {
+  const notes: ReleaseNotes = { features: [], fixes: [], others: [], truncated };
+  const bySha = new Map(commits.map((commit) => [commit.sha, commit]));
+  const visited = new Set<string>();
+  const pending = commits.at(-1) ? [commits.at(-1)?.sha ?? ''] : [];
+
+  while (pending.length > 0) {
+    const commit = bySha.get(pending.pop() ?? '');
+    if (!commit || visited.has(commit.sha)) continue;
+    visited.add(commit.sha);
+    const [mainline, ...merged] = commit.parents;
+    const [subject = '', ...body] = commit.message.split('\n').map((line) => line.trim());
+    const pullRequest = MERGED_PULL_REQUEST.exec(subject)?.[1];
+    if (pullRequest) {
+      const title = body.find(Boolean) ?? subject;
+      addNote(notes, title, Number(pullRequest), commit.sha);
+    } else if (merged.length > 0 && PLAIN_MERGE.test(subject)) {
+      pending.push(...merged.reverse());
+    } else if (subject) {
+      const squashed = SQUASHED.exec(subject)?.[1];
+      addNote(notes, subject.replace(SQUASHED, ''), squashed ? Number(squashed) : null, commit.sha);
+    }
+    if (mainline) pending.unshift(mainline);
+  }
+  return notes;
+}
+
+function addNote(notes: ReleaseNotes, subject: string, pullRequest: number | null, commit: string) {
+  const type = CONVENTIONAL.exec(subject)?.[1]?.toLowerCase();
+  const text = subject.replace(CONVENTIONAL, '');
+  const note = { title: text.charAt(0).toUpperCase() + text.slice(1), pullRequest, commit };
+  if (type === 'fix') notes.fixes.push(note);
+  else if (type === 'feat' || (!type && pullRequest)) notes.features.push(note);
+  else notes.others.push(note);
+}
+
+export function mentions(notes: ReleaseNotes | null, version: string, search: string): boolean {
+  const titles = notes
+    ? [...notes.features, ...notes.fixes, ...notes.others].map(({ title }) => title)
+    : [];
+  const wanted = fold(search);
+  return [version, ...titles].some((text) => fold(text).includes(wanted));
+}
+
+const fold = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
