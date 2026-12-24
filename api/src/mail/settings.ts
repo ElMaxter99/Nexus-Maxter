@@ -33,7 +33,8 @@ export async function readMailSettings({
   cipher,
 }: Services): Promise<MailSettings | undefined> {
   const [row] = await database.select().from(mailSettings);
-  return row && JSON.parse(await cipher.decrypt(row.encryptedConfiguration, context));
+  const stored = row && (await cipher.open(row.encryptedConfiguration, context));
+  return stored && JSON.parse(stored);
 }
 
 export async function publicMailSettings(services: Services) {

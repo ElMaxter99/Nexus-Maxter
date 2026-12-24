@@ -31,6 +31,9 @@ export const releaseStages = ({ command }: Pick<Publication, 'command'>) =>
 export const releaseStage = (stages: Stage[]) =>
   stages.find(({ id }) => id === APPROVAL_STAGE || id === RELEASE_STAGE);
 
+export const waitsForNpm = ({ stages }: { stages: Stage[] }) =>
+  releaseStage(stages)?.status === 'running';
+
 const manifest = z.object({ name: z.string(), version: z.string() });
 
 export async function planPublication(

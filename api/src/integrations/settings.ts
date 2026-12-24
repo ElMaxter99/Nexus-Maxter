@@ -46,7 +46,8 @@ export async function readIntegration<Name extends Provider>(
     .select()
     .from(integrations)
     .where(eq(integrations.provider, provider));
-  return row && JSON.parse(await cipher.decrypt(row.encryptedConfiguration, contextOf(provider)));
+  const stored = row && (await cipher.open(row.encryptedConfiguration, contextOf(provider)));
+  return stored && JSON.parse(stored);
 }
 
 export async function requireIntegration<Name extends Provider>(services: Services, name: Name) {

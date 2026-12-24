@@ -1,5 +1,14 @@
 import type { Database } from '../src/db/database';
-import { components, connections, environments, projects, users } from '../src/db/schema';
+import {
+  components,
+  connections,
+  deployments,
+  environments,
+  operations,
+  projects,
+  users,
+} from '../src/db/schema';
+import { planStages } from '../src/domain/stages';
 
 const createdAt = new Date('2026-12-23T20:00:00Z');
 
@@ -47,4 +56,30 @@ export async function seedUser(database: Database, userId: string) {
     { userId, componentId: 'api', name: 'pro', branch: 'main', deployedVersion: 'v1.2.0' },
     { userId, componentId: 'api', name: 'pre', branch: 'develop' },
   ]);
+}
+
+/** Text that an export has to escape: quotes, line breaks, semicolons and emoji. */
+export async function seedActivity(database: Database, userId: string) {
+  const title = 'Cobros d\'or; -- "beta"\nSegunda línea\r\n🚀';
+  const place = { userId, componentId: 'api', environment: 'pro' } as const;
+  await database.insert(deployments).values({
+    ...place,
+    externalId: '1',
+    number: 1,
+    title,
+    status: 'succeeded',
+    createdAt,
+  });
+  await database.insert(operations).values({
+    ...place,
+    id: 'op-1',
+    kind: 'deploy',
+    method: 'workflow',
+    trigger: 'manual',
+    commit: 'c1',
+    title,
+    status: 'succeeded',
+    stages: planStages([title]),
+    createdAt,
+  });
 }

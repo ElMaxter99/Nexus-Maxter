@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
 import { components, connections, integrations, projects } from '../src/db/schema';
+import { rejection } from '../src/providers/request';
 import { encodeBase64 } from '../src/security/encoding';
 import type { Services } from '../src/services';
 import { answerCalls, type Call, failure, pem, type Reply } from './network';
@@ -393,6 +394,13 @@ describe('connections', () => {
       inUse: [],
       libraries: 1,
     });
+  });
+
+  it('tells a temporary limit of GitHub from a missing permission', () => {
+    const answer = (headers: HeadersInit) => rejection(new Response('', { status: 403, headers }));
+    expect(answer({ 'retry-after': '60' }).details.reason).toBe('quota');
+    expect(answer({ 'x-ratelimit-remaining': '0' }).details.reason).toBe('quota');
+    expect(answer({ 'x-ratelimit-remaining': '4999' }).details.reason).toBe('permissions');
   });
 
   it.each([

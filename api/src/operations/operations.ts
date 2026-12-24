@@ -16,7 +16,7 @@ import { npmDriver } from './drivers/npm';
 import { renderDriver, renderStages } from './drivers/render';
 import { vercelDriver, vercelStages } from './drivers/vercel';
 import { type Plan, type PlanRequest, preparePlan } from './prepare';
-import { releaseStage, releaseStages } from './publication';
+import { releaseStage, releaseStages, waitsForNpm } from './publication';
 
 const REFRESH_EVERY_MS = 2_000;
 const LAUNCH_GRACE_MS = 2 * 60_000;
@@ -263,8 +263,6 @@ async function refresh(task: Task): Promise<null> {
   }
   return null;
 }
-
-const waitsForNpm = ({ stages }: Operation) => releaseStage(stages)?.status === 'running';
 
 const changesOf = ({ outcome: _, ...changes }: Progress) => changes;
 

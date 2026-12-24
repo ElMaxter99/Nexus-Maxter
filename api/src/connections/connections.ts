@@ -15,6 +15,7 @@ import * as vercel from '../providers/vercel';
 import type { Services } from '../services';
 
 export type Provider = (typeof providers)[number];
+type Connection = typeof connections.$inferSelect;
 
 type Credentials = {
   github: { installations: github.Installation[] };
@@ -34,14 +35,12 @@ export async function listConnections(services: Services, userId: string) {
     providerNames.map(async (provider) => {
       const row = rows.find((candidate) => candidate.provider === provider);
       const integration = integrations.find((candidate) => candidate.provider === provider);
-      const accounts =
-        row && provider === 'github'
-          ? (await decrypt(services, row, 'github')).installations.length
-          : null;
+      const credential =
+        row && provider === 'github' ? await decrypt(services, row, 'github') : undefined;
       return {
         provider,
         account: row?.account ?? null,
-        ...(accounts !== null && { accounts }),
+        ...(credential && { accounts: credential.installations.length }),
         ...(integration && { integrationConfigured: integration.configured }),
       };
     }),
@@ -49,7 +48,7 @@ export async function listConnections(services: Services, userId: string) {
 }
 
 export async function describeConnection(services: Services, userId: string, provider: Provider) {
-  const { account } = await getConnection(services, userId, provider);
+  const { account } = await requireConnection(services, userId, provider);
   const [inUse, details] = await Promise.all([
     listUses(services, userId, provider),
     describe[provider](services, userId).catch(lostAccess),
@@ -132,8 +131,8 @@ export async function saveConnection<Name extends Provider>(
 }
 
 export async function removeConnection(services: Services, userId: string, provider: Provider) {
-  const uninstall = provider === 'vercel' ? await vercelInstallation(services, userId) : null;
-  await getConnection(services, userId, provider);
+  const connection = await requireConnection(services, userId, provider);
+  const uninstall = provider === 'vercel' ? await vercelInstallation(services, connection) : null;
   if ((await listUses(services, userId, provider)).length > 0) {
     throw new Problem('connectionInUse');
   }
@@ -143,9 +142,9 @@ export async function removeConnection(services: Services, userId: string, provi
   await uninstall?.().catch(() => {});
 }
 
-async function vercelInstallation(services: Services, userId: string) {
-  const { credential } = await getConnection(services, userId, 'vercel');
-  if (credential.method === 'token') return null;
+async function vercelInstallation(services: Services, connection: Connection) {
+  const credential = await decrypt(services, connection, 'vercel');
+  if (!credential || credential.method === 'token') return null;
   return async () => {
     const token = await vercel.accessToken(await readIntegration(services, 'vercel'), credential);
     await vercel.uninstall(token, credential.installationId, credential.teamId);
@@ -162,9 +161,16 @@ export async function getConnection<Name extends Provider>(
   userId: string,
   provider: Name,
 ) {
-  const row = await findConnection(services, userId, provider);
-  if (!row) throw new Problem('notFound');
-  return { account: row.account, credential: await decrypt(services, row, provider) };
+  const connection = await requireConnection(services, userId, provider);
+  const credential = await decrypt(services, connection, provider);
+  if (!credential) throw new Problem('providerRejected', { reason: 'credentials' });
+  return { account: connection.account, credential };
+}
+
+async function requireConnection(services: Services, userId: string, provider: Provider) {
+  const connection = await findConnection(services, userId, provider);
+  if (!connection) throw new Problem('notFound');
+  return connection;
 }
 
 async function findConnection({ database }: Services, userId: string, provider: Provider) {
@@ -177,11 +183,12 @@ async function findConnection({ database }: Services, userId: string, provider: 
 
 async function decrypt<Name extends Provider>(
   { cipher }: Services,
-  row: typeof connections.$inferSelect,
+  row: Connection,
   _provider: Name,
-): Promise<Credentials[Name]> {
+): Promise<Credentials[Name] | undefined> {
   const context = { userId: row.userId, connectionId: row.id };
-  return JSON.parse(await cipher.decrypt(row.encryptedCredential, context));
+  const stored = await cipher.open(row.encryptedCredential, context);
+  return stored && JSON.parse(stored);
 }
 
 function listUses({ database }: Services, userId: string, provider: Provider) {

@@ -10,7 +10,8 @@
     "db:check": "drizzle-kit check && drizzle-kit generate --name drift && test -z \"$(git status --porcelain -- migrations)\"",
     "build": "wrangler deploy --dry-run",
     "start": "tsx src/runtime/node.ts",
-    "accounts:create": "tsx scripts/create-accounts.ts"
+    "accounts:create": "tsx scripts/create-accounts.ts",
+    "restore:prepare": "tsx scripts/prepare-restore.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",

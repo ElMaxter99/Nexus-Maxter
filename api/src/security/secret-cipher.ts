@@ -32,6 +32,16 @@ export class SecretCipher {
     return [FORMAT, encodeBase64(iv), encodeBase64(new Uint8Array(encrypted))].join('.');
   }
 
+  /** Gives nothing back when the key is not the one that encrypted the secret. */
+  async open(stored: string, context: SecretContext): Promise<string | undefined> {
+    try {
+      return await this.decrypt(stored, context);
+    } catch (error) {
+      console.error('A stored secret does not open with the current key', error);
+      return undefined;
+    }
+  }
+
   async decrypt(stored: string, context: SecretContext): Promise<string> {
     const [format, iv, encrypted, ...rest] = stored.split('.');
     if (format !== FORMAT || !iv || !encrypted || rest.length > 0) {
