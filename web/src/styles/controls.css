@@ -246,6 +246,54 @@ nx-field {
   flex: 1;
 }
 
+.toggle {
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 0;
+  background: none;
+  font-weight: 500;
+  text-align: left;
+}
+
+.switch {
+  width: 46px;
+  height: 28px;
+  padding: 3px;
+  flex: none;
+  border-radius: 14px;
+  background: var(--border-strong);
+  transition: background-color var(--fast);
+}
+
+.switch::before {
+  content: "";
+  width: 22px;
+  height: 22px;
+  display: block;
+  border-radius: 50%;
+  background: var(--surface);
+  transition: transform var(--fast);
+}
+
+.toggle[aria-checked="true"] .switch {
+  background: var(--accent);
+}
+
+.toggle[aria-checked="true"] .switch::before {
+  background: var(--on-accent);
+  transform: translateX(18px);
+}
+
+.toggle:disabled .switch {
+  opacity: 0.6;
+}
+
+nx-select-field,
 .select-field {
   display: flex;
   flex-direction: column;
