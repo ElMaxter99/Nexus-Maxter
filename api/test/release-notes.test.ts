@@ -11,18 +11,18 @@ const commit = (sha: string, message: string, ...parents: string[]): SourceCommi
 describe('release notes', () => {
   it('read squashed pull requests and group them', () => {
     const notes = releaseNotes([
-      commit('a', 'feat(ingestion): resumen por fuente (#428)', 'base'),
-      commit('b', 'fix(deps): actualizar collectors con axios 1.22 (Snyk) (#429)', 'a'),
-      commit('c', 'ci: add release workflow (#430)', 'b'),
-      commit('d', 'Mapa más rápido (#431)', 'c'),
+      commit('a', 'feat(orders): resumen por tienda (#28)', 'base'),
+      commit('b', 'fix(deps): actualizar dependencias (#29)', 'a'),
+      commit('c', 'ci: add release workflow (#30)', 'b'),
+      commit('d', 'Mapa más rápido (#31)', 'c'),
     ]);
 
     expect(notes.features).toEqual([
-      { title: 'Mapa más rápido', pullRequest: 431, commit: 'd' },
-      { title: 'Resumen por fuente', pullRequest: 428, commit: 'a' },
+      { title: 'Mapa más rápido', pullRequest: 31, commit: 'd' },
+      { title: 'Resumen por tienda', pullRequest: 28, commit: 'a' },
     ]);
     expect(notes.fixes).toEqual([
-      { title: 'Actualizar collectors con axios 1.22 (Snyk)', pullRequest: 429, commit: 'b' },
+      { title: 'Actualizar dependencias', pullRequest: 29, commit: 'b' },
     ]);
     expect(notes.others.map(({ title }) => title)).toEqual(['Add release workflow']);
   });
@@ -54,7 +54,7 @@ describe('release notes', () => {
   });
 
   it('are found without accents or capitals', () => {
-    const notes = releaseNotes([commit('a', 'feat: histórico de ingestas (#1)', 'base')]);
+    const notes = releaseNotes([commit('a', 'feat: histórico de pedidos (#1)', 'base')]);
 
     expect(mentions(notes, 'v1.0.0', 'HISTORICO')).toBe(true);
     expect(mentions(notes, 'v1.0.0', 'v1.0')).toBe(true);
