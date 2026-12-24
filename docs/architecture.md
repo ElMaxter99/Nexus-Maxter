@@ -113,7 +113,7 @@ Lo que se pierde al salir es la recuperación de la base a cualquier momento de 
 - **Contraseña:** el navegador hace el cálculo pesado que la protege y el servidor guarda solo un resumen con clave. Así cabe en los 10 ms del plan gratuito, y una copia robada de la base no la revela.
 - **Intentos:** cinco fallos seguidos bloquean la entrada 15 minutos desde esa conexión. Las respuestas son iguales exista o no la cuenta, y los códigos se usan una sola vez.
 - **Superadmin:** gestiona usuarios, integraciones y correo. No ve los proyectos ni las credenciales de los demás.
-- **Primeras cuentas:** un script crea un usuario y un superadmin a partir de dos correos que recibe como parámetros. El superadmin entra con un código de un solo uso, define su contraseña y configura el correo. Después, el usuario entra pidiendo un código a su correo.
+- **Primeras cuentas:** un script crea un usuario y un superadmin con los nombres y correos que recibe como parámetros; el del superadmin es opcional. El superadmin entra con un código de un solo uso, define su contraseña y configura el correo. Después, el usuario entra pidiendo un código a su correo.
 - **Permisos de la App:** escritura en Actions, contenido, workflows, pull requests, secretos y despliegues; lectura del resto, incluidos los miembros de la organización.
 - **Cuentas de GitHub:** Nexus solo acepta la cuenta propia y las organizaciones que administra quien conecta. Así nadie despliega en repos ajenos por tener acceso de lectura.
 - **Tokens:** se piden para cada operación y caducan en una hora.

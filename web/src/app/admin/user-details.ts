@@ -3,7 +3,7 @@ import type { Role } from '../core/session';
 export type UserDetails = {
   id: string;
   username: string;
-  email: string;
+  email: string | null;
   role: Role;
   status: 'invited' | 'active' | 'disabled';
   secondFactor: 'app' | 'email' | null;

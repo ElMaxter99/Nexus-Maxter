@@ -90,7 +90,8 @@ export function adminRoutes(services: Services) {
 
   routes.post('/mail/test', async (context) => {
     const request = await readBody(context, mailRequest);
-    await sendTest(services, request, context.get('session').user.email, testMessage());
+    const recipient = context.get('session').user.email ?? request.sender;
+    await sendTest(services, request, recipient, testMessage());
     return context.body(null, 204);
   });
 

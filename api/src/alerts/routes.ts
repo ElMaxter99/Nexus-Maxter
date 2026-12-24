@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { countAttempt, limits } from '../auth/attempts';
+import { Problem } from '../http/problem';
 import { readBody } from '../http/request';
 import { requireRole, requireStage, type SessionVariables } from '../http/session';
 import { testMessage } from '../mail/messages';
@@ -23,8 +24,10 @@ export function alertRoutes(services: Services) {
 
   routes.post('/test', async (context) => {
     const { user } = context.get('session');
+    const { email } = user;
+    if (!email) throw new Problem('forbidden');
     await countAttempt(services, `alert-test:${user.id}`, limits.mail);
-    await sendMail(services, user.email, async () => testMessage());
+    await sendMail(services, email, async () => testMessage());
     return context.body(null, 204);
   });
 

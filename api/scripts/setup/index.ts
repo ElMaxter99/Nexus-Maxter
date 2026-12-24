@@ -193,12 +193,12 @@ async function createAccounts(
   { superadmin: invited, hasUser }: cloudflare.Installation,
 ) {
   if (!accessKey) throw new SetupError('No hay ACCESS_KEY. Repite el comando.');
-  const superadmin = invited ?? (await askAccount('superadmin', []));
-  const accounts = ['--superadmin', `${superadmin.username}=${superadmin.email}`];
+  const superadmin = invited ?? (await askSuperadmin());
+  const accounts = ['--superadmin', describeAccount(superadmin)];
   if (invited) accounts.push('--reset');
   if (!hasUser && (await confirm('¿Crear también tu usuario de diario?'))) {
-    const user = await askAccount('usuario', [superadmin]);
-    accounts.push('--user', `${user.username}=${user.email}`);
+    const user = await askUser(superadmin);
+    accounts.push('--user', describeAccount(user));
   }
   const code = runCreateAccounts(accounts, accessKey);
   await showOnce(
@@ -212,18 +212,44 @@ async function createAccounts(
   done('Superadmin');
 }
 
-type NewAccount = { username: string; email: string };
+type NewAccount = { username: string; email: string | null };
 
-async function askAccount(role: string, taken: NewAccount[]): Promise<NewAccount> {
+const describeAccount = ({ username, email }: NewAccount) =>
+  email ? `${username}=${email}` : username;
+
+async function askSuperadmin(): Promise<NewAccount> {
+  return {
+    username: await askName('Nombre del superadmin'),
+    email: await askEmail('Correo del superadmin (opcional, Intro para dejarlo vacío)', {
+      optional: true,
+    }),
+  };
+}
+
+async function askUser(superadmin: NewAccount): Promise<NewAccount> {
   for (;;) {
-    const username = accountName.safeParse(await ask(`Nombre del ${role}`));
-    const email = accountEmail.safeParse(await ask(`Correo del ${role}`));
-    if (!username.success)
-      say('El nombre lleva de 2 a 39 letras sin tilde, números, puntos o guiones.');
-    else if (!email.success) say('El correo no es válido.');
-    else if (taken.some((other) => other.username === username.data || other.email === email.data))
-      say('El nombre y el correo tienen que ser distintos de los del superadmin.');
-    else return { username: username.data, email: email.data };
+    const username = await askName('Nombre del usuario');
+    const email = await askEmail('Correo del usuario');
+    if (username !== superadmin.username && email !== superadmin.email) return { username, email };
+    say('El nombre y el correo tienen que ser distintos de los del superadmin.');
+  }
+}
+
+async function askName(question: string) {
+  for (;;) {
+    const name = accountName.safeParse(await ask(question));
+    if (name.success) return name.data;
+    say('El nombre lleva de 2 a 39 letras sin tilde, números, puntos o guiones.');
+  }
+}
+
+async function askEmail(question: string, { optional = false } = {}) {
+  for (;;) {
+    const answer = await ask(question);
+    if (optional && !answer) return null;
+    const email = accountEmail.safeParse(answer);
+    if (email.success) return email.data;
+    say('El correo no es válido.');
   }
 }
 
