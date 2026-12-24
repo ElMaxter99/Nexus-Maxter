@@ -1,6 +1,13 @@
-import { and, asc, eq, max, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, max, type SQL } from 'drizzle-orm';
 import type { Database } from './database';
-import { components, deployments, environments, projects, type targets } from './schema';
+import {
+  components,
+  deployments,
+  environments,
+  operations,
+  projects,
+  type targets,
+} from './schema';
 
 type Component = typeof components.$inferSelect;
 type Project = typeof projects.$inferSelect;
@@ -9,7 +16,12 @@ type Environment = typeof environments.$inferSelect & {
   deployedTitle: string | null;
 };
 
-export type ComponentTree = Component & { environments: Environment[] };
+type Approval = Pick<typeof operations.$inferSelect, 'id' | 'version' | 'commit'>;
+
+export type ComponentTree = Component & {
+  environments: Environment[];
+  approval: Approval | null;
+};
 export type ProjectTree = Project & { components: ComponentTree[] };
 
 export async function findProject(
@@ -56,8 +68,39 @@ export async function lastActivity(database: Database, userId: string) {
   return new Map(rows.map(({ componentId, at }) => [componentId, at]));
 }
 
+export async function listDeployments(
+  database: Database,
+  { userId, id, environments: [first, ...others] }: ComponentTree,
+  limit: number,
+) {
+  const environment = others.find(({ name }) => name === 'pro') ?? first;
+  if (!environment) return [];
+  return database
+    .select()
+    .from(deployments)
+    .where(
+      and(
+        eq(deployments.userId, userId),
+        eq(deployments.componentId, id),
+        eq(deployments.environment, environment.name),
+      ),
+    )
+    .orderBy(desc(deployments.createdAt))
+    .limit(limit);
+}
+
 async function readComponents(database: Database, userId: string, condition?: SQL) {
-  const rows = await database
+  const waiting = database
+    .select({
+      componentId: operations.componentId,
+      id: operations.id,
+      version: operations.version,
+      commit: operations.commit,
+    })
+    .from(operations)
+    .where(and(eq(operations.userId, userId), eq(operations.status, 'waiting')))
+    .orderBy(asc(operations.createdAt));
+  const reading = database
     .select({
       component: components,
       environment: environments,
@@ -81,9 +124,15 @@ async function readComponents(database: Database, userId: string, condition?: SQ
     .where(and(eq(components.userId, userId), condition))
     .orderBy(asc(components.name), asc(environments.name));
 
+  const [rows, approvals] = await Promise.all([reading, waiting]);
+  const pending = new Map(approvals.map(({ componentId, ...approval }) => [componentId, approval]));
   const tree = new Map<string, ComponentTree>();
   for (const { component, environment, deployedNumber, deployedTitle } of rows) {
-    const entry = tree.get(component.id) ?? { ...component, environments: [] };
+    const entry = tree.get(component.id) ?? {
+      ...component,
+      environments: [],
+      approval: pending.get(component.id) ?? null,
+    };
     if (environment) entry.environments.push({ ...environment, deployedNumber, deployedTitle });
     tree.set(component.id, entry);
   }

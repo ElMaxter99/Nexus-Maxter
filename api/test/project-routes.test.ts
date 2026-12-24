@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
 import { saveConnection } from '../src/connections/connections';
-import { environments, integrations } from '../src/db/schema';
+import { autoDeployPauses, deployments, environments, integrations } from '../src/db/schema';
 import { recordDeployments } from '../src/projects/deployments';
 import type { Services } from '../src/services';
 import { answerCalls, type Call, failure, pem, type Reply } from './network';
@@ -184,7 +184,7 @@ describe('projects', () => {
       body: { code: 'nameTaken' },
     });
     expect((await ana.get('/projects')).body).toEqual([
-      { id: expect.any(String), name: 'Tienda', components: 0, lastActivityAt: null, states: [] },
+      { id: expect.any(String), name: 'Tienda', components: [], lastActivityAt: null },
     ]);
   });
 
@@ -212,6 +212,104 @@ describe('projects', () => {
       environments: [environment, environment],
     };
     expect((await ana.post(`/projects/${id}/components`, twice)).status).toBe(400);
+  });
+});
+
+describe('changing and removing', () => {
+  const web = {
+    target: 'vercel',
+    externalId: 'prj_1',
+    name: 'Web',
+    environments: [
+      { name: 'pro', branch: 'main' },
+      { name: 'pre', branch: null },
+    ],
+  };
+
+  it('renames a project unless the name is taken', async () => {
+    const id = await newProject('Tienda');
+    await newProject('Blog');
+    expect((await ana.put(`/projects/${id}`, { name: 'blog' })).body.code).toBe('nameTaken');
+    expect((await ana.put(`/projects/${id}`, { name: 'TIENDA' })).status).toBe(204);
+    expect((await ana.get(`/projects/${id}`)).body.name).toBe('TIENDA');
+  });
+
+  it('checks a component again after changing its branch', async () => {
+    const project = await newProject();
+    const id = await add(project, web);
+    await refresh(id);
+    replies[`${WEB}/branches/develop`] = head('w7');
+    const changes = { name: 'Escaparate', environments: [{ name: 'pre', branch: 'develop' }] };
+    expect((await ana.put(`/components/${id}`, changes)).status).toBe(204);
+    expect((await ana.get(`/components/${id}`)).body).toMatchObject({
+      name: 'Escaparate',
+      project: { id: project, name: 'Tienda' },
+      environments: [{ name: 'pre', branch: 'develop' }, { branch: 'main' }],
+    });
+  });
+
+  it('only accepts the branches that Nexus decides', async () => {
+    const id = await add(await newProject(), web);
+    const change = (environment: object) =>
+      ana.put(`/components/${id}`, { name: 'Web', environments: [environment] });
+    expect((await change({ name: 'pro', branch: 'develop' })).status).toBe(400);
+    expect((await change({ name: 'pro', branch: 'main' })).status).toBe(204);
+  });
+
+  it('does not repeat a name inside the project', async () => {
+    const project = await newProject();
+    const id = await add(project, web);
+    await add(project, { target: 'render', externalId: 'srv-1' });
+    expect((await ana.put(`/components/${id}`, { name: 'API' })).body.code).toBe('nameTaken');
+  });
+
+  it('shows the latest deployments and which one is active', async () => {
+    const component = await refresh(await add(await newProject(), web));
+    expect((await ana.get(`/components/${component.id}`)).body.deployments).toMatchObject([
+      { id: 'dpl_5', status: 'cancelled', active: false },
+      { id: 'dpl_3', number: 2, active: true },
+      { id: 'dpl_2', status: 'failed' },
+      { id: 'dpl_1', number: 1 },
+    ]);
+  });
+
+  it('removes a component and a project with their history', async () => {
+    const project = await newProject();
+    const first = await add(project, web);
+    const second = await add(project, { target: 'render', externalId: 'srv-1' });
+    await refresh(first);
+    expect((await ana.delete(`/components/${first}`)).status).toBe(204);
+    expect((await ana.get(`/components/${first}`)).status).toBe(404);
+    expect((await ana.delete(`/projects/${project}`)).status).toBe(204);
+    expect((await ana.get(`/components/${second}`)).status).toBe(404);
+    expect(await services.database.select().from(environments)).toEqual([]);
+    expect(await services.database.select().from(deployments)).toEqual([]);
+  });
+
+  it('gives the automatic deployments back before removing', async () => {
+    const project = await newProject();
+    const id = await add(project, { target: 'render', externalId: 'srv-1' });
+    await services.database.insert(autoDeployPauses).values({
+      userId: 'ana-id',
+      componentId: id,
+      operationId: 'op-1',
+      previousTrigger: 'commit',
+      createdAt: services.now(),
+    });
+    replies['PATCH https://api.render.com/v1/services/srv-1'] = {};
+    await ana.delete(`/projects/${project}`);
+    const resumed = calls.find(({ url, method }) => method === 'PATCH' && url.endsWith('srv-1'));
+    expect(JSON.parse(resumed?.body ?? '')).toEqual({ autoDeployTrigger: 'commit' });
+  });
+
+  it('is only for the owner', async () => {
+    const project = await newProject();
+    const id = await add(project, web);
+    const leo = await signIn(services, 'leo');
+    expect((await leo.put(`/projects/${project}`, { name: 'Mía' })).status).toBe(404);
+    expect((await leo.put(`/components/${id}`, { name: 'Mía' })).status).toBe(404);
+    expect((await leo.delete(`/components/${id}`)).status).toBe(404);
+    expect((await leo.delete(`/projects/${project}`)).status).toBe(404);
   });
 });
 
@@ -271,9 +369,10 @@ describe('Vercel components', () => {
       },
     ]);
     expect((await ana.get('/projects')).body[0]).toMatchObject({
-      components: 1,
       lastActivityAt: '2026-12-06T00:00:00.000Z',
-      states: [{ kind: 'diverged', commits: 5 }],
+      components: [
+        { name: 'Web', target: 'vercel', state: { kind: 'diverged', commits: 5 }, approval: null },
+      ],
     });
   });
 
