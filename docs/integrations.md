@@ -6,7 +6,7 @@ Nexus comprueba los datos al guardarlos y no vuelve a mostrar los secretos. Si s
 
 ## GitHub
 
-En GitHub, *Settings → Developer settings → GitHub Apps → New GitHub App*:
+El [comando de puesta en marcha](setup.md) puede crear esta App con todo rellenado. Para hacerlo a mano, en GitHub, *Settings → Developer settings → GitHub Apps → New GitHub App*:
 
 | Campo | Valor |
 | --- | --- |

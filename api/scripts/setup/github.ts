@@ -1,0 +1,141 @@
+import { spawnSync } from 'node:child_process';
+import { setTimeout } from 'node:timers/promises';
+import { SetupError } from './terminal';
+
+const ENVIRONMENT = 'production';
+const BRANCH = 'master';
+const WORKFLOW = 'deploy.yml';
+
+export const DEPLOYMENT_SECRETS = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'] as const;
+
+function run(args: string[], input?: string) {
+  return spawnSync('gh', args, { encoding: 'utf8', input: input ?? '' });
+}
+
+function gh(args: string[], input?: string): string {
+  const { status, stdout, stderr } = run(args, input);
+  if (status !== 0) throw new Error(`gh ${args.slice(0, 2).join(' ')}\n${stderr || stdout}`);
+  return stdout;
+}
+
+const read = (path: string) => JSON.parse(gh(['api', path]));
+
+/** Tells a missing resource apart from any other failure. */
+function readIfExists(path: string) {
+  const { status, stdout, stderr } = run(['api', path]);
+  if (status === 0) return JSON.parse(stdout);
+  if (stderr.includes('HTTP 404')) return undefined;
+  throw new Error(`gh api ${path}\n${stderr || stdout}`);
+}
+
+export const isInstalled = () => run(['--version']).status === 0;
+export const isLoggedIn = () => run(['auth', 'token']).status === 0;
+
+export function logIn() {
+  const args = ['auth', 'login', '--hostname', 'github.com', '--web', '--git-protocol', 'https'];
+  if (spawnSync('gh', args, { stdio: 'inherit' }).status !== 0) {
+    throw new SetupError('No se ha podido entrar en GitHub.');
+  }
+}
+
+export function readRepository(): string {
+  const { stdout } = spawnSync('git', ['remote', 'get-url', 'origin'], {
+    cwd: import.meta.dirname,
+    encoding: 'utf8',
+  });
+  const repository = stdout?.trim().match(/github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?\/?$/)?.[1];
+  if (!repository) throw new SetupError('Esta carpeta no viene de un repositorio de GitHub.');
+  return repository;
+}
+
+export class Repository {
+  constructor(readonly name: string) {}
+
+  private get api() {
+    return `repos/${this.name}`;
+  }
+
+  private get environment() {
+    return `${this.api}/environments/${ENVIRONMENT}`;
+  }
+
+  isAdministrator(): boolean {
+    return read(this.api).permissions?.admin === true;
+  }
+
+  isEnvironmentLimited(): boolean {
+    const policy = readIfExists(this.environment)?.deployment_branch_policy;
+    if (!policy?.custom_branch_policies) return false;
+    const { branch_policies } = read(`${this.environment}/deployment-branch-policies`);
+    return branch_policies.length === 1 && branch_policies[0].name === BRANCH;
+  }
+
+  limitEnvironment() {
+    const policy = readIfExists(this.environment)?.deployment_branch_policy;
+    if (!policy?.custom_branch_policies) {
+      const settings = {
+        deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
+      };
+      gh(['api', '--method', 'PUT', this.environment, '--input', '-'], JSON.stringify(settings));
+    }
+    const policies = `${this.environment}/deployment-branch-policies`;
+    const branches: { name: string }[] = read(policies).branch_policies;
+    if (branches.length === 0) gh(['api', '--method', 'POST', policies, '-f', `name=${BRANCH}`]);
+    if (!this.isEnvironmentLimited()) {
+      throw new SetupError(
+        `El entorno ${ENVIRONMENT} admite otras ramas. Deja solo ${BRANCH} en https://github.com/${this.name}/settings/environments y repite el comando.`,
+      );
+    }
+  }
+
+  listSecrets(): string[] {
+    const answer = readIfExists(`${this.environment}/secrets`);
+    return (answer?.secrets ?? []).map(({ name }: { name: string }) => name);
+  }
+
+  saveSecret(name: (typeof DEPLOYMENT_SECRETS)[number], value: string) {
+    gh(['secret', 'set', name, '--env', ENVIRONMENT, '--repo', this.name], value);
+  }
+
+  readAddress(): string | undefined {
+    return readIfExists(`${this.api}/actions/variables/NEXUS_URL`)?.value;
+  }
+
+  saveAddress(address: string) {
+    gh(['variable', 'set', 'NEXUS_URL', '--repo', this.name, '--body', address]);
+  }
+
+  hasPassedChecks(): boolean {
+    const { sha } = read(`${this.api}/commits/${BRANCH}`);
+    const query = `head_sha=${sha}&branch=${BRANCH}&event=push&status=success`;
+    return read(`${this.api}/actions/workflows/ci.yml/runs?${query}`).total_count > 0;
+  }
+
+  async deploy() {
+    const previous = this.lastDeployment()?.id;
+    gh(['workflow', 'run', WORKFLOW, '--ref', BRANCH, '--repo', this.name]);
+    const started = await this.waitForDeployment(previous);
+    const args = ['run', 'watch', String(started.id), '--exit-status', '--compact'];
+    if (spawnSync('gh', [...args, '--repo', this.name], { stdio: 'inherit' }).status !== 0) {
+      throw new SetupError(
+        `El despliegue ha fallado. El motivo está en ${started.html_url}. Después, repite el comando.`,
+      );
+    }
+  }
+
+  private lastDeployment(): { id: number; html_url: string } | undefined {
+    const query = 'event=workflow_dispatch&per_page=1';
+    return read(`${this.api}/actions/workflows/${WORKFLOW}/runs?${query}`).workflow_runs[0];
+  }
+
+  private async waitForDeployment(previous: number | undefined) {
+    for (let attempt = 0; attempt < 15; attempt++) {
+      await setTimeout(2000);
+      const last = this.lastDeployment();
+      if (last && last.id !== previous) return last;
+    }
+    throw new SetupError(
+      `GitHub no ha empezado el despliegue. Míralo en https://github.com/${this.name}/actions.`,
+    );
+  }
+}

@@ -1,0 +1,84 @@
+# Poner Nexus en marcha
+
+Un comando prepara Cloudflare y GitHub, despliega Nexus y crea tu cuenta:
+
+```bash
+git clone https://github.com/ElMaxter99/Nexus-Maxter.git
+cd Nexus-Maxter
+npm run setup
+```
+
+Se puede parar y repetir cuando haga falta: comprueba lo que ya está hecho y sigue por donde se quedó. Si lo prefieres, [un agente de IA](#con-la-ayuda-de-un-agente) te acompaña, o puedes hacerlo [todo a mano](deployment.md#la-primera-vez).
+
+## Antes de empezar
+
+| Qué | Para qué |
+| --- | --- |
+| Un ordenador con macOS, Linux o Windows con WSL | Desde el móvil no se puede |
+| [Node 24](https://nodejs.org) y [Git](https://git-scm.com) | Ejecutar el comando |
+| [GitHub CLI](https://cli.github.com) | Configurar el repositorio y lanzar el despliegue |
+| Una cuenta de GitHub que administre el repositorio | Guardar los permisos para desplegar |
+| Una cuenta de [Cloudflare](https://dash.cloudflare.com/sign-up), gratuita y sin tarjeta | Alojar Nexus |
+| Un gestor de contraseñas | Guardar las dos claves de Nexus |
+| Una app de autenticación en el móvil | El segundo factor del superadmin |
+
+La CI de `master` tiene que estar en verde.
+
+Decide también la dirección. El comando usa la gratuita, `https://nexus.<subdominio>.workers.dev`. Si quieres un dominio propio, mira antes [qué cambia](deployment.md#cambiar-a-un-dominio-propio): la GitHub App y las passkeys dependen de la dirección.
+
+## Qué hace y qué te pide
+
+| Paso | Qué hace el comando | Qué haces tú |
+| --- | --- | --- |
+| 1. GitHub | Comprueba que administras el repositorio | Entrar en el navegador, si no lo habías hecho |
+| 2. Cloudflare | Guarda la sesión en tu ordenador | Entrar en el navegador y elegir cuenta, si tienes varias |
+| 3. Dirección | Reserva el subdominio | Elegirlo, si la cuenta es nueva |
+| 4. Base de datos | La crea en Europa occidental | Nada |
+| 5. Claves | Genera `CREDENTIALS_KEY` y `ACCESS_KEY` y las guarda en Cloudflare | Copiarlas en tu gestor de contraseñas |
+| 6. Permiso para desplegar | Crea en GitHub el entorno `production`, solo para `master`, y guarda ahí el token | Crear el token en la página que se abre, con los permisos ya elegidos y limitado a tu cuenta, y pegarlo |
+| 7. Despliegue | Lanza [Desplegar Nexus](../.github/workflows/deploy.yml) y espera a que termine | Confirmarlo |
+| 8. Aviso de caída | Guarda la dirección para que GitHub [vigile Nexus](deployment.md#activar-el-aviso-de-caída) | Nada |
+| 9. GitHub App | La prepara con sus permisos y direcciones, y guarda sus claves cifradas en Nexus | Ponerle nombre y pulsar *Create GitHub App* |
+| 10. Cuentas | Crea el superadmin y, si quieres, tu usuario de diario, y muestra el código de entrada | Escribir nombres y correos, abrir la dirección, definir la contraseña y configurar la app de autenticación |
+
+### Qué pasa con las claves
+
+- Se muestran una sola vez, en una pantalla aparte que se borra al continuar.
+- No se escriben en ningún archivo ni pasan por el repositorio o los registros de GitHub.
+- Los correos van directos a la base de datos.
+- El comando no funciona si lo lanza un agente o un script: solo en una terminal, contigo delante.
+
+## Después del comando
+
+1. **Correo.** Entra como superadmin y configura *Correo*, como explica [Probar el correo](deployment.md#probar-el-correo). Sin correo, tu usuario de diario no puede recibir su código.
+2. **Vercel, solo si lo usas.** Da de alta [su integración](integrations.md#vercel) o conecta tu cuenta con un token.
+3. **Tus cuentas.** Entra con tu usuario de diario y conecta GitHub y el resto en *Conexiones*.
+4. **Primera comprobación.** Mira [la tarea de cada minuto](deployment.md#comprobar-la-tarea-de-cada-minuto) y [el límite de CPU](deployment.md#comprobar-el-límite-de-cpu).
+
+Las siguientes versiones se publican en *Actions → Desplegar Nexus → Run workflow*.
+
+## Con la ayuda de un agente
+
+Un agente de IA con acceso a esta carpeta puede explicarte cada paso, mirar qué falta y ayudarte con los errores. Ábrelo en la carpeta de Nexus y dile:
+
+> Lee docs/setup-agent.md y ayúdame a poner Nexus en marcha.
+
+El comando lo ejecutas tú en otra terminal. El agente comprueba el avance con `npm run setup:check`, que solo dice qué está hecho. No le pegues claves, tokens ni códigos.
+
+## Si algo falla
+
+`npm run setup:check` muestra qué está hecho y cuál es el siguiente paso.
+
+| Mensaje | Qué hacer |
+| --- | --- |
+| Falta GitHub CLI | Instálalo desde [cli.github.com](https://cli.github.com) y repite |
+| Tu cuenta de GitHub no administra el repositorio | `gh auth switch`, o `gh auth login` con la cuenta correcta |
+| El token no llega a Workers y D1 | Créalo de nuevo con los dos permisos en *Edit* y limitado a la cuenta que elegiste |
+| El entorno `production` admite otras ramas | Deja solo `master` en la página que indica |
+| La CI de master no está en verde | Espera a que termine o corrige el fallo |
+| El despliegue ha fallado | Abre el enlace que muestra: ahí está el motivo |
+| Hay varias cuentas de Cloudflare | Ejecuta `CLOUDFLARE_ACCOUNT_ID=<id> npm run setup:check` |
+
+Si lo dejas antes de entrar como superadmin, al repetirlo cambia las claves que todavía no protegen nada y te avisa: guarda las nuevas en lugar de las anteriores. Una vez dentro, no las vuelve a tocar.
+
+Para otros problemas, mira [Si Nexus no responde](deployment.md#si-nexus-no-responde) y [Si se pierde el acceso o una clave](deployment.md#si-se-pierde-el-acceso-o-una-clave).
