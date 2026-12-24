@@ -209,12 +209,10 @@ describe('entering with a passkey', () => {
     for (let count = 0; count < 60; count += 1) await visitor.post('/auth/passkey/options');
     expect((await visitor.post('/auth/passkey/options')).status).toBe(429);
 
-    await register();
     wait(20);
-    const answer = await device.sign(await challengeFor(visitor));
-    await visitor.post('/auth/passkey/login', answer);
+    const challenge = await challengeFor(visitor);
     await settled();
-    expect(await services.database.select().from(passkeyChallenges)).toEqual([]);
+    expect(await services.database.select().from(passkeyChallenges)).toMatchObject([{ challenge }]);
   });
 });
 

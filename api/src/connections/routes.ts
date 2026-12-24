@@ -101,7 +101,7 @@ export function connectionRoutes(services: Services) {
     return context.json({ url: github.authorizationUrl(app, { state, challenge, redirect }) });
   });
 
-  routes.post('/github', async (context) => {
+  routes.post('/github', recent, async (context) => {
     const { userId } = context.get('session');
     const { code, state } = await readBody(context, authorization);
     await checkState(services, context.get('session'), 'github', state);
@@ -134,7 +134,7 @@ export function connectionRoutes(services: Services) {
     return context.json({ url: vercel.installationUrl(integration, state) });
   });
 
-  routes.post('/vercel', async (context) => {
+  routes.post('/vercel', recent, async (context) => {
     const { userId } = context.get('session');
     const { code, state } = await readBody(context, authorization);
     await checkState(services, context.get('session'), 'vercel', state);
