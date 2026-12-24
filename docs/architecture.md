@@ -7,11 +7,11 @@ Nexus será una web en Angular con una API pequeña, alojada en Cloudflare con u
 | N.º | Decisión | Elegido o recomendado | Alternativa |
 | --- | --- | --- | --- |
 | 1 | Dónde se aloja | Elegido: Cloudflare Workers, con D1 como base de datos | Raspberry Pi, como plan B |
-| 2 | Acceso a GitHub | GitHub App propia, instalada en ElMaxter99 y en gasolinaradar | Token personal: caduca y da más permisos de los necesarios |
-| 3 | Aprobación de PRO | En Nexus, que lanza PRO como una ejecución aparte | Revisores de GitHub: no disponibles en tus repos privados sin Enterprise |
+| 2 | Acceso a GitHub | GitHub App propia, instalada en la cuenta personal y en sus organizaciones | Token personal: caduca y da más permisos de los necesarios |
+| 3 | Aprobación de PRO | En Nexus, que lanza PRO como una ejecución aparte | Revisores de GitHub: no disponibles en repos privados sin Enterprise |
 | 4 | Workflows existentes | Adaptarlos sin reescribirlos y ofrecer la plantilla después | Sustituirlos por la plantilla desde el primer día |
 | 5 | Workflows generados | Archivos completos dentro de cada repo | Workflows compartidos desde un repo central |
-| 6 | Docker en la Pi | Un runner por repo privado; los repos públicos despliegan desde el repo privado de Nexus | Runner propio también en repos públicos, que GitHub desaconseja |
+| 6 | Docker en la Pi | Un runner por repo privado; los repos públicos despliegan desde un repo privado aparte | Runner propio también en repos públicos, que GitHub desaconseja |
 | 7 | Publicación en npm | Trusted publishing, sin token guardado | Token de npm como secreto del repo |
 | 8 | Correo | Resend o SMTP, a elegir en la configuración | Fijar uno solo en el código |
 
@@ -28,9 +28,9 @@ Vercel y Render son la excepción: Nexus llama a su API con la credencial de tu 
 | Pieza | Qué es | Ejemplo |
 | --- | --- | --- |
 | Usuario | Quien entra en Nexus. Tiene su propia cuenta, con contraseña y segundo factor | Maxter |
-| Conexión | Una cuenta externa de ese usuario | GitHub (ElMaxter99 y gasolinaradar), Vercel, Render, npm |
-| Proyecto | Un grupo de componentes con un nombre | GasolinaRadar, Castellón Comercio |
-| Componente | Un repositorio con su destino y sus entornos | GasolinaRadar-API en la Raspberry, con PRE y PRO |
+| Conexión | Una cuenta externa de ese usuario | GitHub (cuenta personal y organización), Vercel, Render, npm |
+| Proyecto | Un grupo de componentes con un nombre | Tienda |
+| Componente | Un repositorio con su destino y sus entornos | La API de la tienda en un servidor propio, con PRE y PRO |
 
 Cada fila de la base de datos lleva su usuario desde el primer día. Un segundo usuario tendría sus propias conexiones y no vería tus proyectos. Compartir un proyecto entre usuarios queda fuera de esta versión.
 
@@ -62,21 +62,11 @@ Cada versión tiene número, fecha, commit y la lista de funciones y arreglos qu
 
 En Vercel, cada despliegue conserva su propia dirección, así que una versión antigua se puede abrir sin volver a ella. Por defecto dura 30 días, y las tres últimas de producción se conservan siempre. Después caduca y hay que compilarla de nuevo.
 
-## Lo que ya tienes
-
-He revisado los repos de GasolinaRadar y varios de los personales. Esto condiciona el diseño:
-
-- **GasolinaRadar-API** ya compila la imagen en GitHub, la publica en GHCR y la despliega en la Pi sin corte. `deploy-pre.yml` acepta una rama, tag o commit, y `deploy-prod.yml` acepta un tag. Nexus puede manejarlos tal como están.
-- **Los dos entornos comparten la misma Raspberry Pi 4 de 4 GB**, con un solo runner registrado en el repo de la API.
-- **GasolinaRadar-app** fija la URL de la API al compilar. La web de PRE no se puede promover a PRO: hay que compilarla otra vez para cada entorno.
-- **La app móvil** genera APK, AAB e IPA en una release de GitHub. Google Play y App Store siguen pendientes en su hoja de ruta.
-- **@gasolinaradar/collectors** está en la 1.11.1 en el repo y en npm, y la API usa `^1.11.1`.
-
 ## Stack
 
 | Pieza | Elección | Motivo |
 | --- | --- | --- |
-| Web | Angular 22, instalable en el móvil | Es lo que usan tu admin y tu app |
+| Web | Angular 22, instalable en el móvil | Una sola web para escritorio y móvil |
 | API | TypeScript con Hono | Funciona igual en Cloudflare y en Node, así que cambiar de alojamiento no obliga a reescribirla |
 | Datos | SQLite (D1) con Drizzle | Poco volumen y sin servidor que mantener |
 | Tiempo real | Webhooks de GitHub y WebSocket | El estado cambia en pantalla sin recargar |
@@ -203,16 +193,10 @@ Cada token sirve solo para ese repositorio. Nexus nunca escribe en la rama por d
 
 1. Diseño: 0.1, 0.2, 0.3 y 0.3.1 aprobados.
 2. Acceso, conexiones, proyectos y qué falta por desplegar o publicar, solo lectura.
-3. Desplegar, aprobar y volver atrás con GasolinaRadar-API, primero en PRE.
+3. Desplegar, aprobar y volver atrás con un primer proyecto real, primero en PRE.
 4. Crear los workflows de un repo nuevo con las plantillas.
 5. Desplegar y volver atrás en Vercel y Render.
 6. Programados, reglas, avisos por correo y, al final, publicar en npm.
-
-## Preguntas abiertas
-
-- ¿En qué dominio vive Nexus?
-- ¿Tienes GitHub Free o Pro?
-- En la app móvil, ¿empezamos con PRO como release de GitHub y dejamos las tiendas para después?
 
 ## Fuentes
 
@@ -224,4 +208,3 @@ Cada token sirve solo para ese repositorio. Nexus nunca escribe en la rama por d
 - D1: [límites](https://developers.cloudflare.com/d1/platform/limits/), [exportar datos](https://developers.cloudflare.com/d1/best-practices/import-export-data/)
 - Vercel: [tokens](https://vercel.com/docs/accounts/access-tokens), [tokens de una hora](https://vercel.com/docs/integrations/create-integration/short-lived-access-tokens)
 - [Resend: cuotas](https://resend.com/docs/knowledge-base/account-quotas-and-limits)
-- Tus repos: [despliegue de la API](https://github.com/ElMaxter99/GasolinaRadar-API/blob/develop/docs/despliegue.md), [runner de la Pi](https://github.com/ElMaxter99/GasolinaRadar-API/blob/develop/docs/ci-runner-self-hosted.md)

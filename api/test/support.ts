@@ -24,7 +24,7 @@ export async function createTestServices(database: Database) {
         connectSmtp: (() => Promise.reject(new Error('No network'))) as SmtpConnect,
         clientOf: ({ req }) => ({
           address: req.header('x-test-address') ?? '192.0.2.1',
-          place: 'Castellón',
+          place: 'Málaga',
         }),
         runInBackground: (_, task) => background.push(task.catch(() => {})),
       },
