@@ -98,6 +98,33 @@ export const routes: Routes = [
         ],
       },
       {
+        path: 'components/:id',
+        canActivate: [inStage('active', 'user')],
+        children: [
+          {
+            path: 'deploy',
+            title: 'Desplegar',
+            loadComponent: () => import('./deploy/deploy-page').then((file) => file.DeployPage),
+          },
+          {
+            path: 'history',
+            title: 'Historial',
+            loadComponent: () => import('./deploy/history-page').then((file) => file.HistoryPage),
+          },
+          {
+            path: 'history/:environment/:number',
+            title: 'Versión',
+            loadComponent: () => import('./deploy/version-page').then((file) => file.VersionPage),
+          },
+        ],
+      },
+      {
+        path: 'operations/:id',
+        title: 'Despliegue',
+        canActivate: [inStage('active', 'user')],
+        loadComponent: () => import('./deploy/operation-page').then((file) => file.OperationPage),
+      },
+      {
         path: 'users',
         canActivate: [inStage('active', 'superadmin')],
         children: [
