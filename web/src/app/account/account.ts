@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { RecoveryCodes } from '../access/recovery-codes';
+import { MailAlerts } from '../alerts/mail-alerts';
 import { Api } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { SessionStore } from '../core/session';
@@ -23,7 +24,7 @@ const themes: { value: Theme; label: string }[] = [
 ];
 
 @Component({
-  imports: [Badge, Dialog, Icon, LoadError, Page, RecoveryCodes, RouterLink, Segments],
+  imports: [Badge, Dialog, Icon, LoadError, MailAlerts, Page, RecoveryCodes, RouterLink, Segments],
   template: `
     @if (recoveryCodes(); as codes) {
       <nx-page heading="Códigos de recuperación" [form]="true" [task]="true">
@@ -120,7 +121,9 @@ const themes: { value: Theme; label: string }[] = [
                 Salir
               </button>
             </section>
-            @if (admin) {
+            @if (!admin) {
+              <nx-mail-alerts />
+            } @else {
               <section class="column">
                 <h2>Tema</h2>
                 <nx-segments

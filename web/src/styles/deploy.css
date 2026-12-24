@@ -288,7 +288,7 @@ mark {
   flex: 1;
 }
 
-.note .button {
+.note .button:not(.primary) {
   color: var(--text);
 }
 

@@ -1,7 +1,7 @@
 import { and, desc, eq, isNull, lte, notExists, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
-import { describeFailure } from '../alerts/describe-failure';
-import { notifyDeploymentFailure } from '../alerts/failures';
+import { describeApproval, describeFailure, describeSuccess } from '../alerts/describe';
+import { sendAlert } from '../alerts/outbox';
 import { environments, operations, type operationTriggers } from '../db/schema';
 import { type Outcome, planStages } from '../domain/stages';
 import { Problem } from '../http/problem';
@@ -57,7 +57,9 @@ export async function startDeployment(
     if (winner) return { operationId: winner, deduplicated: true };
     throw new Problem('deploymentInProgress');
   }
-  if (!requiresApproval) await launch({ services, ...plan, operation });
+  const task = { services, ...plan, operation };
+  if (requiresApproval) await alertApproval(task).catch(console.error);
+  else await launch(task);
   return { operationId: operation.id, deduplicated: false };
 }
 
@@ -289,16 +291,19 @@ async function finish(task: Task, progress: Ending) {
   await record({ ...task, operation: finished }, progress.outcome);
   await settleAutoDeploy(task, succeeded).catch(console.error);
   if (succeeded) await requestApproval(task);
-  if (progress.outcome === 'failed') {
-    await alertFailure({ ...task, operation: finished }).catch(console.error);
-  }
+  await alertOutcome({ ...task, operation: finished }).catch(console.error);
   await refreshComponent(services, component.userId, component.id).catch(console.error);
 }
 
-async function alertFailure(task: Task) {
+async function alertOutcome(task: Task) {
+  const { status } = task.operation;
+  if (status === 'succeeded') await sendAlert(task.services, await describeSuccess(task));
+  if (status !== 'failed') return;
   const log = await readLog(task, null).catch(() => null);
-  await notifyDeploymentFailure(task.services, await describeFailure(task, log ?? []));
+  await sendAlert(task.services, await describeFailure(task, log ?? []));
 }
+
+const alertApproval = async (task: Task) => sendAlert(task.services, await describeApproval(task));
 
 async function settleAutoDeploy(task: Task, succeeded: boolean) {
   const { component, operation } = task;
@@ -330,7 +335,7 @@ async function requestApproval({ services, component, operation }: Task) {
         eq(operations.trigger, 'manual'),
       ),
     );
-  await services.database.insert(operations).values({
+  const waiting: Operation = {
     ...operation,
     id: crypto.randomUUID(),
     environment: 'pro',
@@ -347,7 +352,14 @@ async function requestApproval({ services, component, operation }: Task) {
     createdAt: services.now(),
     checkedAt: null,
     finishedAt: null,
-  });
+  };
+  await services.database.insert(operations).values(waiting);
+  await alertApproval({
+    services,
+    component,
+    environment: pro.environment,
+    operation: waiting,
+  }).catch(console.error);
 }
 
 const planOf = ({ component, operation }: Task): StartRequest => ({

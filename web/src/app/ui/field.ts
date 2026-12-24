@@ -64,7 +64,7 @@ export class Field {
 
   readonly label = input.required<string>();
   readonly value = model('');
-  readonly kind = input<'text' | 'email' | 'password' | 'code'>('text');
+  readonly kind = input<'text' | 'email' | 'password' | 'code' | 'date' | 'time'>('text');
   readonly name = input<string>();
   readonly error = input<string>();
   readonly placeholder = input<string>();
@@ -78,7 +78,8 @@ export class Field {
 
   protected readonly type = computed(() => {
     if (this.kind() === 'password') return this.revealed() ? 'text' : 'password';
-    return this.kind() === 'email' ? 'email' : 'text';
+    const kind = this.kind();
+    return kind === 'code' ? 'text' : kind;
   });
 
   constructor() {
