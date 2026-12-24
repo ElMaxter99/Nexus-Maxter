@@ -44,7 +44,7 @@ const count = (amount: number, one: string, many: string) =>
                 <div class="column choices" role="radiogroup" aria-labelledby="deployment">
                   <nx-choice
                     group="source"
-                    icon="branch"
+                    icon="git"
                     label="Usar los actuales"
                     [detail]="currentDetail()"
                     [checkInTile]="true"
@@ -53,7 +53,7 @@ const count = (amount: number, one: string, many: string) =>
                   />
                   <nx-choice
                     group="source"
-                    icon="branch"
+                    icon="git"
                     label="Usar la plantilla"
                     [detail]="obstacles()[0] ?? templateDetail()"
                     [checkInTile]="true"

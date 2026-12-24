@@ -39,7 +39,7 @@ import type { Secret } from './setup';
         }
       </ul>
     } @else {
-      <div class="empty small">
+      <div class="empty boxed">
         <span class="emblem accent"><nx-icon name="lock" [size]="32" /></span>
         <h3>Sin secretos</h3>
       </div>

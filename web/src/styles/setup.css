@@ -151,7 +151,7 @@ nx-setup-step .page-body > .steps {
   flex: 1;
 }
 
-.empty.small {
+.empty.boxed {
   min-height: 0;
   padding: 28px 16px;
   border: 1px solid var(--border);

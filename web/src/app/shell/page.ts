@@ -12,13 +12,13 @@ export type BackLink = { path: string; label: string; query?: Record<string, str
     <div class="page" [class.form]="form()">
       <header class="page-header" [class.with-back]="back()">
         @if (back(); as link) {
-          <a class="icon-button back" [routerLink]="link.path" [queryParams]="link.query ?? null" aria-label="Volver">
+          <a class="icon-button back" [routerLink]="link.path" [queryParams]="link.query" aria-label="Volver">
             <nx-icon name="back" [size]="22" />
           </a>
         }
         <div class="page-title">
           @if (back(); as link) {
-            <a class="crumb" [routerLink]="link.path" [queryParams]="link.query ?? null">{{ link.label }}</a>
+            <a class="crumb" [routerLink]="link.path" [queryParams]="link.query">{{ link.label }}</a>
           }
           <h1 tabindex="-1">{{ heading() }}</h1>
         </div>

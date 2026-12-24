@@ -33,7 +33,7 @@ const ownerOf = (repository: string) => repository.split('/')[0] ?? '';
               @for (repository of found(); track repository.name) {
                 <nx-choice
                   group="repository"
-                  icon="branch"
+                  icon="git"
                   [label]="shortName(repository.name)"
                   [detail]="detailOf(repository)"
                   [checked]="repository.name === draft.repository()?.name"

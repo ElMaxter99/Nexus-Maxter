@@ -8,13 +8,13 @@ import { readBody } from '../http/request';
 import { requireRole, requireStage, type SessionVariables } from '../http/session';
 import type { Services } from '../services';
 import { findPause, resumeAutoDeploy } from './auto-deploy';
+import { listCandidates } from './candidates';
 import { type EnvironmentName, getComponent } from './components';
-import type { Operation } from './drivers/driver';
 import { type HistoryQuery, readHistory, readVersion } from './history';
+import { describeOperation, visible } from './journey';
 import {
   approveOperation,
   cancelOperation,
-  followOperation,
   getTask,
   listOperations,
   readLog,
@@ -30,6 +30,7 @@ const target = z
     environment,
     ref: z.string().trim().min(1).max(250).optional(),
     returnTo: z.string().min(1).max(100).optional(),
+    rebuild: z.boolean().optional(),
   })
   .refine(({ ref, returnTo }) => !(ref && returnTo));
 const confirmation = z.object({ confirmation: z.string().max(20).optional() });
@@ -84,6 +85,13 @@ export function deploymentRoutes(services: Services) {
     return context.json({ operationId }, 202);
   });
 
+  routes.get('/:id/deployments/versions', async (context) => {
+    const { userId, componentId } = read(context);
+    const name = environment.safeParse(context.req.query('environment'));
+    if (!name.success) throw new Problem('invalidRequest');
+    return context.json(await listCandidates(services, userId, componentId, name.data));
+  });
+
   routes.get('/:id/operations', async (context) => {
     const { userId, componentId } = read(context);
     const { component } = await getComponent(services, userId, componentId);
@@ -128,12 +136,7 @@ export function operationRoutes(services: Services) {
 
   routes.get('/:id', async (context) => {
     const { userId } = context.get('session');
-    const { operation, staleReason } = await followOperation(
-      services,
-      userId,
-      context.req.param('id'),
-    );
-    return context.json({ ...visible(operation), staleReason });
+    return context.json(await describeOperation(services, userId, context.req.param('id')));
   });
 
   routes.get('/:id/log', async (context) => {
@@ -168,10 +171,6 @@ export function operationRoutes(services: Services) {
   });
 
   return routes;
-}
-
-function visible({ userId: _, idempotencyKey: __, switchRequested: ___, ...operation }: Operation) {
-  return operation;
 }
 
 function ignoreProblem(error: unknown): null {

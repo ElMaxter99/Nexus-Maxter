@@ -1,7 +1,5 @@
 export const icons = {
   back: 'M15 5l-7 7 7 7',
-  branch:
-    'M7 4v16M7 14c6 0 10-1 10-6M17 8a2 2 0 100-4 2 2 0 000 4zM7 6a2 2 0 100-4 2 2 0 000 4zM7 22a2 2 0 100-4 2 2 0 000 4',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   chevron: 'M9 5l7 7-7 7',
   clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2',
@@ -13,6 +11,7 @@ export const icons = {
   external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',
   gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M10 15v4',
+  git: 'M7 4v16M7 14c6 0 10-1 10-6M17 8a2 2 0 100-4 2 2 0 000 4zM7 6a2 2 0 100-4 2 2 0 000 4zM7 22a2 2 0 100-4 2 2 0 000 4',
   globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
   key: 'M8 10a4 4 0 100 8 4 4 0 000-8zM11 11.5L20 4M16 7.5l2.5 2.5',
   laptop: 'M5 5h14v10H5zM3 19h18',
@@ -23,8 +22,10 @@ export const icons = {
   pause: 'M9 6v12M15 6v12',
   phone: 'M7 3h10v18H7zM11 18h2',
   play: 'M8 5l11 7-11 7z',
+  minus: 'M5 12h14',
   plus: 'M12 5v14M5 12h14',
   retry: 'M4 9h10a6 6 0 010 12h-3M8 5L4 9l4 4',
+  rocket: 'M12 20V5M6 11l6-6 6 6',
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16.5 16.5L21 21',
   server: 'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01',
   shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',

@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { Icon } from '../ui/icon';
 
 const providers = {
-  github: { name: 'GitHub', icon: 'branch' },
+  github: { name: 'GitHub', icon: 'git' },
   vercel: { name: 'Vercel', icon: 'globe' },
   render: { name: 'Render', icon: 'cloud' },
 } as const;
