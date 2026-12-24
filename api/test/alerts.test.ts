@@ -152,6 +152,11 @@ describe('failure alerts', () => {
       'PRO · Tienda · API está en PRO',
       ['Versión: v1.30.0', 'Hora: Hoy, 20:58'],
     ],
+    [
+      { kind: 'success', previousVersion: 'v1.29.3', library: true },
+      'npm · Se ha publicado Tienda · API',
+      ['Versión: v1.30.0', 'Antes: v1.29.3'],
+    ],
   ] as const)('also tell about %o', async (details, subject, lines) => {
     await services.database.insert(alertPreferences).values({
       userId: 'ana-id',
@@ -165,6 +170,14 @@ describe('failure alerts', () => {
     await sendAlert(services, { ...failure, content });
     expect(outbox[0]?.subject).toBe(subject);
     for (const line of lines) expect(outbox[0]?.text).toContain(line);
+  });
+
+  it('do not mention PRO when they are about a library', async () => {
+    const content = { ...failure.content, library: true, stage: 'Publicar en npm' };
+    await sendAlert(services, { ...failure, content });
+    expect(outbox[0]?.subject).toBe('npm · Ha fallado Tienda · API');
+    expect(`${outbox[0]?.text}${outbox[0]?.html}`).not.toContain('PRO');
+    expect(outbox[0]?.html).toContain('>npm</span>');
   });
 
   it('can be tried from the settings, with a limit', async () => {

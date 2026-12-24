@@ -7,6 +7,7 @@ export type LogLine = { text: string; failed: boolean };
 type AlertBase = {
   component: string;
   environment: EnvironmentName;
+  library?: boolean;
   version: string;
   at: string;
   path: `/${string}`;
@@ -19,10 +20,11 @@ export type AlertContent = AlertBase &
     | { kind: 'success'; previousVersion: string | null }
   );
 
+type Label = EnvironmentName | 'npm';
 type Row = { label: string; value: string; monospace?: boolean };
 type Content = {
   title: string;
-  environment?: EnvironmentName;
+  label?: Label;
   code?: string;
   rows?: Row[];
   log?: LogLine[];
@@ -32,6 +34,12 @@ type Content = {
 
 const FONT = "'Instrument Sans',system-ui,-apple-system,'Segoe UI',sans-serif";
 const MONOSPACE = "'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace";
+const labelNames: Record<Label, string> = { pre: 'PRE', pro: 'PRO', npm: 'npm' };
+const labelColors: Record<Label, string> = {
+  pre: 'border-color:#2A2420;background:#FFFFFF;color:#2A2420',
+  pro: 'border-color:#2A2420;background:#2A2420;color:#FAF7F4',
+  npm: 'border-color:#7B3F61;background:#F5E9EF;color:#7B3F61',
+};
 const BRAND = '<p style="margin:0;font-size:16px;font-weight:700">Nexus</p>';
 
 export function codeMessage({
@@ -96,7 +104,8 @@ export function alertMessage(
   content: AlertContent,
   { origin, now }: { origin: string; now: Date },
 ): Message {
-  const { component, environment, path } = content;
+  const { component, library, path } = content;
+  const label = library ? 'npm' : content.environment;
   const at = dayAndTime(new Date(content.at), now);
   const version = { label: 'Versión', value: content.version, monospace: true };
   const other = (label: string, value: string | null) =>
@@ -107,7 +116,7 @@ export function alertMessage(
     case 'failure':
       return compose({
         title: `Ha fallado ${component}`,
-        environment,
+        label,
         rows: [
           version,
           { label: 'Etapa', value: content.stage },
@@ -120,7 +129,7 @@ export function alertMessage(
     case 'notDeployed':
       return compose({
         title: `No se ha desplegado ${component}`,
-        environment,
+        label,
         rows: [
           version,
           { label: 'Motivo', value: content.reasons.map((name) => reasonNames[name]).join(', ') },
@@ -132,16 +141,18 @@ export function alertMessage(
     case 'approval':
       return compose({
         title: `${component} espera tu aprobación`,
-        environment,
+        label,
         rows: [version, ...other('Ahora', content.activeVersion), { label: 'Hora', value: at }],
         button: button('Revisar'),
       });
     case 'success':
       return compose({
-        title: `${component} está en ${environment.toUpperCase()}`,
-        environment,
+        title: library
+          ? `Se ha publicado ${component}`
+          : `${component} está en ${labelNames[label]}`,
+        label,
         rows: [version, ...other('Antes', content.previousVersion), { label: 'Hora', value: at }],
-        button: button('Ver el despliegue'),
+        button: button(library ? 'Ver publicación' : 'Ver el despliegue'),
       });
   }
 }
@@ -150,23 +161,15 @@ export function testMessage(): Message {
   return compose({ title: 'Correo de prueba' });
 }
 
-function compose({
-  title,
-  environment,
-  code,
-  rows = [],
-  log = [],
-  button,
-  footnote,
-}: Content): Message {
-  const label = environment?.toUpperCase();
-  const details = rows.map(({ label, value }) => `${label}: ${value}`).join('\n');
+function compose({ title, label, code, rows = [], log = [], button, footnote }: Content): Message {
+  const details = rows.map((row) => `${row.label}: ${row.value}`).join('\n');
   const plainLog = log.map((line) => line.text).join('\n');
-  const text = [label, title, code, details, plainLog, button?.url, footnote]
+  const prefix = label && labelNames[label];
+  const text = [prefix, title, code, details, plainLog, button?.url, footnote]
     .filter(Boolean)
     .join('\n\n');
   const blocks = [
-    environment ? headerWithBadge(environment) : BRAND,
+    label ? headerWithBadge(label) : BRAND,
     `<h1 style="margin:0;font-size:26px;line-height:1.25;font-weight:600;letter-spacing:-0.02em">${escapeHtml(title)}</h1>`,
     code &&
       `<p style="margin:0;padding:20px;border-radius:12px;background:#F5E9EF;text-align:center;font-family:${MONOSPACE};font-size:34px;line-height:1.25;font-weight:600;letter-spacing:.2em">${escapeHtml(code)}</p>`,
@@ -187,13 +190,11 @@ ${blocks.map((block) => `<div style="padding:11px 0">${block}</div>`).join('\n')
 </td></tr></table>
 </body>
 </html>`;
-  return { subject: label ? `${label} · ${title}` : title, text, html };
+  return { subject: prefix ? `${prefix} · ${title}` : title, text, html };
 }
 
-function headerWithBadge(environment: EnvironmentName) {
-  const colors =
-    environment === 'pro' ? 'background:#2A2420;color:#FAF7F4' : 'background:#FFFFFF;color:#2A2420';
-  return `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%"><tr><td>${BRAND}</td><td align="right"><span style="display:inline-block;padding:3px 8px;border:1.5px solid #2A2420;border-radius:6px;${colors};font-size:12px;line-height:15px;font-weight:700;letter-spacing:.04em">${environment.toUpperCase()}</span></td></tr></table>`;
+function headerWithBadge(label: Label) {
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%"><tr><td>${BRAND}</td><td align="right"><span style="display:inline-block;padding:3px 8px;border:1.5px solid;border-radius:6px;${labelColors[label]};font-size:12px;line-height:15px;font-weight:700;letter-spacing:.04em">${labelNames[label]}</span></td></tr></table>`;
 }
 
 function logLine({ text, failed }: LogLine, index: number) {

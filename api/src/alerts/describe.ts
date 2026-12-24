@@ -17,12 +17,18 @@ const stageNames: Record<string, string> = {
   start: 'Arrancar servicio',
   domain: 'Cambiar dominio',
   verify: 'Comprobar web',
+  npmApproval: 'Aprobar en npm',
+  npmRelease: 'Comprobar en npm',
 };
 
 export async function describeFailure(task: Task, log: LogLine[]): Promise<Alert> {
   const { services, component, environment, operation } = task;
   const { version } = await versionsOf(task);
   const stage = operation.stages.find(({ status }) => status === 'failed');
+  const wholeOperation =
+    component.target === 'npm'
+      ? 'Publicar en npm'
+      : `Desplegar en ${operation.environment.toUpperCase()}`;
   return {
     userId: operation.userId,
     key: `failure:${operation.id}`,
@@ -30,10 +36,9 @@ export async function describeFailure(task: Task, log: LogLine[]): Promise<Alert
       kind: 'failure',
       component: await labelOf(services, component),
       environment: operation.environment,
+      library: component.target === 'npm',
       version,
-      stage: stage
-        ? (stageNames[stage.id] ?? stage.name)
-        : `Desplegar en ${operation.environment.toUpperCase()}`,
+      stage: stage ? (stageNames[stage.id] ?? stage.name) : wholeOperation,
       at: (operation.finishedAt ?? services.now()).toISOString(),
       activeVersion: await activeVersion(services, component, environment),
       log: aroundFailure(log).map((line) => ({ ...line, text: line.text.slice(0, LINE_LENGTH) })),
@@ -52,6 +57,7 @@ export async function describeSuccess(task: Task): Promise<Alert> {
       kind: 'success',
       component: await labelOf(services, component),
       environment: operation.environment,
+      library: component.target === 'npm',
       version,
       previousVersion: previous,
       at: (operation.finishedAt ?? services.now()).toISOString(),
@@ -70,6 +76,7 @@ export async function describeApproval(task: Task): Promise<Alert> {
       kind: 'approval',
       component: await labelOf(services, component),
       environment: operation.environment,
+      library: component.target === 'npm',
       version,
       activeVersion: previous,
       at: operation.createdAt.toISOString(),
