@@ -1,7 +1,10 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../core/api';
 import { displayName, plural, problemText, relativeTime, since } from '../core/text';
+import { AutoDeployPause } from '../deploy/auto-deploy-pause';
+import type { Activity, EnvironmentName, Version } from '../deploy/deployment';
+import { type Release, ReleaseSheet } from '../deploy/release-sheet';
 import { Page } from '../shell/page';
 import { Badge } from '../ui/badge';
 import { EnvironmentTag } from '../ui/environment-tag';
@@ -12,6 +15,7 @@ import { Note } from '../ui/note';
 import { CheckFailures } from './check-failures';
 import { Commits } from './commits';
 import { DeploymentHistory } from './deployment-history';
+import { Executions } from './executions';
 import {
   byImportance,
   type Commit,
@@ -20,14 +24,21 @@ import {
   type FullComponent,
   hasFailedCheck,
   lastCheck,
+  providerNames,
   type StateBadge,
   shortCommit,
   stateBadge,
+  versionLabel,
 } from './project-details';
 import { isStale, Refresher } from './refresher';
+import { isOpen, RunningOperation } from './running-operation';
 
 @Component({
   imports: [
+    AutoDeployPause,
+    Executions,
+    ReleaseSheet,
+    RunningOperation,
     Badge,
     CheckFailures,
     Commits,
@@ -65,6 +76,20 @@ import { isStale, Refresher } from './refresher';
             } @else if (ahead()) {
               <nx-note kind="wait" icon="warning">{{ ahead() }}</nx-note>
             }
+            @if (activity.value()?.autoDeployPaused) {
+              <nx-auto-deploy-pause
+                [componentId]="current.id"
+                [provider]="provider()"
+                (resumed)="activity.load()"
+              />
+            }
+            @if (running(); as operation) {
+              <nx-running-operation
+                [operation]="operation"
+                [target]="current.target"
+                (finished)="settle()"
+              />
+            }
             <div class="environments">
               @for (environment of environments(); track environment.name) {
                 <section class="card" [attr.aria-label]="environment.name.toUpperCase()">
@@ -90,12 +115,40 @@ import { isStale, Refresher } from './refresher';
                         <span class="label-sub">{{ environment.detail }}</span>
                       </div>
                     }
-                    @if (environment.url) {
-                      <a class="button" [href]="environment.url" target="_blank" rel="noopener">
+                    <div class="actions wrapping">
+                      @if (usesWorkflows()) {
+                        <a
+                          class="button"
+                          [class.primary]="environment.name === 'pre'"
+                          routerLink="deploy"
+                          [queryParams]="{ environment: environment.name }"
+                        >
+                          <nx-icon name="rocket" [size]="18" />
+                          Desplegar
+                        </a>
+                        <a
+                          class="button ghost"
+                          routerLink="history"
+                          [queryParams]="{ environment: environment.name }"
+                        >
+                          <nx-icon name="retry" [size]="18" />
+                          Historial
+                        </a>
+                      } @else {
+                        @if (environment.release; as next) {
+                          <button class="button primary" type="button" (click)="release.set(next)">
+                            <nx-icon name="rocket" [size]="18" />
+                            {{ next.label }}
+                          </button>
+                        }
+                        @if (environment.url) {
+                      <a class="button" [class.ghost]="environment.release" [href]="environment.url" target="_blank" rel="noopener">
                         <nx-icon name="external" [size]="18" />
                         Abrir
                       </a>
                     }
+                    }
+                    </div>
                   }
                 </section>
               }
@@ -108,10 +161,21 @@ import { isStale, Refresher } from './refresher';
               </section>
             }
         </div>
-        @if (current.deployments.length) {
+        @if (usesWorkflows() && activity.value()?.operations?.length) {
+          <section class="column">
+            <h2>Ejecuciones</h2>
+            <nx-executions [operations]="activity.value()?.operations ?? []" />
+          </section>
+        } @else if (current.deployments.length) {
           <section class="column">
             <h2>Despliegues en PRO</h2>
-            <nx-deployment-history [deployments]="current.deployments" />
+            <nx-deployment-history
+              [componentId]="current.id"
+              [deployments]="current.deployments"
+              [versions]="versions.value()?.versions ?? []"
+              [operations]="activity.value()?.operations ?? []"
+              (goBack)="goBack($event)"
+            />
           </section>
         }
       } @else if (component.failure()) {
@@ -125,13 +189,21 @@ import { isStale, Refresher } from './refresher';
         <span class="skeleton half-block"></span>
       }
     </nx-page>
+    @if (release(); as chosen) {
+      <nx-release-sheet
+        [component]="component.value()!"
+        [release]="chosen"
+        (closed)="release.set(undefined); activity.load()"
+        (finished)="settle()"
+      />
+    }
   `,
 })
 export class ComponentPage {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   private readonly refresher = new Refresher();
-  readonly componentId = input.required<string>();
+  readonly id = input.required<string>();
 
   protected readonly component = createLoader(async () => {
     const component = await this.api.get<FullComponent>(this.path());
@@ -143,6 +215,22 @@ export class ComponentPage {
     return component;
   });
   protected readonly pending = createLoader(() => this.api.get<Commit[]>(`${this.path()}/pending`));
+
+  protected readonly activity = createLoader(() =>
+    this.api.get<Activity>(`${this.path()}/operations`),
+  );
+  protected readonly versions = createLoader(() =>
+    this.api.get<{ versions: Version[] }>(`${this.path()}/history?environment=pro`),
+  );
+  protected readonly release = signal<Release | undefined>(undefined);
+  protected readonly running = computed(() => this.activity.value()?.operations.find(isOpen));
+  protected readonly provider = computed(
+    () => providerNames[this.component.value()?.target ?? 'server'],
+  );
+  /** Their versions are built by a workflow, so any of them can be chosen for each environment. */
+  protected readonly usesWorkflows = computed(() =>
+    ['server', 'mobile'].includes(this.component.value()?.target ?? ''),
+  );
 
   protected readonly back = computed(() => {
     const project = this.component.value()?.project;
@@ -162,8 +250,9 @@ export class ComponentPage {
     return checkedAt ? since(checkedAt) : '';
   });
   protected readonly environments = computed(() =>
-    [...(this.component.value()?.environments ?? [])].sort(byImportance).map((environment) => ({
+    [...(this.component.value()?.environments ?? [])].sort(this.inOrder).map((environment) => ({
       ...environment,
+      release: this.releaseOf(environment),
       version: deployedLabel(environment),
       detail: this.detail(environment),
       badge: this.badge(environment),
@@ -187,15 +276,50 @@ export class ComponentPage {
     plural(this.pending.value()?.length ?? 0, 'cambio sin desplegar', 'cambios sin desplegar'),
   );
 
+  protected goBack(version: Version) {
+    this.release.set({
+      name: versionLabel(version, 'pro'),
+      purpose: 'return',
+      request: { environment: 'pro', returnTo: version.externalId },
+    });
+  }
+
+  protected settle() {
+    this.release.set(undefined);
+    void this.activity.load();
+    void this.versions.load();
+    void this.refresh();
+  }
+
   protected refresh() {
-    return this.refresher.refresh([this.componentId()], (component) => {
+    return this.refresher.refresh([this.id()], (component) => {
       this.component.set(component);
       void this.pending.load();
     });
   }
 
+  private readonly inOrder = (one: Environment, other: Environment) =>
+    this.usesWorkflows() ? byImportance(other, one) : byImportance(one, other);
+
+  private releaseOf({ name, deployed, available, state }: Environment) {
+    const component = this.component.value();
+    const production = component?.environments.find((candidate) => candidate.name === 'pro');
+    const waits = ['pending', 'diverged', 'neverDeployed'].includes(production?.state.kind ?? '');
+    if (!component?.repository || !waits) return undefined;
+    const promotes = component.environments.length > 1;
+    if (promotes !== (name === 'pre')) return undefined;
+    const next = promotes ? deployed : available;
+    const ref = next?.version ?? next?.commit;
+    if (!next || !ref || state.kind === 'running') return undefined;
+    return {
+      label: promotes ? 'Pasar a PRO' : `Desplegar ${next.version ?? shortCommit(ref)}`,
+      purpose: promotes ? ('promote' as const) : ('deploy' as const),
+      request: { environment: 'pro' as EnvironmentName, ref },
+    };
+  }
+
   private path() {
-    return `/components/${this.componentId()}`;
+    return `/components/${this.id()}`;
   }
 
   private detail({ name, branch, deployed }: Environment) {

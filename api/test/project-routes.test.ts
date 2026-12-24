@@ -563,6 +563,29 @@ describe('libraries', () => {
     });
   });
 
+  it('know which components install them, also through another library', async () => {
+    Object.assign(replies, {
+      'GET https://registry.npmjs.org/@ana%2floose/latest': {
+        name: '@ana/loose',
+        version: '0.1.0',
+        dependencies: { '@ana/parser': '^1.0.0' },
+      },
+      [`${API}/contents/package.json`]: { dependencies: { '@ana/loose': '0.1.0' } },
+    });
+    const project = await newProject();
+    const packages = ['@ana/parser', '@ana/loose'];
+    const added = await ana.post(`/projects/${project}/components`, { target: 'npm', packages });
+    const [parser, loose] = added.body;
+    const api = await add(project, { target: 'render', externalId: 'srv-1' });
+
+    const { body } = await ana.get(`/components/${parser.id}/dependents`);
+    expect(body).toEqual([
+      { id: loose.id, name: 'loose', target: 'npm', range: '^1.0.0', through: null },
+      { id: api, name: 'api', target: 'render', range: null, through: 'loose' },
+    ]);
+    expect((await ana.get(`/components/${api}/dependents`)).status).toBe(404);
+  });
+
   it('are added together and say what is ready to publish', async () => {
     const project = await newProject();
     const packages = ['@ana/parser', '@ana/loose'];

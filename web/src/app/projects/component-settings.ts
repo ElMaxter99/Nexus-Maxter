@@ -110,14 +110,14 @@ export class ComponentSettings {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
-  readonly componentId = input.required<string>();
+  readonly id = input.required<string>();
   protected readonly name = signal('');
   protected readonly taken = signal(false);
   protected readonly asking = signal(false);
   protected readonly attempt = new Attempt();
   private readonly branches = signal<string[]>([]);
   private readonly chosen = signal<Partial<Record<EnvironmentName, string>>>({});
-  protected readonly path = computed(() => `/components/${this.componentId()}`);
+  protected readonly path = computed(() => `/components/${this.id()}`);
   protected readonly component = createLoader(async () => {
     const component = await this.api.get<FullComponent>(this.path());
     this.name.set(component.name);

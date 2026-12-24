@@ -109,6 +109,45 @@ export const routes: Routes = [
         ],
       },
       {
+        path: 'components/:id',
+        canActivate: [inStage('active', 'user')],
+        children: [
+          {
+            path: '',
+            pathMatch: 'full',
+            title: 'Componente',
+            loadComponent: () => import('./projects/component').then((file) => file.ComponentPage),
+          },
+          {
+            path: 'settings',
+            title: 'Ajustes del componente',
+            loadComponent: () =>
+              import('./projects/component-settings').then((file) => file.ComponentSettings),
+          },
+          {
+            path: 'deploy',
+            title: 'Desplegar',
+            loadComponent: () => import('./deploy/deploy-page').then((file) => file.DeployPage),
+          },
+          {
+            path: 'history',
+            title: 'Historial',
+            loadComponent: () => import('./deploy/history-page').then((file) => file.HistoryPage),
+          },
+          {
+            path: 'history/:environment/:number',
+            title: 'Versión',
+            loadComponent: () => import('./deploy/version-page').then((file) => file.VersionPage),
+          },
+        ],
+      },
+      {
+        path: 'operations/:id',
+        title: 'Despliegue',
+        canActivate: [inStage('active', 'user')],
+        loadComponent: () => import('./deploy/operation-page').then((file) => file.OperationPage),
+      },
+      {
         path: 'users',
         canActivate: [inStage('active', 'superadmin')],
         children: [
@@ -210,17 +249,6 @@ export const routes: Routes = [
             title: 'Añadir componente',
             loadComponent: () =>
               import('./projects/add-libraries').then((file) => file.AddLibraries),
-          },
-          {
-            path: 'components/:componentId',
-            title: 'Componente',
-            loadComponent: () => import('./projects/component').then((file) => file.ComponentPage),
-          },
-          {
-            path: 'components/:componentId/settings',
-            title: 'Ajustes del componente',
-            loadComponent: () =>
-              import('./projects/component-settings').then((file) => file.ComponentSettings),
           },
           {
             path: 'libraries',

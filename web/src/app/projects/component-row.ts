@@ -29,7 +29,7 @@ import {
         <nx-badge [kind]="badge().kind">{{ badge().label }}</nx-badge>
       }
       @if (versions().length) {
-        <span class="versions">
+        <span class="version-pairs">
           @for (environment of versions(); track environment.name) {
             <span class="version">
               <nx-environment-tag [name]="environment.name" />

@@ -5,6 +5,7 @@ import {
   deployments,
   environments,
   integrations,
+  operations,
   projects,
 } from '../../api/src/db/schema';
 import type { Services } from '../../api/src/services';
@@ -53,6 +54,35 @@ export async function configureIntegrations({ database, cipher, now }: Services)
     },
   ]);
 }
+
+const inServer = (name: 'pre' | 'pro', version: string) => ({
+  name,
+  branch: 'main',
+  workflow: 'desplegar.yml',
+  deployedCommit: '41ab4c9e2f',
+  deployedVersion: version,
+  deployedAt: hoursAgo(20),
+  lastStatus: 'succeeded' as const,
+  availableCommit: '41ab4c9e2f',
+  availableVersion: 'v1.4.0',
+  comparison: 'identical' as const,
+  pendingCommits: 0,
+});
+
+const stagesUpTo = (done: number) =>
+  ['Pruebas', 'Imagen', 'Servidor', 'Comprobar web'].map((name, index) => ({
+    id: name,
+    name,
+    status:
+      index < done
+        ? ('succeeded' as const)
+        : index === done
+          ? ('running' as const)
+          : ('waiting' as const),
+    startedAt: null,
+    finishedAt: null,
+    steps: [],
+  }));
 
 /** A project with one component of each kind, already checked with their providers. */
 export async function openShop(services: Services, userId: string) {
@@ -159,10 +189,10 @@ export async function openShop(services: Services, userId: string) {
         deployedVersion: 'v2.4.0',
         deployedAt: hoursAgo(20),
         lastStatus: 'succeeded',
-        availableCommit: '41ab4c9e2f',
-        availableVersion: 'v2.4.0',
-        comparison: 'identical',
-        pendingCommits: 0,
+        availableCommit: '0f3a9c1d7',
+        availableVersion: 'v2.5.0',
+        comparison: 'ahead',
+        pendingCommits: 3,
       },
     ],
   );
@@ -170,6 +200,37 @@ export async function openShop(services: Services, userId: string) {
   await add({ name: 'App', target: 'mobile', connectionId: 'github' }, [
     { name: 'pro', branch: 'main', workflow: 'publicar.yml' },
   ]);
+  const panel = await add({ name: 'Panel', target: 'server', connectionId: 'github' }, [
+    { ...inServer('pre', 'v1.3.0'), url: 'https://pre.panel.example.com' },
+    { ...inServer('pro', 'v1.2.0'), url: 'https://panel.example.com' },
+  ]);
+  const operate = (hours: number, changes: Partial<typeof operations.$inferInsert>) =>
+    database.insert(operations).values({
+      ...panel,
+      id: crypto.randomUUID(),
+      environment: 'pre',
+      kind: 'deploy',
+      method: 'workflow',
+      trigger: 'manual',
+      commit: '41ab4c9e2f',
+      version: 'v1.3.0',
+      title: 'Turnos de reparto',
+      status: 'succeeded',
+      stages: stagesUpTo(4),
+      createdAt: hoursAgo(hours),
+      checkedAt: new Date(),
+      finishedAt: new Date(hoursAgo(hours).getTime() + 372_000),
+      ...changes,
+    });
+  await operate(0.05, {
+    version: 'v1.4.0',
+    status: 'running',
+    stages: stagesUpTo(2),
+    finishedAt: null,
+  });
+  await operate(20, {});
+  await operate(30, { environment: 'pro', version: 'v1.2.0' });
+  await operate(50, { version: 'v1.2.1', status: 'failed' });
   const library = (name: string, published: string, available: string) =>
     add({ name, target: 'npm', connectionId: 'npm', externalId: name }, [
       {

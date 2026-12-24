@@ -132,11 +132,23 @@ const clients: Group[] = [
       } @else if (project.failure()) {
         <nx-load-error [text]="failureText()" (retry)="project.load()" />
       } @else {
-        <div class="groups" aria-busy="true">
+        <div class="groups paired" aria-busy="true">
           @for (group of [1, 2, 3]; track group) {
             <div class="column">
               <span class="skeleton heading"></span>
-              <span class="skeleton half-block"></span>
+              <div class="card">
+                <div class="identity-row">
+                  <span class="skeleton tile"></span>
+                  <span class="lines stack tight">
+                    <span class="skeleton text"></span>
+                    <span class="skeleton text short"></span>
+                  </span>
+                </div>
+                <div class="version-pairs">
+                  <span class="skeleton pill"></span>
+                  <span class="skeleton pill"></span>
+                </div>
+              </div>
             </div>
           }
         </div>

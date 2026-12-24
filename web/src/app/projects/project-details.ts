@@ -87,6 +87,14 @@ export type FullComponent = ComponentDetails & {
 
 export type ProjectDetails = { id: string; name: string; components: ComponentDetails[] };
 
+export type Dependent = {
+  id: string;
+  name: string;
+  target: Target;
+  range: string | null;
+  through: string | null;
+};
+
 export type Commit = { commit: string; title: string; url: string; createdAt: string | null };
 
 type BadgeKind = ReturnType<Badge['kind']>;

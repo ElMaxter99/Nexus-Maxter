@@ -78,12 +78,18 @@ Sin dominio, Resend solo envía a la dirección de tu propia cuenta de Resend, a
 2. Si llega, pulsa *Guardar*.
 3. Cierra la sesión y pide un código para el usuario. Al recibirlo y entrar, quedan probados los dos correos.
 
+## Comprobar la tarea de cada minuto
+
+Lanza los despliegues programados, sigue los que están en marcha y reintenta los correos de fallo. Se crea al desplegar y no necesita secretos. Usa uno de los cinco crons del plan gratuito.
+
+La primera vez puede tardar unos 15 minutos en empezar. En Cloudflare, *Workers & Pages → nexus → Settings → Triggers → Cron Events* muestra cada ejecución, hasta 30 minutos después de crear Nexus.
+
 ## Comprobar el límite de CPU
 
-El plan gratuito da 10 ms de CPU por petición. Esperar a la base de datos o al correo no cuenta.
+El plan gratuito da 10 ms de CPU por petición y por cada ejecución de la tarea. Esperar a la base de datos o al correo no cuenta.
 
 1. Entra con contraseña, abre *Usuarios*, envía un correo de prueba y pide un código. Repítelo unas diez veces, sin pasar de cinco códigos por hora y cuenta.
-2. En Cloudflare, *Workers & Pages → nexus → Observability*, mira `$workers.cpuTimeMs` de cada petición, de mayor a menor.
+2. En Cloudflare, *Workers & Pages → nexus → Observability*, mira `$workers.cpuTimeMs` de cada petición y de la tarea de cada minuto, de mayor a menor.
 3. En *Metrics → Errors by outcome*, busca *Exceeded CPU limit*.
 
 | Resultado | Qué hacer |

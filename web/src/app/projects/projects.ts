@@ -7,13 +7,14 @@ import { Badge } from '../ui/badge';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
+import { Note } from '../ui/note';
 import { TargetIcon } from '../ui/target-icon';
 import { CheckFailures } from './check-failures';
-import { type ProjectSummary, summaryBadges, targetsOf } from './project-details';
+import { type ProjectSummary, summaryBadges, targetsOf, versionLabel } from './project-details';
 import { Refresher } from './refresher';
 
 @Component({
-  imports: [Badge, CheckFailures, Icon, LoadError, Page, RouterLink, TargetIcon],
+  imports: [Badge, CheckFailures, Icon, LoadError, Note, Page, RouterLink, TargetIcon],
   template: `
     <nx-page heading="Proyectos">
       @if (!projects.failure() && projects.value()?.length !== 0) {
@@ -34,6 +35,13 @@ import { Refresher } from './refresher';
           [busy]="refresher.pending().size > 0"
           (retry)="retry()"
         />
+        @for (approval of approvals(); track approval.id) {
+          <nx-note kind="wait">
+            <span class="label-main">{{ approval.name }}</span>
+            <span class="label-sub"><span class="mono">{{ approval.version }}</span> para PRO</span>
+            <a action class="button" [routerLink]="['/operations', approval.id]">Revisar</a>
+          </nx-note>
+        }
         @if (cards(); as cards) {
           @if (cards.length) {
             <ul class="cards">
@@ -104,6 +112,15 @@ export class Projects {
     const failing = components.filter(({ checkFailure }) => checkFailure);
     return { ids: failing.map(({ id }) => id), targets: failing.map(({ target }) => target) };
   });
+  protected readonly approvals = computed(() =>
+    (this.projects.value() ?? [])
+      .flatMap(({ components }) => components)
+      .flatMap(({ name, approval }) =>
+        approval
+          ? [{ id: approval.id, name, version: versionLabel({ ...approval, number: null }, 'pro') }]
+          : [],
+      ),
+  );
   protected readonly cards = computed(() =>
     this.projects.value()?.map(({ id, name, lastActivityAt, components }) => ({
       id,

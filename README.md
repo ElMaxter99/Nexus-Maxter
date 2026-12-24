@@ -5,7 +5,6 @@ Panel personal para ver, desplegar y revertir todas mis apps desde un solo sitio
 - [Arquitectura, costes y paso a la Raspberry Pi](docs/architecture.md)
 - [Desplegar en Cloudflare](docs/deployment.md)
 - [Dar de alta GitHub y Vercel](docs/integrations.md)
-- [Diseño de la interfaz](design/README.md)
 
 ## Desarrollo
 

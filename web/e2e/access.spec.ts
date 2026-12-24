@@ -27,12 +27,12 @@ test('signs in with a password and the authenticator', async ({ nexus, page }) =
 
   await page.getByLabel('Código').fill(await nexus.authenticator(account.secret));
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Tu cuenta' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Proyectos', level: 1 })).toBeVisible();
 
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Tu cuenta' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Proyectos', level: 1 })).toBeVisible();
   await page.goto('/users');
-  await expect(page).toHaveURL(/\/account$/);
+  await expect(page).toHaveURL(/\/projects$/);
 });
 
 test('signs in with a mailed code, and a recovery code as second factor', async ({
@@ -61,6 +61,8 @@ test('signs in with a mailed code, and a recovery code as second factor', async 
   await expect(page.getByRole('heading', { name: 'Código de recuperación' })).toBeVisible();
   await page.getByLabel('Código').fill(account.recoveryCodes[0] ?? '');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page).toHaveURL(/\/projects$/);
+  await page.goto('/account');
   await expect(page.getByText('Quedan 7')).toBeVisible();
 });
 
@@ -133,7 +135,23 @@ test('an invited person sets a password and the authenticator', async ({ nexus, 
   ).toHaveCount(8);
   await nexus.expectAccessible();
   await page.getByRole('button', { name: 'Los he guardado' }).click();
-  await expect(page.getByRole('heading', { name: 'Tu cuenta' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Conexiones' })).toBeVisible();
+  await expect(page.getByText('3 de 3')).toBeVisible();
+  await nexus.expectAccessible();
+  await page.route('**/api/connections', (route) =>
+    route.fulfill({
+      json: [
+        { provider: 'github', account: 'lucia', integrationConfigured: true },
+        { provider: 'npm', account: null },
+      ],
+    }),
+  );
+  await page.getByRole('link', { name: 'Conectar npm' }).click();
+  await expect(page.getByLabel('Organización o usuario')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText('Conectado')).toBeVisible();
+  await page.getByRole('button', { name: 'Crear primer proyecto' }).click();
+  await expect(page.getByRole('heading', { name: 'Nuevo proyecto' })).toBeVisible();
 });
 
 test('an invited superadmin goes straight to the authenticator', async ({ nexus, page }) => {

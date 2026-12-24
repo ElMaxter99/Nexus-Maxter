@@ -10,13 +10,13 @@ import { Chrome } from './chrome';
     <div class="page" [class.form]="form()" [class.open]="form() === 'open'">
       <header class="page-header" [class.with-back]="back()">
         @if (back(); as link) {
-          <a class="icon-button back" [routerLink]="link.path" aria-label="Volver">
+          <a class="icon-button back" [routerLink]="link.path" [queryParams]="link.query" aria-label="Volver">
             <nx-icon name="back" [size]="22" />
           </a>
         }
         <div class="page-title">
           @if (back(); as link) {
-            <a class="crumb" [routerLink]="link.path">{{ link.label }}</a>
+            <a class="crumb" [routerLink]="link.path" [queryParams]="link.query">{{ link.label }}</a>
           }
           <h1 tabindex="-1">{{ heading() }}</h1>
         </div>
@@ -29,7 +29,7 @@ import { Chrome } from './chrome';
 })
 export class Page {
   readonly heading = input.required<string>();
-  readonly back = input<{ path: string; label: string }>();
+  readonly back = input<{ path: string; label: string; query?: Record<string, string> }>();
   /** An open form lays its cards on the page instead of being a card itself. */
   readonly form = input<boolean | 'open'>(false);
   readonly task = input(false);

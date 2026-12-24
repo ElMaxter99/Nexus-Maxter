@@ -3,11 +3,13 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { accountRoutes } from './account/routes';
 import { adminRoutes } from './admin/routes';
+import { alertRoutes } from './alerts/routes';
 import { authRoutes } from './auth/routes';
 import { connectionRoutes } from './connections/routes';
 import { Problem } from './http/problem';
 import { deploymentRoutes, operationRoutes } from './operations/routes';
 import { componentRoutes, libraryRoutes, projectRoutes } from './projects/routes';
+import { ruleRoutes, scheduleRoutes } from './schedules/routes';
 import type { Services } from './services';
 import { setupRoutes } from './setup/routes';
 
@@ -38,6 +40,9 @@ export function createApp(services: Services) {
   app.route('/api/auth', authRoutes(services));
   app.route('/api/account', accountRoutes(services));
   app.route('/api/connections', connectionRoutes(services));
+  app.route('/api/schedules', scheduleRoutes(services));
+  app.route('/api/rules', ruleRoutes(services));
+  app.route('/api/alerts', alertRoutes(services));
   app.route('/api/projects', projectRoutes(services));
   app.route('/api/components', componentRoutes(services));
   app.route('/api/components', deploymentRoutes(services));

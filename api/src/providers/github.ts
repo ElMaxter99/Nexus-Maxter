@@ -297,6 +297,14 @@ export async function listCommits(token: string, repository: string, base: strin
 
 export const firstLine = (message: string) => message.split('\n', 1)[0]?.slice(0, 200) ?? '';
 
+export async function listBranchCommits(token: string, repository: string, branch: string) {
+  const commits = await read(
+    await get(`/repos/${repository}/commits?sha=${encodeURIComponent(branch)}&per_page=30`, token),
+    z.array(z.object({ sha: z.string(), commit: z.object({ message: z.string() }) })),
+  );
+  return commits.map(({ sha, commit }) => ({ commit: sha, title: firstLine(commit.message) }));
+}
+
 export async function listVersionTags(token: string, repository: string) {
   const tags = await read(
     await get(`/repos/${repository}/tags?per_page=${PAGE_SIZE}`, token),
@@ -307,12 +315,17 @@ export async function listVersionTags(token: string, repository: string) {
     .map(({ name, commit }) => ({ name, commit: commit.sha }));
 }
 
-export async function readPackageVersion(
+const packageFile = z.object({
+  version: z.string().optional(),
+  dependencies: z.record(z.string(), z.string()).optional(),
+});
+
+export async function readPackage(
   token: string,
   repository: string,
   directory: string,
   ref: string,
-): Promise<string | null> {
+): Promise<z.infer<typeof packageFile> | null> {
   const path = [...directory.split('/').filter(Boolean), 'package.json']
     .map(encodeURIComponent)
     .join('/');
@@ -321,7 +334,7 @@ export async function readPackageVersion(
     { headers: { ...HEADERS, ...bearer(token), accept: 'application/vnd.github.raw+json' } },
   );
   if (response.status === 404) return null;
-  return (await read(response, z.object({ version: z.string().optional() }))).version ?? null;
+  return read(response, packageFile);
 }
 
 export async function listRuns(token: string, repository: string, workflow: string) {

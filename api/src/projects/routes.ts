@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { readBody } from '../http/request';
 import { requireRole, requireStage, type SessionVariables } from '../http/session';
 import type { Services } from '../services';
+import { listDependents } from './dependents';
 import {
   addComponents,
   changeComponent,
@@ -91,6 +92,12 @@ export function componentRoutes(services: Services) {
     await refreshComponent(services, userId, id);
     return context.json(await describeComponent(services, userId, id));
   });
+
+  routes.get('/:id/dependents', async (context) =>
+    context.json(
+      await listDependents(services, context.get('session').userId, context.req.param('id')),
+    ),
+  );
 
   routes.get('/:id/pending', async (context) =>
     context.json(

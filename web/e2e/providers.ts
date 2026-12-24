@@ -47,7 +47,17 @@ const answers: [RegExp, Answer][] = [
     /\/compare\//,
     () => ({ status: 'ahead', ahead_by: 3, total_commits: 3, commits: [2, 1, 0].map(commitOf) }),
   ],
-  [/\/contents\//, () => new Response(JSON.stringify({ version: '1.0.0' }))],
+  [
+    /\/contents\//,
+    ({ url }) => ({
+      version: '1.0.0',
+      ...(url.pathname.includes('/tienda/web/') && {
+        dependencies: { '@tienda/botones': '^3.1.0' },
+      }),
+    }),
+  ],
+  [/\/check-runs$/, () => ({ total_count: 0, check_runs: [] })],
+  [/\/status$/, () => ({ state: 'success', statuses: [] })],
   [/^GET api.vercel.com\/v2\/user$/, () => ({ user: { id: 'usr_1', username: 'ana-dev' } })],
   [/^GET api.vercel.com\/v\d+\/projects$/, () => ({ projects: [], pagination: { next: null } })],
   [

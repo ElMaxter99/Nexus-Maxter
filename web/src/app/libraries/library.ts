@@ -1,11 +1,13 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Api } from '../core/api';
 import { plural, problemText, since } from '../core/text';
 import { CheckFailures } from '../projects/check-failures';
 import { Commits } from '../projects/commits';
 import {
   type Commit,
+  type Dependent,
   type FullComponent,
   hasFailedCheck,
   lastCheck,
@@ -18,10 +20,22 @@ import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { Note } from '../ui/note';
+import { TargetIcon } from '../ui/target-icon';
 import { libraryVersions } from './library-versions';
 
 @Component({
-  imports: [Badge, CheckFailures, Commits, Icon, LoadError, Note, Page],
+  imports: [
+    Badge,
+    CheckFailures,
+    Commits,
+    Icon,
+    LoadError,
+    NgTemplateOutlet,
+    Note,
+    Page,
+    RouterLink,
+    TargetIcon,
+  ],
   template: `
     <nx-page [heading]="library.value()?.name ?? 'Librería'" [back]="back">
       @if (changesUrl(); as url) {
@@ -42,6 +56,7 @@ import { libraryVersions } from './library-versions';
           <nx-note kind="wait" icon="warning">El repositorio va por delante de npm</nx-note>
         }
         <div class="columns">
+        <div class="column">
         <div class="card">
           <div class="identity-row">
             <dl class="facts lines">
@@ -61,10 +76,21 @@ import { libraryVersions } from './library-versions';
             }
           </div>
         </div>
+        @if (dependents.value()?.length) {
+          <section class="column wide-only">
+            <ng-container [ngTemplateOutlet]="users" />
+          </section>
+        }
+        </div>
         @if (pending.value()?.length) {
           <section class="column">
             <h2>{{ pendingText() }}</h2>
             <nx-commits [commits]="pending.value() ?? []" />
+          </section>
+        }
+        @if (dependents.value()?.length) {
+          <section class="column phone-only">
+            <ng-container [ngTemplateOutlet]="users" />
           </section>
         }
         </div>
@@ -84,6 +110,24 @@ import { libraryVersions } from './library-versions';
         </ng-container>
       }
     </nx-page>
+    <ng-template #users>
+      <h2>Quién la usa</h2>
+      <ul class="list">
+        @for (dependent of dependents.value(); track dependent.id) {
+          <li>
+            <a class="row" [routerLink]="['/components', dependent.id]">
+              <nx-target-icon [target]="dependent.target" [small]="true" />
+              <span class="lines">
+                <span class="label-main">{{ dependent.name }}</span>
+                <span class="label-sub">
+                  {{ dependent.range ?? 'Mediante ' + dependent.through }}
+                </span>
+              </span>
+            </a>
+          </li>
+        }
+      </ul>
+    </ng-template>
   `,
 })
 export class Library {
@@ -102,6 +146,9 @@ export class Library {
     return library;
   });
   protected readonly pending = createLoader(() => this.api.get<Commit[]>(`${this.path()}/pending`));
+  protected readonly dependents = createLoader(() =>
+    this.api.get<Dependent[]>(`${this.path()}/dependents`),
+  );
   protected readonly failureText = computed(() => problemText(this.library.failure()));
   protected readonly checking = computed(() => this.refresher.pending().size > 0);
   protected readonly failedCheck = computed(() => {
