@@ -7,7 +7,8 @@ import { Icon } from './icon';
   template: `
     <div class="note" [class]="kind()" [attr.role]="kind() === 'bad' ? 'alert' : 'status'">
       <nx-icon [name]="icon() ?? (kind() === 'bad' ? 'warning' : 'clock')" [weight]="2" />
-      <span><ng-content /></span>
+      <span class="note-text"><ng-content /></span>
+      <ng-content select="[actions]" />
     </div>
   `,
 })

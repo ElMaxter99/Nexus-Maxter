@@ -198,6 +198,11 @@
   animation: appear var(--slow);
 }
 
+.note-text {
+  min-width: 0;
+  flex: 1;
+}
+
 .checks li {
   min-height: 44px;
   display: flex;

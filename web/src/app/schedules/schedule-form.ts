@@ -1,0 +1,407 @@
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { Attempt } from '../access/attempt';
+import { Api, ApiProblem } from '../core/api';
+import { Confirmation, cancelled } from '../core/confirmation';
+import { problemText } from '../core/text';
+import { Toasts } from '../core/toasts';
+import { Page } from '../shell/page';
+import { Field } from '../ui/field';
+import { Icon } from '../ui/icon';
+import { LoadError } from '../ui/load-error';
+import { createLoader } from '../ui/loader';
+import { Note } from '../ui/note';
+import { Segments } from '../ui/segments';
+import { type Option, SelectField } from '../ui/select-field';
+import { Toggle } from '../ui/toggle';
+import { ConfirmSchedule } from './confirm-schedule';
+import {
+  type Conditions,
+  conditionNames,
+  dayName,
+  type EnvironmentName,
+  localDay,
+  type Release,
+  type Repetition,
+  releaseName,
+  repetitionNames,
+  type Schedule,
+  type ScheduleTarget,
+  versionName,
+} from './schedule';
+import { ScheduleChanges } from './schedule-changes';
+
+type Version = { commit: string; version: string | null };
+
+const BRANCH = 'branch';
+const DAY = 86_400_000;
+
+@Component({
+  imports: [
+    ConfirmSchedule,
+    Field,
+    Icon,
+    LoadError,
+    Note,
+    Page,
+    RouterLink,
+    Segments,
+    SelectField,
+    Toggle,
+  ],
+  template: `
+    <form (submit)="$event.preventDefault(); submit()">
+      <nx-page heading="Programar" [back]="back()" [task]="true">
+        @if (data.value(); as data) {
+          @if (data.targets.length === 0) {
+            <div class="empty">
+              <span class="emblem accent"><nx-icon name="package" [size]="32" /></span>
+              <h2>Sin proyectos</h2>
+            </div>
+          } @else {
+            @if (attempt.notice(); as notice) {
+              <nx-note [kind]="notice.kind">{{ past() ? 'No se ha programado' : notice.text }}</nx-note>
+            }
+            <div class="columns">
+              <div class="card fields">
+                <nx-select-field
+                  label="Proyecto"
+                  [options]="targetOptions()"
+                  [(value)]="componentId"
+                  [disabled]="attempt.busy()"
+                />
+                <nx-segments
+                  label="Entorno"
+                  [options]="environmentOptions()"
+                  [value]="environment()"
+                  (valueChange)="chosenEnvironment.set($event)"
+                  [disabled]="attempt.busy()"
+                />
+                @if (versions(); as found) {
+                  <nx-select-field
+                    label="Versión"
+                    [options]="releaseOptions()"
+                    [value]="releaseKey()"
+                    (valueChange)="chosenRelease.set($event)"
+                    [disabled]="attempt.busy() || !releaseKey()"
+                  />
+                } @else {
+                  <div class="select-field" aria-busy="true">
+                    <span class="label">Versión</span>
+                    <span class="skeleton control"></span>
+                  </div>
+                }
+                <div class="halves">
+                  <nx-field
+                    [label]="repeat() === 'once' ? 'Día' : 'Desde'"
+                    kind="date"
+                    [value]="date()"
+                    (valueChange)="date.set($event); attempt.clear()"
+                    [error]="past() ? 'Elige un día futuro' : undefined"
+                    [disabled]="attempt.busy()"
+                  />
+                  <nx-field
+                    label="Hora"
+                    kind="time"
+                    [value]="time()"
+                    (valueChange)="time.set($event); attempt.clear()"
+                    [disabled]="attempt.busy()"
+                  />
+                </div>
+                <nx-select-field
+                  label="Repetir"
+                  [options]="repetitions"
+                  [value]="repeat()"
+                  (valueChange)="repeat.set($event); attempt.clear()"
+                  [disabled]="attempt.busy()"
+                />
+              </div>
+              <section class="column">
+                <h2>Solo si</h2>
+                <ul class="list conditions">
+                  @for (condition of conditions(); track condition) {
+                    <li>
+                      <nx-toggle
+                        [label]="names[condition]"
+                        [checked]="required()[condition]"
+                        (checkedChange)="require(condition, $event)"
+                        [disabled]="attempt.busy()"
+                      />
+                    </li>
+                  }
+                </ul>
+                <div class="actions wide-only">
+                  <a class="button" [routerLink]="back().path">Cancelar</a>
+                  <button class="button primary" type="submit" [disabled]="!ready()">
+                    <nx-icon [name]="attempt.busy() ? 'spinner' : 'clock'" [size]="18" />
+                    {{ attempt.busy() ? 'Programando' : 'Programar' }}
+                  </button>
+                </div>
+              </section>
+            </div>
+          }
+        } @else if (data.failure()) {
+          <nx-load-error (retry)="data.load()" />
+        } @else {
+          <div class="columns" aria-busy="true">
+            <span class="skeleton block"></span>
+            <span class="skeleton half-block"></span>
+          </div>
+        }
+        @if (data.value()?.targets?.length) {
+          <button foot class="button primary phone-only" type="submit" [disabled]="!ready()">
+            <nx-icon [name]="attempt.busy() ? 'spinner' : 'clock'" [size]="18" />
+            {{ attempt.busy() ? 'Programando' : 'Programar' }}
+          </button>
+        }
+      </nx-page>
+    </form>
+    @if (confirming()) {
+      <nx-confirm-schedule
+        [component]="target()?.name ?? ''"
+        [deployed]="deployed()"
+        [version]="newVersion()"
+        [date]="date()"
+        [time]="time()"
+        (closed)="confirming.set(false)"
+        (confirmed)="save($event)"
+      />
+    }
+  `,
+})
+export class ScheduleForm {
+  private readonly api = inject(Api);
+  private readonly changes = inject(ScheduleChanges);
+  private readonly confirmation = inject(Confirmation);
+  private readonly router = inject(Router);
+  private readonly toasts = inject(Toasts);
+
+  readonly id = input<string>();
+  protected readonly back = computed(() => ({
+    path: this.id() ? `/schedules/${this.id()}` : '/schedules',
+    label: this.id() ? 'Programado' : 'Programados',
+  }));
+  protected readonly names = conditionNames;
+  protected readonly repetitions = optionsOf(repetitionNames);
+  protected readonly attempt = new Attempt();
+  protected readonly past = signal(false);
+  protected readonly confirming = signal(false);
+
+  protected readonly componentId = signal('');
+  protected readonly chosenEnvironment = signal<EnvironmentName>('pro');
+  protected readonly chosenRelease = signal<string | undefined>(undefined);
+  protected readonly date = signal(localDay(new Date(Date.now() + DAY)));
+  protected readonly time = signal('03:00');
+  protected readonly repeat = signal<Repetition>('once');
+  protected readonly required = signal<Conditions>({
+    requireCi: true,
+    requirePre: true,
+    requireIdle: true,
+    requireApproval: false,
+  });
+
+  private pinned: { place: string; version: Version } | undefined;
+  protected readonly data = createLoader(async () => {
+    const id = this.id();
+    const [targets, schedule] = await Promise.all([
+      this.api.get<ScheduleTarget[]>('/schedules/targets'),
+      id ? this.api.get<Schedule>(`/schedules/${encodeURIComponent(id)}`) : undefined,
+    ]);
+    if (schedule) this.fill(schedule);
+    else this.componentId.set(targets[0]?.id ?? '');
+    return { targets };
+  });
+
+  protected readonly target = computed(() =>
+    this.data.value()?.targets.find(({ id }) => id === this.componentId()),
+  );
+  protected readonly targetOptions = computed(() =>
+    (this.data.value()?.targets ?? []).map(({ id, name }) => ({ value: id, label: name })),
+  );
+  protected readonly environment = computed(() => {
+    const names = this.target()?.environments.map(({ name }) => name) ?? [];
+    const chosen = this.chosenEnvironment();
+    return names.includes(chosen) ? chosen : (names[0] ?? chosen);
+  });
+  protected readonly environmentOptions = computed(() =>
+    (this.target()?.environments ?? []).map(({ name }) => ({
+      value: name,
+      label: name.toUpperCase(),
+    })),
+  );
+  private readonly place = computed(() =>
+    this.target()?.environments.find(({ name }) => name === this.environment()),
+  );
+  protected readonly deployed = computed(() => this.place()?.deployed ?? null);
+
+  private readonly placeKey = computed(() =>
+    this.target() ? `${this.componentId()}/${this.environment()}` : '',
+  );
+  private readonly foundVersions = signal<{ place: string; versions: Version[] } | undefined>(
+    undefined,
+  );
+  protected readonly versions = computed(() => {
+    const found = this.foundVersions();
+    if (found?.place !== this.placeKey()) return undefined;
+    const { pinned } = this;
+    const missing =
+      pinned?.place === found.place &&
+      !found.versions.some(({ commit }) => commit === pinned.version.commit);
+    return missing ? [pinned.version, ...found.versions] : found.versions;
+  });
+
+  protected readonly releaseOptions = computed((): Option[] => {
+    const branch = this.place()?.branch;
+    const versions = (this.versions() ?? []).map(({ commit, version }) => ({
+      value: commit,
+      label: version ? `${version} · ${commit.slice(0, 7)}` : commit.slice(0, 7),
+    }));
+    if (!branch && versions.length === 0) return [{ value: '', label: 'Sin versiones' }];
+    return [...(branch ? [{ value: BRANCH, label: `Lo último de ${branch}` }] : []), ...versions];
+  });
+  protected readonly releaseKey = computed(() => {
+    const keys = this.releaseOptions().map(({ value }) => value);
+    const chosen = this.chosenRelease();
+    if (chosen && keys.includes(chosen)) return chosen;
+    const firstVersion = keys.find((key) => key !== BRANCH);
+    if (this.repeat() === 'once' && firstVersion) return firstVersion;
+    return keys[0] ?? '';
+  });
+  private readonly release = computed((): Release | undefined => {
+    const key = this.releaseKey();
+    const branch = this.place()?.branch;
+    if (key === BRANCH && branch) return { kind: 'branch', branch };
+    const version = this.versions()?.find(({ commit }) => commit === key);
+    return version && { kind: 'version', ...version };
+  });
+  protected readonly newVersion = computed(() => {
+    const release = this.release();
+    if (!release) return '';
+    return release.kind === 'branch' ? releaseName(release) : versionName(release);
+  });
+
+  protected readonly conditions = computed(() => {
+    const names = Object.keys(conditionNames) as (keyof Conditions)[];
+    return names.filter((name) => name !== 'requirePre' || this.hasPreFirst());
+  });
+  private readonly hasPreFirst = computed(
+    () =>
+      this.environment() === 'pro' &&
+      !!this.target()?.environments.some(({ name }) => name === 'pre'),
+  );
+  protected readonly ready = computed(
+    () =>
+      !this.attempt.busy() &&
+      !this.attempt.locked() &&
+      !!this.versions() &&
+      !!this.release() &&
+      !!this.date() &&
+      !!this.time(),
+  );
+
+  constructor() {
+    effect((onCleanup) => {
+      const place = this.placeKey();
+      if (!place) return;
+      let current = true;
+      onCleanup(() => {
+        current = false;
+      });
+      untracked(async () => {
+        const versions = await this.api
+          .get<Version[]>(`/schedules/targets/${place}`)
+          .catch((error) => {
+            if (current) this.toasts.show(problemText(error), 'bad');
+            return [];
+          });
+        if (current) this.foundVersions.set({ place, versions });
+      });
+    });
+    effect(() => {
+      if (!this.attempt.notice()) this.past.set(false);
+    });
+  }
+
+  protected require(condition: keyof Conditions, value: boolean) {
+    this.required.update((required) => ({ ...required, [condition]: value }));
+  }
+
+  protected submit() {
+    if (!this.ready()) return undefined;
+    if (this.environment() === 'pre') return this.save();
+    this.confirming.set(true);
+    return undefined;
+  }
+
+  protected async save(confirmation?: string) {
+    this.confirming.set(false);
+    const id = this.id();
+    let saved: Schedule | undefined;
+    await this.attempt.run(async () => {
+      const request = { ...this.request(), confirmation };
+      try {
+        const result = await this.confirmation.guard(() =>
+          id
+            ? this.api.put<Schedule>(`/schedules/${encodeURIComponent(id)}`, request)
+            : this.api.post<Schedule>('/schedules', request),
+        );
+        if (result !== cancelled) saved = result;
+      } catch (error) {
+        this.past.set(error instanceof ApiProblem && error.details.reason === 'past');
+        throw error;
+      }
+    });
+    if (!saved) return;
+    await this.router.navigateByUrl('/schedules');
+    const day = dayName(saved.nextRunAt, new Date(), saved.repeat !== 'once');
+    this.toasts.show(
+      `Programado para ${day.match(/^\d/) ? `el ${day}` : day}, ${saved.time}`,
+      'ok',
+      id ? undefined : { label: 'Deshacer', run: () => void this.undo(saved) },
+    );
+  }
+
+  private async undo(saved: Schedule | undefined) {
+    if (!saved) return;
+    try {
+      await this.api.delete(`/schedules/${saved.id}`);
+      this.changes.notify();
+    } catch (error) {
+      this.toasts.show(problemText(error), 'bad');
+    }
+  }
+
+  private request() {
+    const required = this.required();
+    return {
+      componentId: this.componentId(),
+      environment: this.environment(),
+      release: this.release(),
+      date: this.date(),
+      time: this.time(),
+      repeat: this.repeat(),
+      ...required,
+      requirePre: required.requirePre && this.hasPreFirst(),
+    };
+  }
+
+  private fill(schedule: Schedule) {
+    const { componentId, environment, release, date, time, repeat } = schedule;
+    if (release.kind === 'version') {
+      const { commit, version } = release;
+      this.pinned = { place: `${componentId}/${environment}`, version: { commit, version } };
+    }
+    this.componentId.set(componentId);
+    this.chosenEnvironment.set(environment);
+    this.chosenRelease.set(release.kind === 'branch' ? BRANCH : release.commit);
+    this.date.set(date);
+    this.time.set(time);
+    this.repeat.set(repeat);
+    const { requireCi, requirePre, requireIdle, requireApproval } = schedule;
+    this.required.set({ requireCi, requirePre, requireIdle, requireApproval });
+  }
+}
+
+function optionsOf<Value extends string>(names: Record<Value, string>) {
+  return (Object.keys(names) as Value[]).map((value) => ({ value, label: names[value] }));
+}

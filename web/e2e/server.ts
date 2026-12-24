@@ -6,7 +6,15 @@ import { createApp } from '../../api/src/app';
 import { mailInvitation } from '../../api/src/auth/codes';
 import { KEY_ITERATIONS, savePassword } from '../../api/src/auth/passwords';
 import { activateApp, startApp, useEmail } from '../../api/src/auth/second-factor';
-import { authenticatorApps, users } from '../../api/src/db/schema';
+import {
+  authenticatorApps,
+  components,
+  deployments,
+  environments,
+  projects,
+  schedules,
+  users,
+} from '../../api/src/db/schema';
 import { saveMailSettings } from '../../api/src/mail/settings';
 import { serveWeb } from '../../api/src/runtime/node-assets';
 import { openDatabase } from '../../api/src/runtime/node-database';
@@ -55,6 +63,16 @@ export type TestAccount = {
   secondFactor?: 'app' | 'email';
 };
 
+const environmentNames = ['pre', 'pro'] as const;
+const shop = [
+  { id: 'web', name: 'Web', target: 'vercel' },
+  { id: 'api', name: 'API', target: 'server' },
+] as const;
+const releases = [
+  { version: 'v1.30.0', commit: 'e81b4d0'.padEnd(40, '0') },
+  { version: 'v1.29.2', commit: 'a90c3f7'.padEnd(40, '0') },
+] as const;
+
 const app = new Hono();
 app.post('/test/accounts', async (context) => {
   const account = await context.req.json<TestAccount>();
@@ -89,6 +107,55 @@ app.post('/test/accounts', async (context) => {
     .set({ lastUsedStep: 0 })
     .where(eq(authenticatorApps.userId, user.id));
   return context.json({ id: user.id, secret, recoveryCodes });
+});
+app.post('/test/projects/:userId', async (context) => {
+  const userId = context.req.param('userId');
+  const { database, now } = services;
+  const createdAt = now();
+  const project = { userId, id: 'shop', name: 'Tienda', createdAt };
+  await database.insert(projects).values(project);
+  for (const { id, name, target } of shop) {
+    const component = { userId, id, projectId: project.id, name, target, createdAt };
+    await database.insert(components).values({ ...component, repository: `demo/${id}` });
+    for (const environment of environmentNames) {
+      const place = { userId, componentId: id };
+      await database.insert(environments).values({
+        ...place,
+        name: environment,
+        branch: environment === 'pre' ? 'develop' : 'main',
+        workflow: 'deploy.yml',
+        workflowInput: 'ref',
+        workflowAccepts: 'ref',
+        deployedCommit: releases[1].commit,
+        deployedVersion: releases[1].version,
+      });
+      await database.insert(deployments).values(
+        releases.map(({ version, commit }, index) => ({
+          ...place,
+          environment,
+          externalId: commit,
+          number: releases.length - index,
+          version,
+          commit,
+          title: version,
+          status: 'succeeded' as const,
+          createdAt: new Date(createdAt.getTime() - index * 86_400_000),
+        })),
+      );
+    }
+  }
+  return context.body(null, 204);
+});
+app.patch('/test/schedules/:userId', async (context) => {
+  const { lastRunAt, ...changes } = await context.req.json<{ lastRunAt?: string }>();
+  await services.database
+    .update(schedules)
+    .set({
+      ...changes,
+      ...(lastRunAt && { lastRunAt: new Date(lastRunAt) }),
+    })
+    .where(eq(schedules.userId, context.req.param('userId')));
+  return context.body(null, 204);
 });
 app.get('/test/authenticator/:secret', async (context) =>
   context.text(await currentCode(context.req.param('secret'))),
