@@ -82,9 +82,17 @@ flowchart LR
 
 | Quiero… | Guía |
 | --- | --- |
-| **Tener mi propio Nexus** | [Desplegar en Cloudflare](docs/deployment.md), paso a paso desde cero |
+| **Tener mi propio Nexus** | [Poner Nexus en marcha](docs/setup.md) con un comando, solo o con la ayuda de un agente |
 | Conectar GitHub, Vercel y npm | [Dar de alta las integraciones](docs/integrations.md) |
 | Probarlo en mi ordenador | Los pasos de abajo |
+
+```bash
+git clone https://github.com/ElMaxter99/Nexus-Maxter.git
+cd Nexus-Maxter
+npm run setup
+```
+
+El comando prepara Cloudflare y GitHub, despliega Nexus y crea tu cuenta. Antes, mira [qué necesitas](docs/setup.md#antes-de-empezar).
 
 ### En local
 
@@ -187,5 +195,6 @@ Muestra un código de un solo uso para el superadmin, válido 24 horas. Repetirl
 ## Documentación
 
 - [Arquitectura, costes y paso a la Raspberry Pi](docs/architecture.md)
+- [Poner Nexus en marcha por primera vez](docs/setup.md)
 - [Desplegar en Cloudflare, copias y recuperación](docs/deployment.md)
 - [Dar de alta GitHub, Vercel y npm](docs/integrations.md)
