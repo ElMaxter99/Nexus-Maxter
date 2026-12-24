@@ -12,13 +12,16 @@ import { forgetPause, pauseAutoDeploy, undoPause } from './auto-deploy';
 import { type EnvironmentName, getEnvironment } from './components';
 import { actionsDriver } from './drivers/actions';
 import type { Component, Driver, Launch, Operation, Progress, Task } from './drivers/driver';
+import { npmDriver } from './drivers/npm';
 import { renderDriver, renderStages } from './drivers/render';
 import { vercelDriver, vercelStages } from './drivers/vercel';
 import { type Plan, type PlanRequest, preparePlan } from './prepare';
+import { releaseStage, releaseStages } from './publication';
 
 const REFRESH_EVERY_MS = 2_000;
 const LAUNCH_GRACE_MS = 2 * 60_000;
 const LONGEST_RUN_MS = 25 * 60 * 60_000;
+const LONGEST_APPROVAL_MS = 30 * 24 * 60 * 60_000;
 
 type Trigger = (typeof operationTriggers)[number];
 export type StartRequest = PlanRequest & {
@@ -39,6 +42,9 @@ export async function startDeployment(
   if (known) return { operationId: known, deduplicated: true };
 
   const plan = await preparePlan(services, userId, componentId, request);
+  if (plan.publication && request.trigger === 'schedule') {
+    throw new Problem('notSupported', { reason: 'target' });
+  }
   const accepted = request.review ? await request.review(plan) : requiresApproval || plan.ready;
   if (!accepted) throw new Problem('checksFailed');
   const row = {
@@ -79,7 +85,9 @@ function describePlan(services: Services, plan: Plan): Omit<Operation, 'trigger'
     replacedVersion: environment.deployedVersion,
     externalId: null,
     attempt: 1,
-    stages: initialStages(component, { method, environment: environment.name }),
+    stages: plan.publication
+      ? releaseStages(plan.publication)
+      : initialStages(component, { method, environment: environment.name }),
     switchRequested: false,
     url: null,
     failure: null,
@@ -98,6 +106,7 @@ function initialStages(component: Component, plan: Pick<Operation, 'method' | 'e
 function driverFor({ target }: Component): Driver {
   if (target === 'vercel') return vercelDriver;
   if (target === 'render') return renderDriver;
+  if (target === 'npm') return npmDriver;
   return actionsDriver;
 }
 
@@ -233,7 +242,7 @@ async function refresh(task: Task): Promise<null> {
 
   const age = now.getTime() - operation.createdAt.getTime();
   const { stages } = operation;
-  if (age > LONGEST_RUN_MS) {
+  if (age > (waitsForNpm(operation) ? LONGEST_APPROVAL_MS : LONGEST_RUN_MS)) {
     await finish(task, { outcome: 'failed', stages, failure: 'expired' });
     return null;
   }
@@ -254,6 +263,8 @@ async function refresh(task: Task): Promise<null> {
   }
   return null;
 }
+
+const waitsForNpm = ({ stages }: Operation) => releaseStage(stages)?.status === 'running';
 
 const changesOf = ({ outcome: _, ...changes }: Progress) => changes;
 
@@ -432,7 +443,17 @@ export async function rejectOperation({ services, operation }: Task) {
 }
 
 export async function cancelOperation(task: Task) {
-  if (task.operation.status !== 'running') throw new Problem('alreadyDone');
+  const { operation } = task;
+  if (operation.status !== 'running') throw new Problem('alreadyDone');
+  if (waitsForNpm(operation)) {
+    const now = task.services.now().toISOString();
+    const stages = operation.stages.map((stage) =>
+      stage.status === 'running'
+        ? { ...stage, status: 'skipped' as const, finishedAt: now }
+        : stage,
+    );
+    return finish(task, { outcome: 'cancelled', stages });
+  }
   await driverFor(task.component).cancel(task);
 }
 
@@ -453,7 +474,7 @@ export async function retryOperation(task: Task): Promise<{ operationId: string 
       trigger: 'manual',
       idempotencyKey: null,
       status: 'running',
-      stages: [],
+      stages: operation.stages.filter((stage) => stage === releaseStage(operation.stages)),
       failure: null,
       createdAt: services.now(),
       checkedAt: null,

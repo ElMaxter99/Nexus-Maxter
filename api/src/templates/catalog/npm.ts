@@ -17,6 +17,14 @@ const manifest = z.object({
   repository: z.union([z.string(), z.object({ url: z.string() })]).optional(),
 });
 
+export const PUBLISH_WORKFLOW = 'publish.yml';
+const STAGE_STEP = 'Enviar a npm';
+const PUBLISH_STEP = 'Publicar en npm';
+export const PUBLISH_STEPS = [STAGE_STEP, PUBLISH_STEP];
+
+export const publishesDirectly = (workflow = '') =>
+  workflow.includes('npm publish') && !workflow.includes('npm stage publish');
+
 export const npmTemplate = defineTemplate({
   id: 'npm',
   version: 1,
@@ -33,7 +41,7 @@ export const npmTemplate = defineTemplate({
   build: ({ approval }, repository) => ({
     files: [
       checksWorkflow(repository),
-      workflowFile('publish.yml', {
+      workflowFile(PUBLISH_WORKFLOW, {
         name: 'Publicar en npm',
         on: manualRun('tag'),
         permissions: {},
@@ -56,7 +64,7 @@ export const npmTemplate = defineTemplate({
               { name: 'Compilar', run: 'npm run build --if-present' },
               { name: 'Preparar npm', run: 'npm install --global npm@^11.15.0' },
               {
-                name: approval ? 'Enviar a npm' : 'Publicar en npm',
+                name: approval ? STAGE_STEP : PUBLISH_STEP,
                 run: publish(approval ? 'npm stage publish' : 'npm publish'),
               },
             ],
@@ -65,7 +73,7 @@ export const npmTemplate = defineTemplate({
       }),
     ],
     secrets: [],
-    workflows: { pro: { file: 'publish.yml', input: 'tag', accepts: 'tag' } },
+    workflows: { pro: { file: PUBLISH_WORKFLOW, input: 'tag', accepts: 'tag' } },
   }),
 });
 

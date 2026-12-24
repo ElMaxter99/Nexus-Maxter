@@ -4,10 +4,10 @@ import { mentions, type ReleaseNotes } from '../domain/release-notes';
 import { listVersions, type Version } from '../domain/versions';
 import { Problem } from '../http/problem';
 import type { Services } from '../services';
+import { readToken } from './checks';
 import { type EnvironmentName, getEnvironment, listReleases } from './components';
 import type { Component } from './drivers/driver';
 import { changesBetween } from './github';
-import { readToken } from './prepare';
 
 const PAGE_SIZE = 20;
 const COMPARISONS_PER_REQUEST = 6;

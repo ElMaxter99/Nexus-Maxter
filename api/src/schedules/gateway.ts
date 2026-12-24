@@ -1,7 +1,8 @@
 import type { Blocker, DeploymentFacts } from '../domain/rules';
 import { Problem, type ProblemCode } from '../http/problem';
+import type { CheckName } from '../operations/checks';
 import { activeOperation, findOperation, startDeployment } from '../operations/operations';
-import type { CheckName, Plan } from '../operations/prepare';
+import type { Plan } from '../operations/prepare';
 import type { Services } from '../services';
 import type { DeploymentGateway, Outcome } from './runner';
 
