@@ -37,6 +37,13 @@ async function requestCode(identifier: string, on = browser) {
   return response;
 }
 
+async function openByMail(username: string) {
+  const other = new Browser(services);
+  await requestCode(username, other);
+  await other.post('/auth/code/login', { identifier: username, code: lastCode() });
+  return other;
+}
+
 async function firstAccess(username: string, factor: 'app' | 'email') {
   await addUser(services, username);
   await requestCode(username);
@@ -377,9 +384,7 @@ describe('sessions', () => {
 describe('account', () => {
   it('changes the password with the current one and closes the rest', async () => {
     await firstAccess('ana', 'email');
-    const other = new Browser(services);
-    await requestCode('ana', other);
-    await other.post('/auth/code/login', { identifier: 'ana', code: lastCode() });
+    const other = await openByMail('ana');
     const password = { ...PASSWORD, proof: OTHER_PROOF };
 
     const wrong = await browser.put('/account/password', { currentProof: OTHER_PROOF, password });
@@ -417,6 +422,29 @@ describe('account', () => {
     wait(60);
     const old = { method: 'app', code: await appCode(secret) };
     expect((await browser.post('/account/confirmation', old)).status).toBe(401);
+  });
+
+  it('closes the rest when the second factor changes', async () => {
+    await firstAccess('ana', 'email');
+    const beforeApp = await openByMail('ana');
+    expect((await beforeApp.get('/account')).status).toBe(200);
+
+    const { secret } = (await browser.post('/account/second-factor/app')).body;
+    const wrong = await browser.post('/account/second-factor/app/activate', { code: '000000' });
+    expect(wrong.status).toBe(401);
+    expect((await beforeApp.get('/account')).status).toBe(200);
+    const code = await appCode(secret);
+    await browser.post('/account/second-factor/app/activate', { code });
+    expect((await beforeApp.get('/account')).status).toBe(401);
+
+    wait(60);
+    const beforeEmail = await openByMail('ana');
+    const answer = { method: 'app', code: await appCode(secret) };
+    await beforeEmail.post('/auth/second-factor', answer);
+    expect((await beforeEmail.get('/account')).status).toBe(200);
+    expect((await browser.post('/account/second-factor/email')).status).toBe(204);
+    expect((await beforeEmail.get('/account')).status).toBe(401);
+    expect((await browser.get('/account')).status).toBe(200);
   });
 
   it('stores nothing readable', async () => {
