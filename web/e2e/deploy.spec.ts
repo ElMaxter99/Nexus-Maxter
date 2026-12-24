@@ -408,6 +408,40 @@ test('finds a feature in the history and goes back to its version', async ({ nex
   await expect(sheet).toHaveCount(0);
 });
 
+test('refreshes the history when a return ends before its sheet is closed', async ({
+  nexus,
+  page,
+}) => {
+  let reads = 0;
+  await answer(nexus, {
+    ...component,
+    'GET /components/api': () => {
+      reads++;
+      return api;
+    },
+    'GET /components/api/history': {
+      versions: [version(8), version(7)],
+      next: null,
+      incomplete: false,
+      failure: null,
+    },
+    'POST /components/api/deployments/plan': plan({ kind: 'rollback' }),
+    'POST /components/api/deployments': { operationId: 'run' },
+    'GET /operations/run': operation({ environment: 'pro', kind: 'rollback' }),
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/components/api/history?environment=pro');
+  await page.getByRole('button', { name: 'Volver a esta versión' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByLabel('Escribe PRO').fill('PRO');
+  await sheet.getByRole('button', { name: 'Volver a esta versión' }).click();
+  await expect(sheet.getByRole('progressbar')).toBeVisible();
+  const before = reads;
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect.poll(() => reads).toBeGreaterThan(before);
+});
+
 test('compiles when Vercel refuses the instant return', async ({ nexus, page }) => {
   const sent: object[] = [];
   await answer(nexus, {

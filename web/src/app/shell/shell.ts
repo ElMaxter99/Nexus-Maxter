@@ -77,6 +77,7 @@ export class Shell {
   );
 
   protected isCurrent({ path, sections = [] }: Destination) {
-    return [path, ...sections].some((section) => this.url().startsWith(section));
+    const place = this.chrome.section() ?? this.url();
+    return [path, ...sections].some((section) => place.startsWith(section));
   }
 }

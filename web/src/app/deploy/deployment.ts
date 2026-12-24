@@ -39,7 +39,7 @@ export type ReleaseNotes = {
 
 export type Plan = {
   kind: 'deploy' | 'rollback';
-  candidate: { commit: string; version: string | null; title: string };
+  candidate: { commit: string; version: string | null; number?: number | null; title: string };
   current: { commit: string | null; version: string | null };
   checks: Check[];
   ready: boolean;
@@ -65,6 +65,7 @@ export type OperationSummary = {
   status: OperationStatus;
   commit: string;
   version: string | null;
+  number?: number | null;
   stages: Stage[];
   createdAt: string;
   finishedAt: string | null;
@@ -75,6 +76,7 @@ export type Operation = OperationSummary & {
   externalId: string | null;
   replacedCommit: string | null;
   replacedVersion: string | null;
+  replacedNumber?: number | null;
   url: string | null;
   checkedAt: string | null;
   staleReason: string | null;

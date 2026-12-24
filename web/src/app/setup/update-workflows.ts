@@ -1,7 +1,8 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, ApiProblem } from '../core/api';
 import { SessionStore } from '../core/session';
+import { Chrome } from '../shell/chrome';
 import { Page } from '../shell/page';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
@@ -183,10 +184,12 @@ export class UpdateWorkflows {
   private readonly refreshFailure = signal<unknown>(undefined);
   protected readonly failure = computed(() => this.setup.failure() ?? this.refreshFailure());
 
-  protected readonly back = computed(() => ({
-    path: `/components/${this.id()}`,
-    label: this.setup.value()?.component.name ?? 'Componente',
-  }));
+  protected readonly back = computed(() => {
+    const setup = this.setup.value();
+    return setup?.template.id === 'npm'
+      ? { path: `/libraries/${this.id()}/settings`, label: `Ajustes de ${setup.component.name}` }
+      : { path: `/components/${this.id()}`, label: setup?.component.name ?? 'Componente' };
+  });
   protected readonly opened = computed(
     () => this.task.phase() === 'done' && this.task.pullRequest() !== null,
   );
@@ -251,6 +254,14 @@ export class UpdateWorkflows {
   protected async create() {
     const setup = this.setup.value();
     if (setup) await this.task.run(this.request(setup));
+  }
+
+  constructor() {
+    const chrome = inject(Chrome);
+    effect((onCleanup) => {
+      chrome.section.set(this.setup.value()?.template.id === 'npm' ? '/libraries' : undefined);
+      onCleanup(() => chrome.section.set(undefined));
+    });
   }
 
   private read(setup: ComponentSetup) {

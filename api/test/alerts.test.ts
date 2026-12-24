@@ -140,7 +140,7 @@ describe('failure alerts', () => {
     [
       { kind: 'notDeployed', reasons: ['ciFailed', 'weekend'], activeVersion: 'v1.29.3' },
       'PRO · No se ha desplegado Tienda · API',
-      ['Motivo: CI en rojo, Fin de semana', 'Previsto: Hoy, 20:58', 'Activa: v1.29.3'],
+      ['Motivo: CI con fallos, Fin de semana', 'Previsto: Hoy, 20:58', 'Activa: v1.29.3'],
     ],
     [
       { kind: 'approval', activeVersion: 'v1.29.3' },

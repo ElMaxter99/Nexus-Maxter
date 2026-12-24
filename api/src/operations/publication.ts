@@ -91,7 +91,7 @@ export async function planPublication(
     command: publishesDirectly(workflow) ? 'npm publish' : 'npm stage publish',
   };
   return {
-    candidate: { commit: commit.sha, version, title: commit.title, targetId: tag },
+    candidate: { commit: commit.sha, version, number: null, title: commit.title, targetId: tag },
     checks,
     publication,
   };

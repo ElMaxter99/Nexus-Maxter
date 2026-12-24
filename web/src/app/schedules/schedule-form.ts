@@ -31,7 +31,7 @@ import {
 } from './schedule';
 import { ScheduleChanges } from './schedule-changes';
 
-type Version = { commit: string; version: string | null };
+type Version = { commit: string; version: string | null; number?: number | null };
 
 const BRANCH = 'branch';
 const DAY = 86_400_000;
@@ -65,7 +65,7 @@ const DAY = 86_400_000;
             <div class="columns">
               <div class="card fields">
                 <nx-select-field
-                  label="Proyecto"
+                  label="Componente"
                   [options]="targetOptions()"
                   [(value)]="componentId"
                   [disabled]="attempt.busy()"
@@ -252,10 +252,11 @@ export class ScheduleForm {
 
   protected readonly releaseOptions = computed((): Option[] => {
     const branch = this.place()?.branch;
-    const versions = (this.versions() ?? []).map(({ commit, version }) => ({
-      value: commit,
-      label: version ? `${version} · ${commit.slice(0, 7)}` : commit.slice(0, 7),
-    }));
+    const versions = (this.versions() ?? []).map((version) => {
+      const name = versionName(version);
+      const short = version.commit.slice(0, 7);
+      return { value: version.commit, label: name === short ? short : `${name} · ${short}` };
+    });
     if (!branch && versions.length === 0) return [{ value: '', label: 'Sin versiones' }];
     return [...(branch ? [{ value: BRANCH, label: `Lo último de ${branch}` }] : []), ...versions];
   });
@@ -388,8 +389,11 @@ export class ScheduleForm {
   private fill(schedule: Schedule) {
     const { componentId, environment, release, date, time, repeat } = schedule;
     if (release.kind === 'version') {
-      const { commit, version } = release;
-      this.pinned = { place: `${componentId}/${environment}`, version: { commit, version } };
+      const { commit, version, number } = release;
+      this.pinned = {
+        place: `${componentId}/${environment}`,
+        version: { commit, version, number },
+      };
     }
     this.componentId.set(componentId);
     this.chosenEnvironment.set(environment);

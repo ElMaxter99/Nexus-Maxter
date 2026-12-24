@@ -1,8 +1,20 @@
-import { type State, stateBadge, summaryBadges, targetsOf, versionLabel } from './project-details';
+import {
+  componentLabel,
+  type State,
+  stateBadge,
+  summaryBadges,
+  targetsOf,
+  versionLabel,
+} from './project-details';
 
 const summary = (state: State, checkFailure: string | null = null) => ({ state, checkFailure });
 
 describe('project details', () => {
+  it('tells which project a component belongs to, without repeating it', () => {
+    expect(componentLabel('Tienda', 'API')).toBe('Tienda · API');
+    expect(componentLabel('Tienda', 'tienda-api')).toBe('tienda-api');
+  });
+
   it('names a version by its tag, its number in production or its commit', () => {
     const deployment = { version: null, number: 48, commit: 'a41c9e2f00' };
     expect(versionLabel({ ...deployment, version: 'v2.1.0' }, 'pro')).toBe('v2.1.0');

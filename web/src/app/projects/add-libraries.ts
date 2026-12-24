@@ -1,5 +1,6 @@
 import { Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { FirstSteps } from '../connections/first-steps';
 import type { Connection } from '../connections/providers';
 import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
@@ -26,7 +27,9 @@ type Status = 'todo' | 'run' | 'ok' | 'bad';
             <div class="empty">
               <span class="emblem accent"><nx-icon name="package" [size]="32" /></span>
               <h2>npm sin conectar</h2>
-              <a class="button primary" routerLink="/connections/npm/connect">Conectar npm</a>
+              <a class="button primary" routerLink="/connections/npm/connect" (click)="steps.leaveComponent()">
+                Conectar npm
+              </a>
             </div>
           } @else if (statuses()) {
             <nx-progress label="Librerías añadidas" [done]="done()" [total]="chosen().size" />
@@ -129,6 +132,7 @@ type Status = 'todo' | 'run' | 'ok' | 'bad';
 })
 export class AddLibraries {
   private readonly api = inject(Api);
+  protected readonly steps = inject(FirstSteps);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
   private readonly session = inject(SessionStore);

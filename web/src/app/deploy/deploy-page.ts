@@ -248,7 +248,12 @@ export class DeployPage {
   private readonly running = signal<Activity['operations'][number] | undefined>(undefined);
   protected readonly busyWith = computed(() => {
     const operation = this.running();
-    return operation && { id: operation.id, name: versionName(operation) };
+    return (
+      operation && {
+        id: operation.id,
+        name: versionName(operation, this.component.value()?.target),
+      }
+    );
   });
   protected readonly missingWorkflow = computed(() => {
     const failure = this.failure();

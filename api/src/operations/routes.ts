@@ -18,6 +18,7 @@ import { listCandidates } from './candidates';
 import { type EnvironmentName, getComponent } from './components';
 import { type HistoryQuery, readHistory, readVersion } from './history';
 import { describeOperation, visible } from './journey';
+import { withNumbers } from './numbers';
 import {
   approveOperation,
   cancelOperation,
@@ -123,7 +124,10 @@ export function deploymentRoutes(services: Services) {
       listOperations(services, userId, componentId),
       findPause({ services, component }),
     ]);
-    return context.json({ operations: found.map(visible), autoDeployPaused: Boolean(pause) });
+    return context.json({
+      operations: (await withNumbers(services, component, found)).map(visible),
+      autoDeployPaused: Boolean(pause),
+    });
   });
 
   routes.post('/:id/auto-deploy/resume', recent, async (context) => {

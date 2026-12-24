@@ -772,6 +772,45 @@ describe('Vercel', () => {
     expect((await browser.get('/components/api/operations')).body.autoDeployPaused).toBe(false);
   });
 
+  it('calls the versions without a tag by their number', async () => {
+    await configureMail(services);
+    const outbox: Mail[] = [];
+    replies['POST https://api.resend.com/emails'] = ({ body }: Call) =>
+      captureResend(outbox)(null, { body: JSON.stringify(body) });
+    await browser.put('/alerts', {
+      proFailure: true,
+      preFailure: true,
+      approvalPending: true,
+      success: true,
+    });
+    await services.database.update(deployments).set({ version: null });
+    await services.database
+      .update(environments)
+      .set({ deployedVersion: null, deployedId: 'pro_3' });
+    const plan = async (request: object) =>
+      (await browser.post('/components/api/deployments/plan', { environment: 'pro', ...request }))
+        .body.candidate.number;
+    expect(await plan({ ref: NEW })).toBe(4);
+    expect(await plan({ returnTo: 'pro_1' })).toBe(1);
+
+    replies[`GET ${VERCEL}/v9/projects/prj_1`] = project('dpl_new');
+    replies[`POST ${VERCEL}/v13/deployments`] = { id: 'dpl_new', readyState: 'QUEUED' };
+    replies[`GET ${VERCEL}/v13/deployments/dpl_new`] = { id: 'dpl_new', readyState: 'READY' };
+    const { body } = await deploy('pro', { ref: NEW });
+    const [running] = (await browser.get('/components/api/operations')).body.operations;
+    expect(running).toMatchObject({ status: 'running', number: 4, replacedNumber: 3 });
+    await follow(body.operationId);
+    expect(await follow(body.operationId)).toMatchObject({
+      status: 'succeeded',
+      number: 4,
+      replacedNumber: 3,
+    });
+    wait(60_000);
+    await runScheduledWork(services);
+    expect(outbox[0]?.text).toContain('N.º 4');
+    expect(outbox[0]?.text).toContain('N.º 3');
+  });
+
   it('rebuilds an older version and promotes it if domains are paused', async () => {
     replies[`GET ${VERCEL}/v9/projects/prj_1`] = project('pro_3', {
       autoAssignCustomDomains: false,

@@ -361,12 +361,59 @@ test('updates the workflows of a component', async ({ page, nexus }) => {
     settings: { approval: true },
   });
   await page.goto('/components/c1/workflows');
+  const back = page.locator('.crumb');
+  await expect(back).toHaveText('Ajustes de tienda-api');
+  await expect(back).toHaveAttribute('href', '/libraries/c1/settings');
+  await expect(page.locator('.nav [aria-current="page"]')).toContainText('Librerías');
   await page.getByRole('switch', { name: 'Aprobar en npm' }).click();
   await expect
     .poll(() => api.sent('POST /setup/preview').at(-1))
     .toMatchObject({ template: 'npm', settings: { approval: false } });
   await nexus.expectAccessible();
   await look(page, '26-npm');
+});
+
+test('chooses the workflow of a component without a template', async ({ page, nexus }) => {
+  await enter(nexus);
+  const api = await SetupApi.start(page, {
+    'GET /components/c1': {
+      ...componentSetup.component,
+      target: 'server',
+      repository: 'acme/tienda-api',
+      usesTemplate: false,
+      environments: [
+        { name: 'pre', branch: 'develop', workflow: 'deploy-pre.yml' },
+        { name: 'pro', branch: 'main', workflow: null },
+      ],
+    },
+    'POST /setup/inspection': withWorkflows,
+    'PUT /components/c1': () => ({ status: 204 }),
+  });
+  await page.goto('/components/c1/settings');
+  const pro = page.getByLabel('Workflow').first();
+  const pre = page.getByLabel('Workflow').last();
+  await expect(pre).toHaveValue('deploy-pre.yml');
+  await expect(pro.locator('option:checked')).toHaveText('Elegir');
+  await expect(pro).toBeEnabled();
+  await nexus.expectAccessible();
+  await look(page, '28-elegir-workflow');
+  await pro.selectOption('deploy-prod.yml');
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('tienda-api guardado')).toBeVisible();
+  expect(api.sent('PUT /components/c1')).toEqual([
+    {
+      name: 'tienda-api',
+      environments: [
+        {
+          name: 'pro',
+          branch: 'main',
+          workflow: 'deploy-prod.yml',
+          workflowInput: 'tag',
+          workflowAccepts: 'tag',
+        },
+      ],
+    },
+  ]);
 });
 
 test('offers the newer workflows in the settings of a component', async ({ page, nexus }) => {

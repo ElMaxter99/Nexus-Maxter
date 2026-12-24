@@ -135,6 +135,16 @@ import { isOpen, RunningOperation } from './running-operation';
                           Historial
                         </a>
                       } @else {
+                        @if (environment.empty) {
+                          <a
+                            class="button primary"
+                            routerLink="deploy"
+                            [queryParams]="{ environment: environment.name }"
+                          >
+                            <nx-icon name="rocket" [size]="18" />
+                            Desplegar
+                          </a>
+                        }
                         @if (environment.release; as next) {
                           <button class="button primary" type="button" (click)="release.set(next)">
                             <nx-icon name="rocket" [size]="18" />
@@ -172,7 +182,7 @@ import { isOpen, RunningOperation } from './running-operation';
             <nx-deployment-history
               [componentId]="current.id"
               [deployments]="current.deployments"
-              [versions]="versions.value()?.versions ?? []"
+              [versions]="busy() ? [] : (versions.value()?.versions ?? [])"
               [operations]="activity.value()?.operations ?? []"
               (goBack)="goBack($event)"
             />
@@ -193,7 +203,7 @@ import { isOpen, RunningOperation } from './running-operation';
       <nx-release-sheet
         [component]="component.value()!"
         [release]="chosen"
-        (closed)="release.set(undefined); activity.load()"
+        (closed)="leave($event)"
         (finished)="settle()"
       />
     }
@@ -224,6 +234,12 @@ export class ComponentPage {
   );
   protected readonly release = signal<Release | undefined>(undefined);
   protected readonly running = computed(() => this.activity.value()?.operations.find(isOpen));
+  private readonly busyEnvironments = computed(() =>
+    (this.activity.value()?.operations ?? [])
+      .filter(({ status }) => status === 'running')
+      .map(({ environment }) => environment),
+  );
+  protected readonly busy = computed(() => this.busyEnvironments().includes('pro'));
   protected readonly provider = computed(
     () => providerNames[this.component.value()?.target ?? 'server'],
   );
@@ -253,6 +269,10 @@ export class ComponentPage {
     [...(this.component.value()?.environments ?? [])].sort(this.inOrder).map((environment) => ({
       ...environment,
       release: this.releaseOf(environment),
+      empty:
+        environment.name === 'pre' &&
+        environment.state.kind === 'neverDeployed' &&
+        !this.busyEnvironments().includes('pre'),
       version: deployedLabel(environment),
       detail: this.detail(environment),
       badge: this.badge(environment),
@@ -284,6 +304,13 @@ export class ComponentPage {
     });
   }
 
+  /** What was launched may have ended before anything could show it running. */
+  protected async leave(operationId: string | undefined) {
+    this.release.set(undefined);
+    await this.activity.load();
+    if (operationId && !this.running()) void this.refresh();
+  }
+
   protected settle() {
     this.release.set(undefined);
     void this.activity.load();
@@ -310,10 +337,7 @@ export class ComponentPage {
     if (promotes !== (name === 'pre')) return undefined;
     const next = promotes ? deployed : available;
     const ref = next?.version ?? next?.commit;
-    const busy = this.activity
-      .value()
-      ?.operations.some(({ status, environment }) => status === 'running' && environment === 'pro');
-    if (!next || !ref || busy || state.kind === 'running') return undefined;
+    if (!next || !ref || this.busy() || state.kind === 'running') return undefined;
     return {
       label: promotes ? 'Pasar a PRO' : `Desplegar ${next.version ?? shortCommit(ref)}`,
       purpose: promotes ? ('promote' as const) : ('deploy' as const),

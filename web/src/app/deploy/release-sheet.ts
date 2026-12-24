@@ -201,7 +201,9 @@ export class ReleaseSheet {
 
   protected readonly name = computed(() => {
     const candidate = this.plan()?.candidate;
-    return this.release().name ?? (candidate ? versionName(candidate) : '');
+    return (
+      this.release().name ?? (candidate ? versionName(candidate, this.component().target) : '')
+    );
   });
   protected readonly current = computed(() => {
     const deployed = this.component().environments.find(

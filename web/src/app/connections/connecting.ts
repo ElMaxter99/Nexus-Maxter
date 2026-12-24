@@ -93,7 +93,8 @@ export class Connecting {
       if (connection === cancelled) return this.giveUp('cancelled');
       if (!connection.connected) return this.installUrl.set(connection.installUrl);
       this.toasts.show(`${this.info().name} conectado`);
-      await this.router.navigateByUrl(this.steps.home.path, { replaceUrl: true });
+      const { path, query } = this.steps.home;
+      await this.router.navigate([path], { queryParams: query, replaceUrl: true });
     } catch (error) {
       if (error instanceof ApiProblem && error.code === 'signedOut') {
         return this.session.forget();

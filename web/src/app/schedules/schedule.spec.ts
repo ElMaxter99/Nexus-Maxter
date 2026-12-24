@@ -62,7 +62,7 @@ describe('schedules', () => {
     ],
     [
       { ...once, status: 'blocked' as const, blockedBy: ['ciFailed' as const] },
-      { kind: 'bad', label: 'CI en rojo' },
+      { kind: 'bad', label: 'CI con fallos' },
     ],
   ])('have a state', (schedule, expected) => {
     expect(stateOf(schedule, now)).toEqual(expected);
@@ -74,7 +74,7 @@ describe('schedules', () => {
       blockedBy: ['ciRunning'],
       waitingUntil: '2026-12-24T02:30:00Z',
     };
-    expect(stateOf(waiting, now)).toEqual({ kind: 'wait', label: 'CI en marcha' });
+    expect(stateOf(waiting, now)).toEqual({ kind: 'wait', label: 'CI en curso' });
     expect(waitingText(waiting)).toBe('Esperando a la CI hasta las 03:30');
   });
 
@@ -84,7 +84,7 @@ describe('schedules', () => {
       blockedBy: ['ciFailed', 'weekend'],
       lastRun: { at: '2026-12-24T06:00:00Z', outcome: 'blocked' },
     };
-    expect(missedText(missed, now)).toBe('Hoy no se ha desplegado: CI en rojo, Fin de semana');
+    expect(missedText(missed, now)).toBe('Hoy no se ha desplegado: CI con fallos, Fin de semana');
     expect(lastRunOf(missed, now)).toEqual({ kind: 'bad', label: 'Hoy, 07:00' });
     expect(missedText(once, now)).toBeUndefined();
   });
