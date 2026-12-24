@@ -259,6 +259,7 @@ export const environments = sqliteTable(
     comparison: text('comparison', { enum: branchComparisons }),
     pendingCommits: integer('pending_commits'),
     checkedAt: integer('checked_at', { mode: 'timestamp_ms' }),
+    attemptedAt: integer('attempted_at', { mode: 'timestamp_ms' }),
     checkFailure: text('check_failure'),
   },
   (table) => [
@@ -291,6 +292,12 @@ export const deployments = sqliteTable(
       columns: [table.userId, table.componentId, table.environment, table.externalId],
     }),
     unique().on(table.userId, table.componentId, table.environment, table.number),
+    index('deployments_recent').on(
+      table.userId,
+      table.componentId,
+      table.environment,
+      table.createdAt,
+    ),
     foreignKey({
       columns: [table.userId, table.componentId, table.environment],
       foreignColumns: [environments.userId, environments.componentId, environments.name],
@@ -336,6 +343,7 @@ export const operations = sqliteTable(
     uniqueIndex('operations_running')
       .on(table.userId, table.componentId, table.environment)
       .where(sql`status = 'running'`),
+    index('operations_waiting').on(table.userId, table.createdAt).where(sql`status = 'waiting'`),
     uniqueIndex('operations_idempotency').on(table.userId, table.idempotencyKey),
     index('operations_component').on(table.userId, table.componentId, table.createdAt),
   ],

@@ -28,6 +28,60 @@ export function restoreDatabase(path: string, dump: string) {
   }
 }
 
+/** Rewrites a D1 export so that D1 can load it: every table goes after the ones it refers to. */
+export function sortDump(dump: string): string {
+  const client = new BetterSqlite(':memory:');
+  try {
+    client.pragma('foreign_keys = OFF');
+    client.exec(dump);
+    const { tables, others } = readObjects(client);
+    const statements = [...tables.keys()].flatMap((table) => [
+      tables.get(table) ?? '',
+      ...readRows(client, table),
+    ]);
+    return `${[...statements, ...others].join(';\n')};\n`;
+  } finally {
+    client.close();
+  }
+}
+
+function readObjects(client: BetterSqlite.Database) {
+  const objects = client
+    .prepare(
+      "select type, name, sql from sqlite_master where sql is not null and name not like 'sqlite_%'",
+    )
+    .all() as { type: string; name: string; sql: string }[];
+  const pending = new Map(
+    objects.filter(({ type }) => type === 'table').map(({ name, sql }) => [name, sql]),
+  );
+  const tables = new Map<string, string>();
+  while (pending.size > 0) {
+    const ready = [...pending].filter(([name]) =>
+      (client.pragma(`foreign_key_list("${name}")`) as { table: string }[]).every(
+        ({ table }) => table === name || !pending.has(table),
+      ),
+    );
+    if (ready.length === 0) throw new Error('The tables refer to each other in a circle');
+    for (const [name, sql] of ready) {
+      tables.set(name, sql);
+      pending.delete(name);
+    }
+  }
+  return { tables, others: objects.filter(({ type }) => type !== 'table').map(({ sql }) => sql) };
+}
+
+function readRows(client: BetterSqlite.Database, table: string) {
+  const columns = (client.pragma(`table_info("${table}")`) as { name: string }[]).map(
+    ({ name }) => `"${name}"`,
+  );
+  const values = columns.map((column) => `quote(${column})`).join(` || ',' || `);
+  return client
+    .prepare(`select ${values} from "${table}" order by rowid`)
+    .pluck()
+    .all()
+    .map((row) => `INSERT INTO "${table}" (${columns.join(',')}) VALUES (${row})`);
+}
+
 // Same bookkeeping table as wrangler, so a database exported from D1 keeps its history.
 function applyMigrations(client: BetterSqlite.Database) {
   client.exec(`create table if not exists d1_migrations (

@@ -30,7 +30,7 @@ printf %s "$ACCESS_KEY" | npx wrangler secret put ACCESS_KEY
 printf %s "https://nexus.<subdominio>.workers.dev" | npx wrangler secret put APP_ORIGIN
 ```
 
-Guarda las dos claves en tu gestor de contraseñas: Cloudflare no las vuelve a mostrar. Sin `CREDENTIALS_KEY` hay que volver a conectar todas las cuentas; sin `ACCESS_KEY`, crear de nuevo las contraseñas.
+Guarda las dos claves en tu gestor de contraseñas: Cloudflare no las vuelve a mostrar. Más abajo se explica [qué hacer si se pierde una](#si-se-pierde-el-acceso-o-una-clave).
 
 No cierres la terminal: el paso 4 usa `ACCESS_KEY`.
 
@@ -103,6 +103,34 @@ El plan gratuito da 10 ms de CPU por petición y por cada ejecución de la tarea
 
 - **Código:** `npx wrangler rollback`, desde `api`, vuelve a la versión anterior. No toca la base de datos.
 - **Base de datos:** antes de migrar, el workflow muestra el comando `d1 time-travel restore` con el punto exacto al que volver. Restaurar borra todo lo guardado después. En el plan gratuito, el historial cubre 7 días.
+
+## Copia de la base de datos
+
+El historial de Cloudflare cubre 7 días y desaparece si se borra la base. Para guardar una copia aparte, desde `api`:
+
+```bash
+npx wrangler d1 export nexus --remote --output=nexus.sql
+```
+
+Lleva correos y credenciales cifradas, así que no debe salir de un sitio privado. Las claves de Nexus no van dentro.
+
+Cloudflare no acepta su propia exportación tal cual, porque pone unas tablas antes que otras de las que dependen. Para restaurarla en una base nueva y vacía:
+
+```bash
+npm run restore:prepare -- "$PWD/nexus.sql" "$PWD/restore.sql"
+npx wrangler d1 execute nexus --remote --file=restore.sql
+```
+
+La CI ensaya la exportación y la restauración con una base local de Cloudflare.
+
+## Si se pierde el acceso o una clave
+
+| Qué se pierde | Qué hacer |
+| --- | --- |
+| El segundo factor de un usuario | Como superadmin, en *Usuarios*, restablecerlo |
+| El segundo factor del superadmin | Entrar con un código de recuperación. Si tampoco quedan, repetir el comando del paso 4 con `--reset`, que borra su contraseña, su segundo factor, sus passkeys y sus sesiones, y da un código nuevo |
+| `CREDENTIALS_KEY` | Guardar otra con `wrangler secret put`. El superadmin entra con un código de recuperación y vuelve a configurar su app, el correo y las integraciones. Quien use la app necesita también un código de recuperación, o que el superadmin le restablezca el segundo factor. Después, cada usuario vuelve a conectar sus cuentas. Los proyectos y el historial se conservan |
+| `ACCESS_KEY` | Guardar otra y repetir el comando del paso 4 con la clave nueva y `--reset`. Los demás usuarios entran con un código por correo y restablecen su contraseña |
 
 ## Cambiar a un dominio propio
 

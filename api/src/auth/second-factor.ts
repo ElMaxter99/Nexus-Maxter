@@ -74,7 +74,8 @@ export async function activateApp(services: Services, userId: string, code: stri
   const { database, cipher, now } = services;
   const app = await findApp(services, userId);
   if (!app?.pendingSecret) throw new Problem('notFound');
-  const secret = await cipher.decrypt(app.pendingSecret, { userId, use: 'authenticatorApp' });
+  const secret = await cipher.open(app.pendingSecret, { userId, use: 'authenticatorApp' });
+  if (!secret) throw new Problem('notFound');
   const step = await matchingStep(secret, code, now());
   if (step === null) return null;
   await database
@@ -121,7 +122,8 @@ async function consumeAppCode(services: Services, userId: string, code: string) 
   const app = await findApp(services, userId);
   if (!app?.encryptedSecret) return false;
   const context = { userId, use: 'authenticatorApp' } as const;
-  const secret = await services.cipher.decrypt(app.encryptedSecret, context);
+  const secret = await services.cipher.open(app.encryptedSecret, context);
+  if (!secret) return false;
   const step = await matchingStep(secret, code, services.now());
   if (step === null) return false;
   const used = await services.database

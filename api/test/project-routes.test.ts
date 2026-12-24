@@ -9,6 +9,7 @@ import {
   integrations,
   operations,
 } from '../src/db/schema';
+import { releaseStages } from '../src/operations/publication';
 import { recordDeployments } from '../src/projects/deployments';
 import { refreshOldest } from '../src/projects/refresh-oldest';
 import type { Services } from '../src/services';
@@ -706,35 +707,47 @@ describe('libraries', () => {
       expect(await round()).toBe(0);
     });
 
-    it('reaches every component even when all of them fail', async () => {
-      const project = await newProject();
-      const id = await add(project, library('parser'));
-      const copies = ['uno', 'dos', 'tres', 'cuatro'].map((name) => ({
-        id: name,
+    async function addCopies(project: string, total: number) {
+      const copies = Array.from({ length: total }, (_, index) => ({
+        id: `copia-${index}`,
         userId: 'ana-id',
         projectId: project,
-        name,
+        name: `copia-${index}`,
         repository: 'ana/parser',
         target: 'npm' as const,
-        externalId: `@ana/${name}`,
+        externalId: `@ana/copia-${index}`,
         createdAt: clock.now,
       }));
-      await services.database.insert(components).values(copies);
-      await services.database
-        .insert(environments)
-        .values(
-          copies.map((copy) => ({ userId: 'ana-id', componentId: copy.id, name: 'pro' as const })),
-        );
-      await services.database.update(environments).set({ checkedAt: null });
-      vi.stubGlobal('fetch', async () => new Response('', { status: 503 }));
-      for (let minute = 0; minute < 3; minute += 1) {
+      for (const copy of copies) {
+        await services.database.insert(components).values(copy);
+        await services.database
+          .insert(environments)
+          .values({ userId: 'ana-id', componentId: copy.id, name: 'pro' });
+      }
+    }
+
+    it('takes turns, whether the checks work or fail', async () => {
+      await addCopies(await newProject(), 30);
+      const failing = /[37]$/;
+      const checkedAt = new Map<string, number[]>();
+      const answer = globalThis.fetch;
+      vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+        const name = /copia-\d+/.exec(url)?.[0];
+        if (!name) return answer(url, init);
+        checkedAt.set(name, [...(checkedAt.get(name) ?? []), clock.now.getTime()]);
+        return failing.test(name) ? failure(503) : answer(url.replace(name, 'parser'), init);
+      });
+      for (let minute = 0; minute < 45; minute += 1) {
         await refreshOldest(services);
         wait(1);
       }
       const checked = await services.database.select().from(environments);
-      expect(checked).toHaveLength(5);
-      expect(checked.every(({ checkFailure }) => checkFailure !== null)).toBe(true);
-      expect(checked.some(({ componentId }) => componentId === id)).toBe(true);
+      expect(checked.filter(({ checkFailure }) => checkFailure)).toHaveLength(6);
+      expect(checkedAt.size).toBe(30);
+      for (const times of checkedAt.values()) {
+        expect(times).toHaveLength(3);
+        expect((times[1] ?? 0) - (times[0] ?? 0)).toBe(15 * 60_000);
+      }
     });
 
     it('gives way to a running deployment', async () => {
@@ -755,6 +768,27 @@ describe('libraries', () => {
         createdAt: clock.now,
       });
       expect(await round()).toBe(0);
+    });
+
+    it('goes on while a release waits for its approval in npm', async () => {
+      const id = await add(await newProject(), library('parser'));
+      wait(10);
+      const [approval] = releaseStages({ command: 'npm stage publish' });
+      await services.database.insert(operations).values({
+        id: 'op-1',
+        userId: 'ana-id',
+        componentId: id,
+        environment: 'pro',
+        kind: 'deploy',
+        method: 'workflow',
+        trigger: 'manual',
+        commit: 'c1',
+        title: '',
+        status: 'running',
+        stages: approval ? [{ ...approval, status: 'running' }] : [],
+        createdAt: clock.now,
+      });
+      expect(await round()).toBe(1);
     });
   });
 });

@@ -101,7 +101,7 @@ Para que esto siga siendo posible, el código respeta cuatro reglas:
 - La lógica no usa nada propio de Cloudflare: base de datos, tiempo real, tareas programadas y claves están detrás de una interfaz, con una versión para Cloudflare y otra para Node.
 - Solo se usa SQL que entienda SQLite normal, sin tablas virtuales, que D1 no sabe exportar.
 - Las pruebas de la API se ejecutan en los dos entornos.
-- La exportación y la carga se ensayan en la CI antes de la primera versión. La documentación de Cloudflare no garantiza la carga en SQLite normal, así que se comprueba en cada PR con `npm run rehearse:move`. La carga se hace con las referencias entre tablas desactivadas y se revisan al terminar.
+- La exportación y la carga se ensayan en la CI antes de la primera versión. La documentación de Cloudflare no garantiza la carga en SQLite normal, así que se comprueba en cada PR con `npm run rehearse:move`. La carga se hace con las referencias entre tablas desactivadas y se revisan al terminar. El mismo ensayo restaura la exportación en otra base D1.
 
 Lo que se pierde al salir es la recuperación de la base a cualquier momento de los últimos 7 días, que habría que sustituir por copias diarias. Además, si la Raspberry cae, Nexus cae con ella.
 

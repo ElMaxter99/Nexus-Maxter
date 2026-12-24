@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, max, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, type SQL, sql } from 'drizzle-orm';
 import type { Database } from './database';
 import {
   components,
@@ -60,21 +60,37 @@ export async function listProjects(database: Database, userId: string): Promise<
 }
 
 export async function lastActivity(database: Database, userId: string) {
-  const rows = await database
-    .select({ componentId: deployments.componentId, at: max(deployments.createdAt) })
+  const newest = database
+    .select({ at: deployments.createdAt })
     .from(deployments)
-    .where(eq(deployments.userId, userId))
-    .groupBy(deployments.componentId);
-  return new Map(rows.map(({ componentId, at }) => [componentId, at]));
+    .where(
+      and(
+        eq(deployments.userId, environments.userId),
+        eq(deployments.componentId, environments.componentId),
+        eq(deployments.environment, environments.name),
+      ),
+    )
+    .orderBy(desc(deployments.createdAt))
+    .limit(1);
+  const rows = await database
+    .select({ componentId: environments.componentId, at: sql<number | null>`${newest}` })
+    .from(environments)
+    .where(eq(environments.userId, userId));
+  const activity = new Map<string, Date>();
+  for (const { componentId, at } of rows) {
+    const known = activity.get(componentId)?.getTime() ?? 0;
+    if (at && at > known) activity.set(componentId, new Date(at));
+  }
+  return activity;
 }
 
 export async function listLastPublications(database: Database, userId: string) {
   const latest = database
-    .select({ componentId: operations.componentId, at: max(operations.createdAt).as('at') })
+    .select({ id: operations.id })
     .from(operations)
-    .where(eq(operations.userId, userId))
-    .groupBy(operations.componentId)
-    .as('latest');
+    .where(and(eq(operations.userId, components.userId), eq(operations.componentId, components.id)))
+    .orderBy(desc(operations.createdAt))
+    .limit(1);
   const rows = await database
     .select({
       componentId: operations.componentId,
@@ -83,16 +99,9 @@ export async function listLastPublications(database: Database, userId: string) {
       status: operations.status,
       stages: operations.stages,
     })
-    .from(operations)
-    .innerJoin(
-      latest,
-      and(eq(latest.componentId, operations.componentId), eq(latest.at, operations.createdAt)),
-    )
-    .innerJoin(
-      components,
-      and(eq(components.userId, operations.userId), eq(components.id, operations.componentId)),
-    )
-    .where(and(eq(operations.userId, userId), eq(components.target, 'npm')));
+    .from(components)
+    .innerJoin(operations, and(eq(operations.userId, components.userId), eq(operations.id, latest)))
+    .where(and(eq(components.userId, userId), eq(components.target, 'npm')));
   return new Map(
     rows.map(({ componentId, stages, ...publication }) => [
       componentId,

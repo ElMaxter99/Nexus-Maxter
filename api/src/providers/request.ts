@@ -22,7 +22,10 @@ export async function read<Schema extends z.ZodType>(
 }
 
 export function rejection({ status, headers }: Response): Problem {
-  const exhausted = status === 429 || headers.get('x-ratelimit-remaining') === '0';
+  const exhausted =
+    status === 429 ||
+    headers.get('x-ratelimit-remaining') === '0' ||
+    (status === 403 && headers.has('retry-after'));
   if (exhausted) return new Problem('providerRejected', { reason: 'quota' });
   if (status === 401) return new Problem('providerRejected', { reason: 'credentials' });
   if (status === 403) return new Problem('providerRejected', { reason: 'permissions' });

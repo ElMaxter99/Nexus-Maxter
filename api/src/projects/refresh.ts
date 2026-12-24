@@ -22,16 +22,15 @@ type Changes = Partial<typeof environments.$inferInsert>;
 export async function refreshComponent(services: Services, userId: string, componentId: string) {
   const component = await findComponent(services.database, userId, componentId);
   if (!component) throw new Problem('notFound');
+  const own = and(eq(environments.userId, userId), eq(environments.componentId, componentId));
+  await services.database.update(environments).set({ attemptedAt: services.now() }).where(own);
   try {
     if (component.target === 'npm') await refreshLibrary(services, component);
     else await refreshDeployments(services, component);
   } catch (error) {
     if (!(error instanceof Problem)) throw error;
     const checkFailure = error.details.reason ?? error.code;
-    await services.database
-      .update(environments)
-      .set({ checkFailure })
-      .where(and(eq(environments.userId, userId), eq(environments.componentId, componentId)));
+    await services.database.update(environments).set({ checkFailure }).where(own);
   }
 }
 

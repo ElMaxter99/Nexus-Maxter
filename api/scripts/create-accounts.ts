@@ -17,12 +17,13 @@ const { values } = parseArgs({
     user: { type: 'string', multiple: true, default: [] },
     sqlite: { type: 'string' },
     remote: { type: 'boolean', default: false },
+    reset: { type: 'boolean', default: false },
   },
 });
 const accessKey = process.env['ACCESS_KEY'];
 if (!values.superadmin || !accessKey) {
   console.error(
-    'ACCESS_KEY=… npm run accounts:create -w api -- --superadmin name=email [--user name=email] [--sqlite path | --remote]',
+    'ACCESS_KEY=… npm run accounts:create -w api -- --superadmin name=email [--user name=email] [--reset] [--sqlite path | --remote]',
   );
   process.exit(1);
 }
@@ -38,6 +39,7 @@ for (const account of accounts) {
   const id = createAccount(execute, account);
   console.log(`${account.username}: ${account.role}`);
   if (account.role === 'superadmin') {
+    if (values.reset) removeAccess(execute, id);
     console.log(`Code: ${await createFirstCode(execute, hasher, id)} (valid for 24 hours)`);
   }
 }
@@ -59,6 +61,20 @@ function createAccount(execute: Execute, { username, email, role }: Account): st
   );
   if (!user) throw new Error(`Another account already uses the name or email of ${username}`);
   return String(user['id']);
+}
+
+/** The way back in for a superadmin without second factor: nobody else can reset it. */
+function removeAccess(execute: Execute, userId: string) {
+  execute(`update users set second_factor = null where id = ${quote(userId)}`);
+  for (const table of [
+    'passwords',
+    'authenticator_apps',
+    'recovery_codes',
+    'passkeys',
+    'sessions',
+  ]) {
+    execute(`delete from ${table} where user_id = ${quote(userId)}`);
+  }
 }
 
 async function createFirstCode(execute: Execute, hasher: Hasher, userId: string) {

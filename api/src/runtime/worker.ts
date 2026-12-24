@@ -5,17 +5,29 @@ import { runScheduledWork } from '../scheduled-work';
 import { createServices } from '../services';
 import { connectSmtp } from './worker-smtp';
 
+type Nexus = Awaited<ReturnType<typeof createNexus>>;
+
+let nexus: Nexus | undefined;
+
 export default {
   async fetch(request, env, execution) {
-    return createApp(await servicesFor(env, execution)).fetch(request, env, execution);
+    const { app } = await nexusFor(env);
+    return app.fetch(request, env, execution);
   },
-  async scheduled(_, env, execution) {
-    await runScheduledWork(await servicesFor(env, execution));
+  async scheduled(_, env) {
+    const { services } = await nexusFor(env);
+    await runScheduledWork(services);
   },
 } satisfies ExportedHandler<Env>;
 
-function servicesFor(env: Env, execution: ExecutionContext) {
-  return createServices(
+/** Building the app takes a good part of the 10 ms of CPU of a request, so it is kept. */
+async function nexusFor(env: Env) {
+  nexus ??= await createNexus(env);
+  return nexus;
+}
+
+async function createNexus(env: Env) {
+  const services = await createServices(
     { credentialsKey: env.CREDENTIALS_KEY, accessKey: env.ACCESS_KEY, origin: env.APP_ORIGIN },
     {
       database: drizzle(env.DB, { schema }),
@@ -24,7 +36,9 @@ function servicesFor(env: Env, execution: ExecutionContext) {
         address: req.header('cf-connecting-ip') ?? 'unknown',
         place: (req.raw.cf?.['city'] as string | undefined) ?? null,
       }),
-      runInBackground: (_, task) => execution.waitUntil(task.catch(console.error)),
+      runInBackground: ({ executionCtx }, task) =>
+        executionCtx.waitUntil(task.catch(console.error)),
     },
   );
+  return { services, app: createApp(services) };
 }
