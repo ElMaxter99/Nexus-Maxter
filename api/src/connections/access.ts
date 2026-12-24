@@ -1,9 +1,12 @@
+import { z } from 'zod';
 import { Problem } from '../http/problem';
 import { readIntegration, requireIntegration } from '../integrations/settings';
 import * as github from '../providers/github';
 import * as vercel from '../providers/vercel';
 import type { Services } from '../services';
 import { getConnection } from './connections';
+
+export const repositoryName = z.string().regex(/^[\w-]{1,39}\/(?!\.{1,2}$)[\w.-]{1,100}$/);
 
 export async function repositoryToken(
   services: Services,
@@ -33,4 +36,33 @@ export async function vercelAccess(services: Services, userId: string) {
 
 export async function renderAccess(services: Services, userId: string) {
   return (await getConnection(services, userId, 'render')).credential;
+}
+
+export async function listRepositories(services: Services, userId: string) {
+  const { credential } = await getConnection(services, userId, 'github');
+  const app = await requireIntegration(services, 'github');
+  const found = await Promise.all(
+    credential.installations.map(async (installation) => {
+      const permissions: github.Permissions = { metadata: 'read' };
+      const token = await github.installationToken(
+        app,
+        installation,
+        { permissions },
+        services.now(),
+      );
+      return token ? github.listRepositories(token) : [];
+    }),
+  );
+  return found.flat().toSorted((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function describeRepository(services: Services, userId: string, repository: string) {
+  const permissions: github.Permissions = { contents: 'read', actions: 'read' };
+  const token = await repositoryToken(services, userId, repository, permissions);
+  const [details, branches, workflows] = await Promise.all([
+    github.readRepository(token, repository),
+    github.listBranches(token, repository),
+    github.listWorkflows(token, repository),
+  ]);
+  return { ...details, branches, workflows };
 }

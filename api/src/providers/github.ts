@@ -251,6 +251,33 @@ export async function compareCommits(
   return { status, aheadBy: ahead_by };
 }
 
+export async function listCommits(token: string, repository: string, base: string, head: string) {
+  const range = `${encodeURIComponent(base)}...${encodeURIComponent(head)}`;
+  const { commits } = await read(
+    await get(`/repos/${repository}/compare/${range}?per_page=${PAGE_SIZE}`, token),
+    z.object({
+      commits: z.array(
+        z.object({
+          sha: z.string(),
+          html_url: z.string(),
+          commit: z.object({
+            message: z.string(),
+            committer: z.object({ date: z.string() }).nullable(),
+          }),
+        }),
+      ),
+    }),
+  );
+  return commits.toReversed().map(({ sha, html_url, commit }) => ({
+    commit: sha,
+    title: firstLine(commit.message),
+    url: html_url,
+    createdAt: commit.committer?.date ?? null,
+  }));
+}
+
+export const firstLine = (message: string) => message.split('\n', 1)[0]?.slice(0, 200) ?? '';
+
 export async function listVersionTags(token: string, repository: string) {
   const tags = await read(
     await get(`/repos/${repository}/tags?per_page=${PAGE_SIZE}`, token),

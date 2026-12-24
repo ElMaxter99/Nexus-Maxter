@@ -31,6 +31,12 @@ export const requireStage = (services: Services, ...stages: Stage[]) =>
     await next();
   });
 
+export const requireRole = (role: Session['user']['role']) =>
+  createMiddleware<SessionVariables>(async (context, next) => {
+    if (context.get('session').user.role !== role) throw new Problem('forbidden');
+    await next();
+  });
+
 export async function startSession(
   services: Services,
   context: Context,

@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1864c4f9-f679-45f2-8f41-6ad66a459688",
-  "prevId": "7e0eb143-f05c-4f76-83c3-3d906aa8892a",
+  "id": "2eb64a02-fcf4-40db-ab17-ef95bacfd9a3",
+  "prevId": "3a86319d-2364-493b-93b9-023d4768b6dd",
   "tables": {
     "alert_preferences": {
       "name": "alert_preferences",
@@ -404,7 +404,7 @@
           "name": "number",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "version": {
@@ -542,6 +542,13 @@
         },
         "url": {
           "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "deployed_id": {
+          "name": "deployed_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
