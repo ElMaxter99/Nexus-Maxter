@@ -10,7 +10,13 @@ import { createLoader } from '../ui/loader';
 import { Note } from '../ui/note';
 import { TargetIcon } from '../ui/target-icon';
 import { CheckFailures } from './check-failures';
-import { type ProjectSummary, summaryBadges, targetsOf, versionLabel } from './project-details';
+import {
+  componentLabel,
+  type ProjectSummary,
+  summaryBadges,
+  targetsOf,
+  versionLabel,
+} from './project-details';
 import { Refresher } from './refresher';
 
 @Component({
@@ -114,7 +120,12 @@ export class Projects {
   });
   protected readonly approvals = computed(() =>
     (this.projects.value() ?? [])
-      .flatMap(({ components }) => components)
+      .flatMap((project) =>
+        project.components.map(({ name, approval }) => ({
+          approval,
+          name: componentLabel(project.name, name),
+        })),
+      )
       .flatMap(({ name, approval }) =>
         approval
           ? [{ id: approval.id, name, version: versionLabel({ ...approval, number: null }, 'pro') }]

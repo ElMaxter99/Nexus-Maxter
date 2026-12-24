@@ -371,6 +371,26 @@ describe('GitHub Actions components', () => {
     });
   });
 
+  it('change their workflow, unless a template writes it', async () => {
+    const id = await newProject();
+    const chosen = { workflow: 'release.yml', workflowInput: 'tag', workflowAccepts: 'tag' };
+    const change = async (component: string, environment: object) => {
+      const environments = [{ name: 'pro', branch: 'main', ...environment }];
+      return (await ana.put(`/components/${component}`, { name: component, environments })).status;
+    };
+    const component = await add(id, server({}));
+    expect(await change(component, { workflow: 'release.yml' })).toBe(400);
+    expect(await change(component, chosen)).toBe(204);
+    expect(await services.database.select().from(environments)).toMatchObject([chosen]);
+    expect((await ana.get(`/components/${component}`)).body).toMatchObject({
+      environments: [{ workflow: 'release.yml' }],
+    });
+
+    const templateSettings = { environments: { pro: { directory: 'apps/api/prod' } } };
+    const written = await add(id, { ...server({}), name: 'Pagos', templateSettings });
+    expect(await change(written, chosen)).toBe(400);
+  });
+
   it('reject settings that their template does not accept', async () => {
     const id = await newProject();
     const templateSettings = { environments: { pro: { directory: '../otro' } } };

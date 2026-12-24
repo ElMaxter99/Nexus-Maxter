@@ -37,6 +37,8 @@ const RECENT_DEPLOYMENTS = 5;
 
 export const projectName = z.string().trim().min(1).max(60);
 const branch = z.string().trim().min(1).max(250);
+const workflow = z.string().regex(/^[\w.-]{1,100}\.ya?ml$/);
+const workflowInput = z.string().regex(/^[A-Za-z_][\w-]{0,99}$/);
 const externalId = z.string().regex(/^[\w-]{1,100}$/);
 
 const environmentList = <Item extends z.ZodType<{ name: 'pre' | 'pro' }>>(item: Item) =>
@@ -51,11 +53,8 @@ const workflows = environmentList(
     .object({
       name: z.enum(environmentNames),
       branch,
-      workflow: z.string().regex(/^[\w.-]{1,100}\.ya?ml$/),
-      workflowInput: z
-        .string()
-        .regex(/^[A-Za-z_][\w-]{0,99}$/)
-        .optional(),
+      workflow,
+      workflowInput: workflowInput.optional(),
       workflowAccepts: z.enum(workflowRefs).optional(),
       url: address.optional(),
       requiresApproval: z.boolean().optional(),
@@ -92,7 +91,19 @@ export const projectChanges = z.object({ name: projectName });
 export const componentChanges = z.object({
   name: projectName,
   environments: environmentList(
-    z.object({ name: z.enum(environmentNames), branch: branch.nullable() }),
+    z
+      .object({
+        name: z.enum(environmentNames),
+        branch: branch.nullable(),
+        workflow: workflow.optional(),
+        workflowInput: workflowInput.optional(),
+        workflowAccepts: z.enum(workflowRefs).optional(),
+      })
+      .refine(
+        ({ workflow, workflowInput, workflowAccepts }) =>
+          Boolean(workflow) === Boolean(workflowInput) &&
+          Boolean(workflowInput) === Boolean(workflowAccepts),
+      ),
   ).optional(),
 });
 
@@ -225,22 +236,25 @@ export async function changeComponent(
     (other) => other.id !== id && sameName(other.name, changes.name),
   );
   if (taken) throw new Problem('nameTaken');
-  const moved = (changes.environments ?? []).filter(({ name, branch }) => {
+  const changed = (changes.environments ?? []).filter(({ name, branch, workflow }) => {
     const current = component.environments.find((environment) => environment.name === name);
     if (!current) throw new Problem('invalidRequest');
-    if (current.branch === branch) return false;
-    if (!canChooseBranch(component.target, name, branch)) throw new Problem('invalidRequest');
-    return true;
+    const moves = current.branch !== branch;
+    if (moves && !canChooseBranch(component.target, name, branch)) {
+      throw new Problem('invalidRequest');
+    }
+    if (workflow && !canChooseWorkflow(component)) throw new Problem('invalidRequest');
+    return moves || Boolean(workflow);
   });
 
   await database
     .update(components)
     .set({ name: changes.name })
     .where(and(eq(components.userId, userId), eq(components.id, id)));
-  for (const { name, branch } of moved) {
+  for (const { name, ...values } of changed) {
     await database
       .update(environments)
-      .set({ branch, availableCommit: null, availableVersion: null, comparison: null })
+      .set({ ...values, availableCommit: null, availableVersion: null, comparison: null })
       .where(
         and(
           eq(environments.userId, userId),
@@ -249,7 +263,7 @@ export async function changeComponent(
         ),
       );
   }
-  return { branchChanged: moved.length > 0 };
+  return { deploysChanged: changed.length > 0 };
 }
 
 export async function removeComponent(services: Services, userId: string, id: string) {
@@ -404,6 +418,9 @@ function canChooseBranch(
   return (target === 'server' || target === 'mobile') && branch !== null;
 }
 
+const canChooseWorkflow = ({ target, templateSettings }: ComponentTree) =>
+  (target === 'server' || target === 'mobile') && templateSettings === null;
+
 // Nobody else would resume what Nexus paused, so only a provider that no longer gives access lets it go.
 async function resumeAutoDeploys(services: Services, userId: string, removed: ComponentTree[]) {
   const paused = await services.database
@@ -436,6 +453,7 @@ const publicComponent = ({ environments, approval, ...component }: ComponentTree
   environments: environments.map((environment) => ({
     name: environment.name,
     branch: environment.branch,
+    workflow: environment.workflow,
     url: environment.url,
     requiresApproval: environment.requiresApproval,
     deployed:

@@ -193,7 +193,7 @@ describe('schedules', () => {
       .insert(deployments)
       .values([release(1, COMMIT, 'v1.30.0'), release(2, 'f'.repeat(40), null)]);
     expect((await ana.get('/schedules/targets/api/pro')).body).toEqual([
-      { commit: COMMIT, version: 'v1.30.0' },
+      { commit: COMMIT, version: 'v1.30.0', number: null },
     ]);
     expect((await ana.get('/schedules/targets/api/pre')).body).toHaveLength(2);
     expect((await ana.get('/schedules/targets/api/other')).status).toBe(404);

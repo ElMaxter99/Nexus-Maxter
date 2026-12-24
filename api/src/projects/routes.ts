@@ -76,8 +76,8 @@ export function componentRoutes(services: Services) {
     const { userId } = context.get('session');
     const id = context.req.param('id');
     const changes = await readBody(context, componentChanges);
-    const { branchChanged } = await changeComponent(services, userId, id, changes);
-    if (branchChanged) await refreshComponent(services, userId, id);
+    const { deploysChanged } = await changeComponent(services, userId, id, changes);
+    if (deploysChanged) await refreshComponent(services, userId, id);
     return context.body(null, 204);
   });
 

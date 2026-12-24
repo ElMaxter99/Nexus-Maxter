@@ -15,6 +15,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Api, ApiProblem } from '../core/api';
 import { SessionStore } from '../core/session';
 import { displayName, relativeTime } from '../core/text';
+import { RunningOperation } from '../projects/running-operation';
 import { Page } from '../shell/page';
 import { Badge } from '../ui/badge';
 import { Field } from '../ui/field';
@@ -22,8 +23,7 @@ import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { Segments } from '../ui/segments';
-import type { ComponentDetails, EnvironmentName, Version } from './deployment';
-import { createFollower } from './follow-operation';
+import type { Activity, ComponentDetails, EnvironmentName, Version } from './deployment';
 import { fold, Highlight } from './highlight';
 import { type Release, ReleaseSheet } from './release-sheet';
 import { environmentLabel, versionName } from './wording';
@@ -39,7 +39,18 @@ const TYPING_PAUSE = 300;
 const SHOWN_NOTES = 2;
 
 @Component({
-  imports: [Badge, Field, Highlight, Icon, LoadError, Page, ReleaseSheet, RouterLink, Segments],
+  imports: [
+    Badge,
+    Field,
+    Highlight,
+    Icon,
+    LoadError,
+    Page,
+    ReleaseSheet,
+    RouterLink,
+    RunningOperation,
+    Segments,
+  ],
   template: `
     <nx-page heading="Historial" [back]="back()">
       @if (component.failure() && !component.value()) {
@@ -56,6 +67,13 @@ const SHOWN_NOTES = 2;
           }
           <nx-field label="Buscar" placeholder="Función o versión" [(value)]="search" />
         </div>
+        @if (running(); as operation) {
+          <nx-running-operation
+            [operation]="operation"
+            [target]="component.value()?.target ?? 'server'"
+            (finished)="returned()"
+          />
+        }
         @if (failed()) {
           <nx-load-error (retry)="reload()" />
         } @else if (versions()?.length === 0 && asked()) {
@@ -148,7 +166,7 @@ const SHOWN_NOTES = 2;
                       }
                     </td>
                     <td>
-                      @if (row.returns) {
+                      @if (row.returns && !running()) {
                         <button class="button" type="button" (click)="goBack(row)">
                           <nx-icon name="retry" [size]="18" />
                           Volver a esta versión
@@ -178,7 +196,7 @@ const SHOWN_NOTES = 2;
       <nx-release-sheet
         [component]="component.value()!"
         [release]="chosen"
-        (closed)="leave($event)"
+        (closed)="leave()"
         (finished)="returned()"
       />
     }
@@ -217,7 +235,16 @@ export class HistoryPage {
   protected readonly gathering = signal(false);
   protected readonly next = signal<number | null>(null);
   protected readonly release = signal<Release | undefined>(undefined);
-  private readonly follow = createFollower(() => this.returned());
+  private readonly activity = createLoader(() =>
+    this.api.get<Activity>(`/components/${this.id()}/operations`),
+  );
+  protected readonly running = computed(() =>
+    this.activity
+      .value()
+      ?.operations.find(
+        ({ status, environment }) => status === 'running' && environment === this.name(),
+      ),
+  );
   private readonly end = viewChild<ElementRef<HTMLElement>>('end');
   private typing?: ReturnType<typeof setTimeout>;
   private request = 0;
@@ -287,13 +314,14 @@ export class HistoryPage {
     });
   }
 
-  protected leave(operationId: string | undefined) {
+  protected leave() {
     this.release.set(undefined);
-    this.follow(operationId);
+    void this.activity.load();
   }
 
   protected returned() {
     this.release.set(undefined);
+    void this.activity.load();
     void this.component.load();
   }
 

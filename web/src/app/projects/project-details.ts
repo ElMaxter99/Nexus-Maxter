@@ -40,6 +40,7 @@ export type ProjectSummary = {
 export type Environment = {
   name: EnvironmentName;
   branch: string | null;
+  workflow?: string | null;
   url: string | null;
   deployed: {
     version: string | null;
@@ -174,6 +175,11 @@ export function summaryBadges(
   );
   return visible.length > 0 || states.length === 0 ? visible : [{ kind: 'ok', label: 'Correcto' }];
 }
+
+export const componentLabel = (project: string, component: string) =>
+  component.toLowerCase().startsWith(project.toLowerCase())
+    ? component
+    : `${project} · ${component}`;
 
 export const shortCommit = (commit: string) => commit.slice(0, 7);
 

@@ -69,7 +69,7 @@ export class SetupStep {
     const label =
       step > 1 && this.full() && target && repository
         ? `${shortName(repository.name)} · ${targetNames[target]}`
-        : (this.draft.project.value()?.name ?? 'Proyecto');
+        : (names[step - 2] ?? 'Tipo de componente');
     return {
       path: this.draft.path,
       label,

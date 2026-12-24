@@ -3,11 +3,12 @@ import { split } from './highlight';
 import { deploymentProblem, duration, inSentence, longDuration, versionName } from './wording';
 
 describe('wording', () => {
-  it('names a version by its tag, its number in Vercel or its commit', () => {
+  it('names a version by its tag, its number in Vercel and Render or its commit', () => {
     const commit = 'e81b4d0'.padEnd(40, '0');
     expect(versionName({ version: 'v1.3.0', commit })).toBe('v1.3.0');
     expect(versionName({ version: null, commit, number: 47 }, 'vercel')).toBe('N.º 47');
-    expect(versionName({ version: null, commit, number: 47 }, 'render')).toBe('e81b4d0');
+    expect(versionName({ version: null, commit, number: 47 }, 'render')).toBe('N.º 47');
+    expect(versionName({ version: null, commit, number: 47 }, 'server')).toBe('e81b4d0');
     expect(inSentence('N.º 47')).toBe('la n.º 47');
     expect(inSentence('v1.3.0')).toBe('v1.3.0');
   });

@@ -15,7 +15,8 @@ export type Blocker =
   | 'missed'
   | 'unavailable';
 export type Release =
-  { kind: 'version'; commit: string; version: string | null } | { kind: 'branch'; branch: string };
+  | { kind: 'version'; commit: string; version: string | null; number?: number | null }
+  | { kind: 'branch'; branch: string };
 export type RunOutcome =
   'succeeded' | 'failed' | 'running' | 'waiting' | 'cancelled' | 'blocked' | null;
 
@@ -71,8 +72,8 @@ export const conditionNames: Record<keyof Conditions, string> = {
 };
 
 const blockerNames: Record<Blocker, string> = {
-  ciFailed: 'CI en rojo',
-  ciRunning: 'CI en marcha',
+  ciFailed: 'CI con fallos',
+  ciRunning: 'CI en curso',
   preNotDeployed: 'Sin pasar por PRE',
   deploymentInProgress: 'Otro despliegue en curso',
   versionUnavailable: 'Versión no disponible',
@@ -130,8 +131,10 @@ export function fullDate(date: string, time: string) {
   return `${capitalize(weekday.format(day))}, ${shortDate.format(day)}, ${time}`;
 }
 
-export const versionName = ({ version, commit }: { version: string | null; commit: string }) =>
-  version ?? commit.slice(0, 7);
+type Version = { version: string | null; commit: string; number?: number | null };
+
+export const versionName = ({ version, commit, number }: Version) =>
+  version ?? (number ? `N.º ${number}` : commit.slice(0, 7));
 
 export const releaseName = (release: Release) =>
   release.kind === 'branch' ? release.branch : versionName(release);

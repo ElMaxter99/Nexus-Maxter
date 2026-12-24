@@ -1,6 +1,7 @@
 import { computed, Injectable, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
+import { FirstSteps } from '../connections/first-steps';
 import { Api, ApiProblem } from '../core/api';
 import { SessionStore } from '../core/session';
 import { createLoader } from '../ui/loader';
@@ -117,6 +118,11 @@ export class Draft {
   readonly currentEnvironments = computed(
     () => Object.keys(this.review()?.inspection.environments ?? {}).length,
   );
+
+  constructor() {
+    const kept = inject(FirstSteps).takeRepository();
+    if (kept) this.choose(kept);
+  }
 
   private furthestStep() {
     if (!this.repository()) return 1;

@@ -175,7 +175,7 @@ export class Connect {
     }, this.info().name);
     if (!connected || this.fieldError()) return;
     this.toasts.show(`${this.info().name} conectado`);
-    await this.router.navigateByUrl(this.back.path);
+    await this.router.navigate([this.back.path], { queryParams: this.back.query });
   }
 
   private rejection(error: unknown) {

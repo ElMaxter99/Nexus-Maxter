@@ -36,6 +36,13 @@ async function authorize(page: Page, provider: 'GitHub' | 'Vercel', shop: string
   await expect(page.getByText(`${provider} conectado`)).toBeVisible();
 }
 
+async function look(page: Page, name: string) {
+  const directory = process.env['SCREENSHOTS'];
+  if (!directory) return;
+  const device = (page.viewportSize()?.width ?? 0) < 768 ? 'movil' : 'escritorio';
+  await page.screenshot({ path: `${directory}/${name}-${device}.png`, fullPage: true });
+}
+
 async function confirmPro(page: Page, action: string) {
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Escribe PRO').fill('PRO');
@@ -43,9 +50,9 @@ async function confirmPro(page: Page, action: string) {
 }
 
 /** A user with everything connected and a project with a component of each kind. */
-async function openShop(nexus: Nexus, page: Page) {
+async function openShop(nexus: Nexus, page: Page, { previews = true } = {}) {
   const shop = nexus.name('huerta');
-  await page.request.post(`/test/shops/${shop}/previews`);
+  if (previews) await page.request.post(`/test/shops/${shop}/previews`);
   const account = await nexus.account({
     username: 'ana',
     password: PASSWORD,
@@ -243,6 +250,7 @@ test('Vercel and Render go to PRO and back', async ({ nexus, page }) => {
   await page.goto(payments);
   const deploy = button(page, /^Desplegar \w{7}$/);
   await deploy.click();
+  await expect(page.getByRole('dialog').getByText('N.º 3')).toBeVisible();
   await page.route('**/deployments', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 500));
     await route.continue();
@@ -252,6 +260,68 @@ test('Vercel and Render go to PRO and back', async ({ nexus, page }) => {
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(deploy).toBeHidden();
   await expect(environment(page, 'PRO')).toContainText('N.º 3', RUN);
+
+  await page.unroute('**/deployments');
+  await goBack.first().click();
+  await confirmPro(page, 'Volver a esta versión');
+  await expect(page.getByRole('progressbar')).toBeVisible();
+  await page.keyboard.press('Escape');
+  const running = link(page, /Volver a esta versión en PRO/);
+  await expect(running).toContainText('N.º 2');
+  await look(page, 'volviendo');
+  await expect(goBack).toHaveCount(0);
+  await page.goto(`${payments}/history?environment=pro`);
+  await expect(running).toContainText('N.º 2');
+  await expect(goBack).toHaveCount(0);
+  await look(page, 'historial');
+  await expect(running).toBeHidden(RUN);
+  await page.goto(payments);
+  await expect(environment(page, 'PRO')).toContainText('N.º 4', RUN);
+});
+
+test('Vercel deploys to an empty PRE', async ({ nexus, page }) => {
+  const { web } = await openShop(nexus, page, { previews: false });
+  await page.goto(web);
+  await expect(environment(page, 'PRE')).toContainText('Sin desplegar');
+  await look(page, 'pre-vacio');
+  await environment(page, 'PRE').getByRole('link', { name: 'Desplegar' }).click();
+  await button(page, 'Desplegar en PRE').click();
+  await expect(page.getByText('Correcto', { exact: true })).toBeVisible(RUN);
+  await page.goto(web);
+  await expect(environment(page, 'PRE')).toContainText('Lista');
+  await expect(environment(page, 'PRE').getByRole('link', { name: 'Desplegar' })).toHaveCount(0);
+});
+
+test('connecting from a new component returns to it', async ({ nexus, page }) => {
+  const shop = nexus.name('huerta');
+  await nexus.signIn(
+    await nexus.account({ username: 'ana', password: PASSWORD, secondFactor: 'app' }),
+  );
+  await page.route(/^https:\/\/(github|vercel)\.com\//, (route) => route.fulfill({ body: '' }));
+  await page.goto('/projects/new');
+  await page.getByLabel('Nombre').fill('Tienda');
+  await button(page, 'Crear').click();
+  await link(page, 'Añadir componente').click();
+  await link(page, /Vercel/).click();
+  await page.request.post(`/test/shops/${shop}/previews`);
+  await authorize(page, 'GitHub', shop);
+  await expect(page).toHaveURL(/components\/new\?type=vercel$/);
+  await page.getByRole('radio', { name: /^web/ }).check({ force: true });
+  await button(page, 'Siguiente').click();
+  await authorize(page, 'Vercel', shop);
+  await expect(page).toHaveURL(/components\/new\?type=vercel&step=2$/);
+  await expect(page.getByLabel('Rama')).toHaveCount(2);
+  await page.goto(page.url().replace('vercel&step=2', 'vercel'));
+  await link(page, /^(Tipo de componente|Volver)$/)
+    .first()
+    .click();
+  await link(page, /Render/).click();
+  await link(page, 'Conectar Render').click();
+  await page.getByLabel('Clave de Render', { exact: true }).fill(`rnd_${shop}`);
+  await button(page, 'Conectar').click();
+  await expect(page.getByText('Render conectado')).toBeVisible();
+  await expect(page.getByRole('radio', { name: /./ }).first()).toBeAttached();
+  await expect(page).toHaveURL(/components\/new\?type=render$/);
 });
 
 test('a schedule deploys by itself', async ({ nexus, page }) => {

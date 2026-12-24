@@ -25,7 +25,7 @@ async function programFromEmpty(page: Page) {
   await page.goto('/schedules');
   await expect(page.getByRole('heading', { name: 'Nada programado' })).toBeVisible();
   await page.getByRole('link', { name: 'Programar' }).click();
-  await page.getByLabel('Proyecto').selectOption('Tienda · API');
+  await page.getByLabel('Componente').selectOption('Tienda · API');
   await expect(page.getByLabel('Versión')).toHaveValue(/^e81b4d0/);
 }
 
@@ -111,7 +111,7 @@ test('tells what a schedule waits for and why it was not deployed', async ({ nex
   await page.reload();
   await expect(
     page
-      .getByText(/CI en rojo/)
+      .getByText(/CI con fallos/)
       .filter({ visible: true })
       .first(),
   ).toBeVisible();
@@ -119,7 +119,7 @@ test('tells what a schedule waits for and why it was not deployed', async ({ nex
   await expect(run).toHaveAttribute('href', /^https:\/\/github\.com\/demo\/api\//);
   await nexus.expectAccessible();
   await schedule(page).click();
-  await expect(page.getByText(/no se ha desplegado: CI en rojo/)).toBeVisible();
+  await expect(page.getByText(/no se ha desplegado: CI con fallos/)).toBeVisible();
   await nexus.expectAccessible();
   await page.getByRole('link', { name: 'Reprogramar' }).filter({ visible: true }).click();
   await expect(page.getByLabel('Versión')).toHaveValue(/^e81b4d0/);

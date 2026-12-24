@@ -11,6 +11,7 @@ import {
 import { nextRun, repetitions, type Timetable } from '../domain/calendar';
 import { componentLabel } from '../domain/names';
 import { Problem } from '../http/problem';
+import { readNumbers } from '../operations/numbers';
 import type { Services } from '../services';
 
 export const GRACE_MINUTES = 30;
@@ -44,13 +45,13 @@ type ScheduleRequest = Omit<z.infer<typeof scheduleRequest>, 'confirmation'>;
 
 export async function listSchedules(services: Services, userId: string) {
   const found = await readSchedules(services, userId, ne(schedules.status, 'done'));
-  return found.map((row) => describe(row, services.now()));
+  return Promise.all(found.map((row) => describe(services, row)));
 }
 
 export async function describeSchedule(services: Services, userId: string, id: string) {
   const [found] = await readSchedules(services, userId, eq(schedules.id, id));
   if (!found) throw new Problem('notFound');
-  return describe(found, services.now());
+  return describe(services, found);
 }
 
 async function readSchedules({ database }: Services, userId: string, condition: SQL) {
@@ -82,9 +83,9 @@ async function readSchedules({ database }: Services, userId: string, condition: 
 
 type FoundSchedule = Awaited<ReturnType<typeof readSchedules>>[number];
 
-function describe(
+async function describe(
+  services: Services,
   { schedule, project, component, target, repository, outcome }: FoundSchedule,
-  now: Date,
 ) {
   const {
     userId: _,
@@ -97,12 +98,14 @@ function describe(
     ...rest
   } = schedule;
   const { status, blockedBy, nextRunAt } = schedule;
-  const waiting = status === 'active' && blockedBy.length > 0 && nextRunAt <= now;
+  const waiting = status === 'active' && blockedBy.length > 0 && nextRunAt <= services.now();
   return {
     ...rest,
     component: componentLabel(project, component),
     target,
-    release: commit ? { kind: 'version', commit, version } : { kind: 'branch', branch },
+    release: commit
+      ? { kind: 'version', commit, version, number: await numberOf(services, target, schedule) }
+      : { kind: 'branch', branch },
     waitingUntil: waiting ? graceEnd(schedule) : null,
     lastRun: lastRunAt && {
       at: lastRunAt,
@@ -111,6 +114,15 @@ function describe(
     },
     checksUrl: blockedBy.includes('ciFailed') ? checksUrl(repository, schedule) : null,
   };
+}
+
+async function numberOf(
+  services: Services,
+  target: FoundSchedule['target'],
+  { userId, componentId, environment, commit }: Schedule,
+) {
+  const component = { userId, id: componentId, target };
+  return (await readNumbers(services, component, environment)).ofCommit(commit);
 }
 
 function checksUrl(repository: string, { commit, branch }: Schedule) {

@@ -322,12 +322,19 @@ export class OperationPage {
   );
   protected readonly name = computed(() => {
     const operation = this.operation.value();
-    return operation ? versionName(operation) : '';
+    return operation ? versionName(operation, operation.component.target) : '';
   });
   protected readonly replaced = computed(() => {
     const operation = this.operation.value();
     if (!operation?.replacedCommit) return undefined;
-    return versionName({ version: operation.replacedVersion, commit: operation.replacedCommit });
+    return versionName(
+      {
+        version: operation.replacedVersion,
+        commit: operation.replacedCommit,
+        number: operation.replacedNumber,
+      },
+      operation.component.target,
+    );
   });
   protected readonly elapsed = computed(() => {
     const operation = this.operation.value();

@@ -80,8 +80,8 @@ export function invitationMessage({
 }
 
 const reasonNames: Record<Blocker, string> = {
-  ciFailed: 'CI en rojo',
-  ciRunning: 'CI en marcha',
+  ciFailed: 'CI con fallos',
+  ciRunning: 'CI en curso',
   preNotDeployed: 'Sin pasar por PRE',
   deploymentInProgress: 'Otro despliegue en curso',
   versionUnavailable: 'Versión no disponible',

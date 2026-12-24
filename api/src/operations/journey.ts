@@ -3,6 +3,7 @@ import { operations } from '../db/schema';
 import type { Services } from '../services';
 import { getComponent } from './components';
 import type { Operation } from './drivers/driver';
+import { withNumbers } from './numbers';
 import { followOperation, getTask } from './operations';
 
 /** An operation with what came before it in PRE and what follows in PRO. */
@@ -25,8 +26,9 @@ export async function describeOperation(services: Services, userId: string, id: 
     (target === 'server' || target === 'mobile') &&
     Boolean(production?.requiresApproval) &&
     isPending;
+  const [numbered = operation] = await withNumbers(services, component, [operation]);
   return {
-    ...visible(operation),
+    ...visible(numbered),
     staleReason,
     component: { id: component.id, name, target, repository },
     siteUrl: url ?? null,
@@ -40,12 +42,12 @@ export async function describeOperation(services: Services, userId: string, id: 
   };
 }
 
-export function visible({
+export function visible<Row extends Operation>({
   userId: _,
   idempotencyKey: __,
   switchRequested: ___,
   ...operation
-}: Operation) {
+}: Row) {
   return operation;
 }
 

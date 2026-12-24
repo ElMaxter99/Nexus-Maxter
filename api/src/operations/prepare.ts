@@ -16,6 +16,7 @@ import {
   resolveTag,
   runnersState,
 } from './github';
+import { readNumbers, showsNumber } from './numbers';
 
 export type PlanRequest = {
   environment: EnvironmentName;
@@ -33,7 +34,13 @@ export type Plan = {
   component: Component;
   environment: Environment;
   hasPro: boolean;
-  candidate: { commit: string; version: string | null; title: string; targetId: string | null };
+  candidate: {
+    commit: string;
+    version: string | null;
+    number: number | null;
+    title: string;
+    targetId: string | null;
+  };
   checks: Check[];
   ready: boolean;
 };
@@ -100,9 +107,11 @@ async function chooseCommit(
   ]);
   const commit = tagged ?? found;
   if (!commit) throw new Problem('notFound');
+  const { next } = await readNumbers(services, component, environment.name);
   const candidate = {
     commit: commit.sha,
     version: tagged ? ref : null,
+    number: next,
     title: commit.title,
     targetId: null,
   };
@@ -161,6 +170,7 @@ async function chooseRelease(
     candidate: {
       commit: version.commit,
       version: version.version,
+      number: showsNumber(component, environment) ? version.number : null,
       title: version.title,
       targetId: version.externalId,
     },

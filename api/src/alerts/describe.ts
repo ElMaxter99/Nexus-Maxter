@@ -1,8 +1,9 @@
 import { and, eq } from 'drizzle-orm';
 import { projects } from '../db/schema';
-import { componentLabel, shortCommit, versionLabel } from '../domain/names';
+import { componentLabel, versionLabel } from '../domain/names';
 import type { Blocker } from '../domain/rules';
 import type { Component, Environment, LogLine, Task } from '../operations/drivers/driver';
+import { readNumbers, withNumbers } from '../operations/numbers';
 import type { Schedule } from '../schedules/schedules';
 import type { Services } from '../services';
 import type { Alert } from './outbox';
@@ -18,10 +19,9 @@ const stageNames: Record<string, string> = {
   verify: 'Comprobar web',
 };
 
-export async function describeFailure(
-  { services, component, environment, operation }: Task,
-  log: LogLine[],
-): Promise<Alert> {
+export async function describeFailure(task: Task, log: LogLine[]): Promise<Alert> {
+  const { services, component, environment, operation } = task;
+  const { version } = await versionsOf(task);
   const stage = operation.stages.find(({ status }) => status === 'failed');
   return {
     userId: operation.userId,
@@ -30,19 +30,21 @@ export async function describeFailure(
       kind: 'failure',
       component: await labelOf(services, component),
       environment: operation.environment,
-      version: versionLabel(operation.version, operation.commit),
+      version,
       stage: stage
         ? (stageNames[stage.id] ?? stage.name)
         : `Desplegar en ${operation.environment.toUpperCase()}`,
       at: (operation.finishedAt ?? services.now()).toISOString(),
-      activeVersion: activeVersion(environment),
+      activeVersion: await activeVersion(services, component, environment),
       log: aroundFailure(log).map((line) => ({ ...line, text: line.text.slice(0, LINE_LENGTH) })),
       path: `/operations/${operation.id}`,
     },
   };
 }
 
-export async function describeSuccess({ services, component, operation }: Task): Promise<Alert> {
+export async function describeSuccess(task: Task): Promise<Alert> {
+  const { services, component, operation } = task;
+  const { version, previous } = await versionsOf(task);
   return {
     userId: operation.userId,
     key: `success:${operation.id}`,
@@ -50,15 +52,17 @@ export async function describeSuccess({ services, component, operation }: Task):
       kind: 'success',
       component: await labelOf(services, component),
       environment: operation.environment,
-      version: versionLabel(operation.version, operation.commit),
-      previousVersion: versionLabel(operation.replacedVersion, operation.replacedCommit),
+      version,
+      previousVersion: previous,
       at: (operation.finishedAt ?? services.now()).toISOString(),
       path: `/operations/${operation.id}`,
     },
   };
 }
 
-export async function describeApproval({ services, component, operation }: Task): Promise<Alert> {
+export async function describeApproval(task: Task): Promise<Alert> {
+  const { services, component, operation } = task;
+  const { version, previous } = await versionsOf(task);
   return {
     userId: operation.userId,
     key: `approval:${operation.id}`,
@@ -66,8 +70,8 @@ export async function describeApproval({ services, component, operation }: Task)
       kind: 'approval',
       component: await labelOf(services, component),
       environment: operation.environment,
-      version: versionLabel(operation.version, operation.commit),
-      activeVersion: versionLabel(operation.replacedVersion, operation.replacedCommit),
+      version,
+      activeVersion: previous,
       at: operation.createdAt.toISOString(),
       path: `/operations/${operation.id}`,
     },
@@ -80,6 +84,7 @@ export async function describeNotDeployed(
   { id, userId, branch, commit, version, nextRunAt }: Schedule,
   blockers: Blocker[],
 ): Promise<Alert> {
+  const number = (await readNumbers(services, component, environment.name)).ofCommit(commit);
   return {
     userId,
     key: `schedule:${id}:${nextRunAt.getTime()}`,
@@ -87,10 +92,10 @@ export async function describeNotDeployed(
       kind: 'notDeployed',
       component: await labelOf(services, component),
       environment: environment.name,
-      version: branch ?? version ?? shortCommit(commit ?? ''),
+      version: branch ?? versionLabel({ version, commit: commit ?? '', number }),
       reasons: blockers,
       at: nextRunAt.toISOString(),
-      activeVersion: activeVersion(environment),
+      activeVersion: await activeVersion(services, component, environment),
       path: `/schedules/${id}`,
     },
   };
@@ -110,5 +115,27 @@ async function labelOf({ database }: Services, component: Component) {
   return project ? componentLabel(project.name, component.name) : component.name;
 }
 
-const activeVersion = ({ deployedVersion, deployedCommit }: Environment) =>
-  versionLabel(deployedVersion, deployedCommit);
+async function activeVersion(
+  services: Services,
+  component: Component,
+  { name, deployedId, deployedVersion, deployedCommit }: Environment,
+) {
+  const { ofDeployment } = await readNumbers(services, component, name);
+  return versionLabel({
+    version: deployedVersion,
+    commit: deployedCommit,
+    number: ofDeployment(deployedId),
+  });
+}
+
+async function versionsOf({ services, component, operation }: Task) {
+  const [numbered] = await withNumbers(services, component, [operation]);
+  return {
+    version: versionLabel({ ...operation, number: numbered?.number }),
+    previous: versionLabel({
+      version: operation.replacedVersion,
+      commit: operation.replacedCommit,
+      number: numbered?.replacedNumber,
+    }),
+  };
+}

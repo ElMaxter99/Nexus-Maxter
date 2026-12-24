@@ -9,7 +9,7 @@ type Named = { version: string | null; commit: string | null; number?: number | 
 
 export function versionName({ version, commit, number }: Named, target?: Target) {
   if (version) return version;
-  if (target === 'vercel' && number) return `N.º ${number}`;
+  if ((target === 'vercel' || target === 'render') && number) return `N.º ${number}`;
   return commit ? shortCommit(commit) : 'Sin versión';
 }
 

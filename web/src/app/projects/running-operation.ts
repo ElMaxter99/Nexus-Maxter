@@ -52,11 +52,11 @@ export class RunningOperation {
     return Math.min(stages.length, done.length + 1);
   });
   protected readonly detail = computed(() => {
-    const { environment, status, createdAt } = this.current();
+    const { environment, kind, status, createdAt } = this.current();
     const where = environmentLabel(environment);
-    return status === 'waiting'
-      ? `Por aprobar en ${where}`
-      : `Desplegar en ${where} · ${longDuration(createdAt, null, this.now())}`;
+    if (status === 'waiting') return `Por aprobar en ${where}`;
+    const action = kind === 'rollback' ? 'Volver a esta versión' : 'Desplegar';
+    return `${action} en ${where} · ${longDuration(createdAt, null, this.now())}`;
   });
   private readonly watch = poll(
     () => this.follow(),

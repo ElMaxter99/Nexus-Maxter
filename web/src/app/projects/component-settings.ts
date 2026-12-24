@@ -2,9 +2,10 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Attempt } from '../access/attempt';
 import { Api, ApiProblem } from '../core/api';
+import { problemText } from '../core/text';
 import { Toasts } from '../core/toasts';
 import { ComponentWorkflows } from '../setup/component-workflows';
-import type { TemplateTarget } from '../setup/setup';
+import type { ExistingWorkflow, Inspection, TemplateTarget } from '../setup/setup';
 import { Page } from '../shell/page';
 import { EnvironmentTag } from '../ui/environment-tag';
 import { Field } from '../ui/field';
@@ -15,6 +16,7 @@ import { SelectField } from '../ui/select-field';
 import { SubmitButton } from '../ui/submit-button';
 import {
   byImportance,
+  type Environment,
   type EnvironmentName,
   type FullComponent,
   providerNames,
@@ -22,6 +24,9 @@ import {
 import { RemoveDialog } from './remove-dialog';
 
 const EVERY_OTHER_BRANCH = '';
+
+const hasOwnWorkflows = ({ target, usesTemplate }: FullComponent) =>
+  !usesTemplate && (target === 'server' || target === 'mobile');
 
 @Component({
   imports: [
@@ -61,23 +66,33 @@ const EVERY_OTHER_BRANCH = '';
             @for (environment of environments(); track environment.name) {
               <li class="row environment-branch">
                 <nx-environment-tag [name]="environment.name" />
-                @if (environment.editable) {
-                  <nx-select-field
-                    class="lines"
-                    label="Rama"
-                    [options]="environment.options"
-                    [value]="environment.branch"
-                    (valueChange)="choose(environment.name, $event)"
-                    [disabled]="attempt.busy()"
-                  />
-                } @else {
-                  <dl class="facts lines">
-                    <div>
-                      <dt>Rama</dt>
-                      <dd>{{ environment.branch }}</dd>
-                    </div>
-                  </dl>
-                }
+                <div class="environment-choices">
+                  @if (environment.editable) {
+                    <nx-select-field
+                      label="Rama"
+                      [options]="environment.options"
+                      [value]="environment.branch"
+                      (valueChange)="choose(environment.name, $event)"
+                      [disabled]="attempt.busy()"
+                    />
+                  } @else {
+                    <dl class="facts">
+                      <div>
+                        <dt>Rama</dt>
+                        <dd>{{ environment.branch }}</dd>
+                      </div>
+                    </dl>
+                  }
+                  @if (choosesWorkflow()) {
+                    <nx-select-field
+                      label="Workflow"
+                      [options]="environment.workflows"
+                      [value]="environment.workflow"
+                      (valueChange)="chooseWorkflow(environment.name, $event)"
+                      [disabled]="attempt.busy() || !workflows()"
+                    />
+                  }
+                </div>
               </li>
             }
           </ul>
@@ -131,12 +146,15 @@ export class ComponentSettings {
   protected readonly asking = signal(false);
   protected readonly attempt = new Attempt();
   private readonly branches = signal<string[]>([]);
+  protected readonly workflows = signal<ExistingWorkflow[] | undefined>(undefined);
+  private readonly chosenWorkflows = signal<Partial<Record<EnvironmentName, string>>>({});
   private readonly chosen = signal<Partial<Record<EnvironmentName, string>>>({});
   protected readonly path = computed(() => `/components/${this.id()}`);
   protected readonly component = createLoader(async () => {
     const component = await this.api.get<FullComponent>(this.path());
     this.name.set(component.name);
     void this.loadBranches(component);
+    void this.loadWorkflows(component);
     return component;
   });
   protected readonly back = computed(() => ({
@@ -145,24 +163,40 @@ export class ComponentSettings {
   }));
   protected readonly environments = computed(() => {
     const component = this.component.value();
-    return [...(component?.environments ?? [])].sort(byImportance).map(({ name, branch }) => {
-      const current = branch ?? EVERY_OTHER_BRANCH;
-      const byVercel = component?.target === 'vercel';
-      const editable =
-        this.branches().length > 0 &&
-        component?.target !== 'render' &&
-        !(byVercel && name === 'pro');
-      const names = new Set([...(branch ? [branch] : []), ...this.branches()]);
-      return {
-        name,
-        branch: editable ? (this.chosen()[name] ?? current) : (branch ?? 'Resto de ramas'),
-        editable,
-        options: [
-          ...(byVercel ? [{ value: EVERY_OTHER_BRANCH, label: 'Resto de ramas' }] : []),
-          ...[...names].map((value) => ({ value, label: value })),
-        ],
-      };
-    });
+    return [...(component?.environments ?? [])]
+      .sort(byImportance)
+      .map(({ name, branch, workflow }) => {
+        const current = branch ?? EVERY_OTHER_BRANCH;
+        const byVercel = component?.target === 'vercel';
+        const editable =
+          this.branches().length > 0 &&
+          component?.target !== 'render' &&
+          !(byVercel && name === 'pro');
+        const names = new Set([...(branch ? [branch] : []), ...this.branches()]);
+        const files = new Set([
+          ...(workflow ? [workflow] : []),
+          ...(this.workflows() ?? []).map(({ file }) => file),
+        ]);
+        return {
+          name,
+          workflow: this.chosenWorkflows()[name] ?? workflow ?? '',
+          workflows: [
+            ...(workflow ? [] : [{ value: '', label: 'Elegir' }]),
+            ...[...files].map((value) => ({ value, label: value })),
+          ],
+          branch: editable ? (this.chosen()[name] ?? current) : (branch ?? 'Resto de ramas'),
+          editable,
+          options: [
+            ...(byVercel ? [{ value: EVERY_OTHER_BRANCH, label: 'Resto de ramas' }] : []),
+            ...[...names].map((value) => ({ value, label: value })),
+          ],
+        };
+      });
+  });
+  /** A template writes its own workflows, so there is nothing to choose. */
+  protected readonly choosesWorkflow = computed(() => {
+    const component = this.component.value();
+    return !!component && hasOwnWorkflows(component);
   });
   protected readonly template = computed(() => {
     const component = this.component.value();
@@ -184,12 +218,18 @@ export class ComponentSettings {
     this.chosen.update((chosen) => ({ ...chosen, [name]: branch }));
   }
 
+  protected chooseWorkflow(name: EnvironmentName, file: string) {
+    this.chosenWorkflows.update((chosen) => ({ ...chosen, [name]: file }));
+  }
+
   protected save() {
     return this.attempt.run(async () => {
-      const changed = (this.component.value()?.environments ?? []).flatMap(({ name, branch }) => {
-        const chosen = this.chosen()[name];
-        if (chosen === undefined || chosen === (branch ?? EVERY_OTHER_BRANCH)) return [];
-        return [{ name, branch: chosen || null }];
+      const changed = (this.component.value()?.environments ?? []).flatMap((environment) => {
+        const { name, branch } = environment;
+        const chosen = this.chosen()[name] ?? branch ?? EVERY_OTHER_BRANCH;
+        const workflow = this.changedWorkflow(environment);
+        if (!workflow && chosen === (branch ?? EVERY_OTHER_BRANCH)) return [];
+        return [{ name, branch: chosen || null, ...workflow }];
       });
       try {
         await this.api.put(this.path(), {
@@ -209,6 +249,29 @@ export class ComponentSettings {
     const component = this.component.value();
     this.toasts.show(`${component?.name} quitado`);
     return this.router.navigateByUrl(`/projects/${component?.projectId}`);
+  }
+
+  private changedWorkflow({ name, workflow: current }: Environment) {
+    const file = this.chosenWorkflows()[name];
+    const chosen =
+      file !== current && this.workflows()?.find((candidate) => candidate.file === file);
+    return chosen
+      ? { workflow: chosen.file, workflowInput: chosen.input, workflowAccepts: chosen.accepts }
+      : undefined;
+  }
+
+  private async loadWorkflows(component: FullComponent) {
+    if (!hasOwnWorkflows(component)) return;
+    try {
+      const { repository, target } = component;
+      const { workflows } = await this.api.post<Inspection>('/setup/inspection', {
+        repository,
+        template: target,
+      });
+      this.workflows.set(workflows);
+    } catch (error) {
+      this.toasts.show(problemText(error, 'GitHub'), 'bad');
+    }
   }
 
   /** Without GitHub's answer the branches stay as plain text. */
