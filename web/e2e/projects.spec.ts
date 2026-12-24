@@ -179,6 +179,7 @@ test('connects a provider and keeps the ones in use', async ({ nexus, page }) =>
   await key.fill('rnd_buena');
   await button(page, 'Conectar').click();
   await expect(page.getByText('Render conectado')).toBeVisible();
+  await expect(title(page, 'Ajustes')).toBeVisible();
   await page.goto('/connections/render');
   await nexus.expectAccessible();
   await page.getByRole('button', { name: 'Desconectar' }).click();
