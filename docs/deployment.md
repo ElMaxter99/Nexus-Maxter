@@ -4,6 +4,8 @@ Nexus se despliega a mano con el workflow [Desplegar Nexus](../.github/workflows
 
 ## La primera vez
 
+[Un solo comando](setup.md) hace los pasos de este apartado y pide solo lo imprescindible. Aquí están para hacerlos a mano.
+
 Hace falta Node 24 y una terminal de macOS, Linux o WSL.
 
 ### 1. Cuenta de Cloudflare

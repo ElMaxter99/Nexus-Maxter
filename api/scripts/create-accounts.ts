@@ -1,5 +1,3 @@
-import { execFileSync } from 'node:child_process';
-import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import BetterSqlite from 'better-sqlite3';
 import { accountEmail, accountName } from '../src/admin/routes';
@@ -7,9 +5,9 @@ import { INVITATION_MINUTES } from '../src/auth/codes';
 import { openDatabase } from '../src/runtime/node-database';
 import { Hasher } from '../src/security/hashing';
 import { randomDigits } from '../src/security/random';
+import { d1Executor, type Execute, quote } from './wrangler';
 
 type Account = { username: string; email: string; role: 'superadmin' | 'user' };
-type Execute = (statement: string) => Record<string, unknown>[];
 
 const { values } = parseArgs({
   options: {
@@ -98,20 +96,4 @@ function sqliteExecutor(path: string): Execute {
     prepared.run();
     return [];
   };
-}
-
-function d1Executor(remote: boolean): Execute {
-  const apiDirectory = join(import.meta.dirname, '..');
-  return (statement) => {
-    const output = execFileSync(
-      join(apiDirectory, '../node_modules/.bin/wrangler'),
-      ['d1', 'execute', 'nexus', remote ? '--remote' : '--local', '--json', '--command', statement],
-      { cwd: apiDirectory, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
-    );
-    return JSON.parse(output)[0].results;
-  };
-}
-
-function quote(value: string) {
-  return `'${value.replaceAll("'", "''")}'`;
 }
