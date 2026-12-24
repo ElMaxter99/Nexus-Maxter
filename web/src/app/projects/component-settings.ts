@@ -3,6 +3,8 @@ import { Router } from '@angular/router';
 import { Attempt } from '../access/attempt';
 import { Api, ApiProblem } from '../core/api';
 import { Toasts } from '../core/toasts';
+import { ComponentWorkflows } from '../setup/component-workflows';
+import type { TemplateTarget } from '../setup/setup';
 import { Page } from '../shell/page';
 import { EnvironmentTag } from '../ui/environment-tag';
 import { Field } from '../ui/field';
@@ -22,7 +24,17 @@ import { RemoveDialog } from './remove-dialog';
 const EVERY_OTHER_BRANCH = '';
 
 @Component({
-  imports: [EnvironmentTag, Field, LoadError, Note, Page, RemoveDialog, SelectField, SubmitButton],
+  imports: [
+    ComponentWorkflows,
+    EnvironmentTag,
+    Field,
+    LoadError,
+    Note,
+    Page,
+    RemoveDialog,
+    SelectField,
+    SubmitButton,
+  ],
   template: `
     <form (submit)="$event.preventDefault(); save()">
       <nx-page
@@ -69,6 +81,9 @@ const EVERY_OTHER_BRANCH = '';
               </li>
             }
           </ul>
+          @if (template(); as target) {
+            <nx-component-workflows [id]="id()" [target]="target" />
+          }
           <button class="button ghost phone-only" type="button" (click)="asking.set(true)">
             Quitar componente
           </button>
@@ -148,6 +163,10 @@ export class ComponentSettings {
         ],
       };
     });
+  });
+  protected readonly template = computed(() => {
+    const component = this.component.value();
+    return component?.usesTemplate ? (component.target as TemplateTarget) : undefined;
   });
   protected readonly consequence = computed(() => {
     const target = this.component.value()?.target ?? 'server';

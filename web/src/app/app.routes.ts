@@ -303,6 +303,12 @@ export const routes: Routes = [
             title: 'Librería',
             loadComponent: () => import('./libraries/library').then((file) => file.Library),
           },
+          {
+            path: 'libraries/:libraryId/settings',
+            title: 'Ajustes de la librería',
+            loadComponent: () =>
+              import('./libraries/library-settings').then((file) => file.LibrarySettings),
+          },
         ],
       },
     ],

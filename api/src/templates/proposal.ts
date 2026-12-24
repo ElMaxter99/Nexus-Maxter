@@ -1,5 +1,5 @@
 import { findDeployments } from './existing';
-import { type Mark, readMark, sign } from './mark';
+import { readMark, sign } from './mark';
 import type {
   EnvironmentWorkflows,
   Obstacle,
@@ -92,16 +92,11 @@ export async function propose(
   };
 }
 
-export async function outdatedFiles(template: Template, files: Record<string, string>) {
-  const marks = await Promise.all(
-    Object.entries(files).map(async ([path, content]) => ({ path, mark: await readMark(content) })),
-  );
-  return marks
-    .filter(
-      (entry): entry is { path: string; mark: Mark } =>
-        entry.mark?.template === template.id && entry.mark.version < template.version,
-    )
-    .map(({ path }) => path);
+/** The oldest version among the files the template has written, or null without any. */
+export async function installedVersion(template: Template, files: Record<string, string>) {
+  const marks = await Promise.all(Object.values(files).map(readMark));
+  const versions = marks.flatMap((mark) => (mark?.template === template.id ? [mark.version] : []));
+  return versions.length > 0 ? Math.min(...versions) : null;
 }
 
 async function compare(current: string | undefined, signed: string): Promise<FileState> {

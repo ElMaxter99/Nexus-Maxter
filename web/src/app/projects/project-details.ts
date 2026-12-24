@@ -81,6 +81,7 @@ export type Deployment = {
 };
 
 export type FullComponent = ComponentDetails & {
+  usesTemplate: boolean;
   project: { id: string; name: string };
   deployments: Deployment[];
 };

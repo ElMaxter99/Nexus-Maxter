@@ -83,6 +83,7 @@ test('renames and removes a component', async ({ nexus, page }) => {
   const { component } = await openShop(nexus, page);
   await page.goto(`/components/${component('API')}/settings`);
   await expect(page.getByLabel('Nombre')).toHaveValue('API');
+  await expect(page.getByRole('heading', { name: 'Workflows' })).toHaveCount(0);
   await nexus.expectAccessible();
   await page.getByLabel('Nombre').fill('Web');
   await button(page, 'Guardar').click();
@@ -129,6 +130,42 @@ test('lists the libraries and who uses each one', async ({ nexus, page }) => {
   await expect(page.getByRole('heading', { name: 'Quién la usa' })).toBeVisible();
   await expect(page.locator('.skeleton')).toHaveCount(0);
   await nexus.expectAccessible();
+});
+
+test('shows the workflows of a library and removes it', async ({ nexus, page }) => {
+  await openShop(nexus, page);
+  let answer: object | null = null;
+  await page.route('**/api/setup/components/*', (route) =>
+    answer
+      ? route.fulfill({ json: answer })
+      : route.fulfill({ status: 502, json: { code: 'providerRejected', reason: 'unreachable' } }),
+  );
+  await page.goto('/libraries');
+  await page.getByRole('link', { name: /@tienda\/botones/ }).click();
+  await page.locator('.page-header').getByRole('link', { name: 'Ajustes', exact: true }).click();
+  await expect(title(page, 'Ajustes de @tienda/botones')).toBeVisible();
+  const workflows = page.getByRole('link', { name: /Librería npm/ });
+  await expect(workflows).toContainText('Sin datos');
+  await nexus.expectAccessible();
+
+  answer = { template: { id: 'npm', version: 2 }, installed: 1 };
+  await page.reload();
+  await expect(workflows).toContainText('Versión 1');
+  await expect(workflows).toContainText('Versión 2');
+  await expect(workflows).toHaveAttribute('href', /\/components\/[^/]+\/workflows$/);
+  await nexus.expectAccessible();
+
+  answer = { template: { id: 'npm', version: 2 }, installed: 2 };
+  await page.reload();
+  await expect(workflows).toContainText('Al día');
+
+  await button(page, 'Quitar librería').click();
+  await expect(page.getByText('GitHub y npm siguen igual.')).toBeVisible();
+  await nexus.expectAccessible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Quitar' }).click();
+  await expect(page.getByText('@tienda/botones quitada')).toBeVisible();
+  await expect(title(page, 'Librerías')).toBeVisible();
+  await expect(page.getByRole('link', { name: /@tienda\/botones/ })).toHaveCount(0);
 });
 
 test('connects a provider and keeps the ones in use', async ({ nexus, page }) => {

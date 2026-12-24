@@ -3,7 +3,7 @@ import { parse } from 'yaml';
 import { findTemplate, templates } from '../../src/templates';
 import { findDeployments, matchEnvironments } from '../../src/templates/existing';
 import { readMark, sign } from '../../src/templates/mark';
-import { outdatedFiles, propose } from '../../src/templates/proposal';
+import { installedVersion, propose } from '../../src/templates/proposal';
 import type { RepositorySnapshot, Template } from '../../src/templates/template';
 import { currentPre, currentPro, currentRelease, samples } from './samples';
 
@@ -152,7 +152,9 @@ describe('proposal', () => {
       state: 'edited',
       written: true,
     });
-    expect(await outdatedFiles(server, files)).toEqual([CI]);
+    expect(await installedVersion(server, files)).toBe(0);
+    expect(await installedVersion(server, current)).toBe(server.version);
+    expect(await installedVersion(server, { [CI]: 'on: push' })).toBeNull();
   });
 
   it('trusts an edited workflow only while it can still be launched', async () => {
