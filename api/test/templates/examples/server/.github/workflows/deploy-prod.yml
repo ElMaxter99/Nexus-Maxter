@@ -1,0 +1,133 @@
+# Nexus · server@1 · dbe5283a1932211b
+name: Desplegar PRO
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+env:
+  IMAGE: ghcr.io/ejemplo/tienda-api
+jobs:
+  build:
+    name: Imagen
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: refs/tags/${{ inputs.tag }}
+      - name: Identificar commit
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Entrar en GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Buscar imagen
+        id: image
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          if docker buildx imagetools inspect "$IMAGE:$SHA" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Preparar ARM
+        if: steps.image.outputs.exists == 'false'
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+      - name: Preparar Docker
+        if: steps.image.outputs.exists == 'false'
+        uses: docker/setup-buildx-action@v4
+      - name: Compilar y subir
+        if: steps.image.outputs.exists == 'false'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/arm64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ steps.commit.outputs.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+  deploy:
+    name: Despliegue
+    needs: build
+    runs-on:
+      - self-hosted
+      - pi
+      - prod
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ needs.build.outputs.sha }}
+      - name: Entrar en GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Desplegar y comprobar
+        env:
+          VERSION: ${{ needs.build.outputs.sha }}
+          PROJECT: tienda-api-prod
+          DIRECTORY: apps/tienda-api/prod
+          HEALTH_URL: https://api.tienda.example.com/health
+        run: |
+          directory="$HOME/$DIRECTORY"
+          state="$directory/.nexus-version"
+          mkdir -p "$directory"
+          previous=$(cat "$state" 2> /dev/null || true)
+
+          start() {
+            APP_IMAGE="$IMAGE:$1" docker compose \
+              --project-name "$PROJECT" \
+              --project-directory "$directory" \
+              --file docker-compose.deploy.yml \
+              up --detach --wait --wait-timeout 180 --remove-orphans
+          }
+
+          responds() {
+            [ -z "$HEALTH_URL" ] || curl --fail --silent --show-error --location --output /dev/null \
+              --max-time 10 --retry 20 --retry-delay 5 --retry-all-errors "$HEALTH_URL"
+          }
+
+          if start "$VERSION" && responds; then
+            echo "$VERSION" > "$state"
+            exit 0
+          fi
+
+          echo "::error::No se ha podido desplegar la versión nueva"
+          if [ -n "$previous" ]; then
+            start "$previous"
+            echo "::notice::Se ha recuperado la versión anterior"
+          fi
+          exit 1
+      - name: Borrar imágenes antiguas
+        run: |
+          docker image ls "$IMAGE" --format '{{.ID}}' | awk '!seen[$0]++' | tail -n +6 | while read -r image; do
+            docker image rm "$image" || true
+          done
