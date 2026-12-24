@@ -168,6 +168,7 @@ export async function verifyApp(app: Omit<GitHubApp, 'slug'>, now: Date): Promis
 export type Repository = { name: string; private: boolean; defaultBranch: string };
 
 const PAGE_SIZE = 100;
+const MAX_COMMIT_PAGES = 10;
 const MAX_PAGES = 5;
 
 const get = (path: string, token: string) =>
@@ -251,29 +252,41 @@ export async function compareCommits(
   return { status, aheadBy: ahead_by };
 }
 
+const comparedCommits = z.object({
+  total_commits: z.number(),
+  commits: z.array(
+    z.object({
+      sha: z.string(),
+      html_url: z.string(),
+      commit: z.object({
+        message: z.string(),
+        committer: z.object({ date: z.string() }).nullable(),
+      }),
+    }),
+  ),
+});
+
 export async function listCommits(token: string, repository: string, base: string, head: string) {
   const range = `${encodeURIComponent(base)}...${encodeURIComponent(head)}`;
-  const { commits } = await read(
-    await get(`/repos/${repository}/compare/${range}?per_page=${PAGE_SIZE}`, token),
-    z.object({
-      commits: z.array(
-        z.object({
-          sha: z.string(),
-          html_url: z.string(),
-          commit: z.object({
-            message: z.string(),
-            committer: z.object({ date: z.string() }).nullable(),
-          }),
-        }),
-      ),
-    }),
+  const readPage = async (page: number) =>
+    read(
+      await get(`/repos/${repository}/compare/${range}?per_page=${PAGE_SIZE}&page=${page}`, token),
+      comparedCommits,
+    );
+  const first = await readPage(1);
+  const pageCount = Math.min(Math.ceil(first.total_commits / PAGE_SIZE), MAX_COMMIT_PAGES);
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(pageCount - 1, 0) }, (_, index) => readPage(index + 2)),
   );
-  return commits.toReversed().map(({ sha, html_url, commit }) => ({
-    commit: sha,
-    title: firstLine(commit.message),
-    url: html_url,
-    createdAt: commit.committer?.date ?? null,
-  }));
+  return [first, ...rest]
+    .flatMap(({ commits }) => commits)
+    .toReversed()
+    .map(({ sha, html_url, commit }) => ({
+      commit: sha,
+      title: firstLine(commit.message),
+      url: html_url,
+      createdAt: commit.committer?.date ?? null,
+    }));
 }
 
 export const firstLine = (message: string) => message.split('\n', 1)[0]?.slice(0, 200) ?? '';

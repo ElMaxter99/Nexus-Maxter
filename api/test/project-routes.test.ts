@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
 import { saveConnection } from '../src/connections/connections';
-import { integrations } from '../src/db/schema';
+import { environments, integrations } from '../src/db/schema';
 import { recordDeployments } from '../src/projects/deployments';
 import type { Services } from '../src/services';
 import { answerCalls, type Call, failure, pem, type Reply } from './network';
@@ -215,6 +215,31 @@ describe('projects', () => {
   });
 });
 
+describe('GitHub Actions components', () => {
+  const server = (environment: object) => ({
+    target: 'server',
+    repository: 'ana/api',
+    environments: [{ name: 'pro', branch: 'main', workflow: 'deploy.yml', ...environment }],
+  });
+
+  it('remember which input of the workflow takes the version', async () => {
+    const id = await newProject();
+    await add(id, server({ workflowInput: 'tag', workflowAccepts: 'tag' }));
+    expect(await services.database.select().from(environments)).toMatchObject([
+      { workflow: 'deploy.yml', workflowInput: 'tag', workflowAccepts: 'tag' },
+    ]);
+  });
+
+  it.each([{ workflowInput: 'tag' }, { workflowAccepts: 'tag' }, { workflowInput: 'a b' }])(
+    'reject an incomplete or malformed input: %o',
+    async (environment) => {
+      const id = await newProject();
+      const { status } = await ana.post(`/projects/${id}/components`, server(environment));
+      expect(status).toBe(400);
+    },
+  );
+});
+
 describe('Vercel components', () => {
   const web = {
     target: 'vercel',
@@ -385,14 +410,18 @@ describe('Render components', () => {
         deploy(1, 'deactivated'),
       ],
       [`${API}/branches/main`]: head('c5'),
-      [`${API}/compare/c2...c5`]: {
-        status: 'ahead',
-        ahead_by: 2,
-        commits: ['c4', 'c5'].map((sha) => ({
-          sha,
-          html_url: `https://github.com/ana/api/commit/${sha}`,
-          commit: { message: `Cambio ${sha}\n\nMás`, committer: { date: '2026-12-15T10:00:00Z' } },
-        })),
+      [`${API}/compare/c2...c5`]: ({ url }: Call) => {
+        const sha = new URL(url).searchParams.get('page') === '2' ? 'c5' : 'c4';
+        const commit = {
+          message: `Cambio ${sha}\n\nMás`,
+          committer: { date: '2026-12-15T10:00:00Z' },
+        };
+        return {
+          status: 'ahead',
+          ahead_by: 101,
+          total_commits: 101,
+          commits: [{ sha, html_url: `https://github.com/ana/api/commit/${sha}`, commit }],
+        };
       },
     });
     const id = await add(await newProject(), { target: 'render', externalId: 'srv-1' });
@@ -403,7 +432,7 @@ describe('Render components', () => {
         {
           url: 'https://api.onrender.com',
           deployed: { commit: 'c2', number: 2 },
-          state: { kind: 'pending', commits: 2 },
+          state: { kind: 'pending', commits: 101 },
         },
       ],
     });
