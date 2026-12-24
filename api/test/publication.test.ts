@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
 import { openSession } from '../src/auth/sessions';
 import {
+  alerts,
   components,
   connections,
   environments,
@@ -363,6 +364,8 @@ describe('a publication', () => {
     const failed = await follow(body.operationId);
     expect(failed).toMatchObject({ status: 'failed', failure: 'publisher' });
     expect(failed.stages.at(-1)).toMatchObject({ id: 'npmApproval', status: 'waiting' });
+    const [alert] = await services.database.select().from(alerts);
+    expect(alert?.content).toMatchObject({ kind: 'failure', library: true });
 
     const retry = (confirmation: string) =>
       browser.post(`/operations/${body.operationId}/retry`, { confirmation });
