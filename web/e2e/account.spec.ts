@@ -15,6 +15,7 @@ test('changes the password and leaves', async ({ nexus, page }) => {
   await page.getByLabel('Contraseña actual', { exact: true }).fill('no es esta');
   await page.getByLabel('Contraseña nueva', { exact: true }).fill('otra frase larga');
   await page.getByLabel('Repetir contraseña', { exact: true }).fill('otra frase larga');
+  await expect(page.getByRole('button', { name: 'Guardar' })).toBeEnabled();
   await nexus.expectAccessible();
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('Contraseña incorrecta')).toBeVisible();

@@ -1,5 +1,7 @@
 import { and, desc, eq, isNull, lte, notExists, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
+import { describeFailure } from '../alerts/describe-failure';
+import { notifyDeploymentFailure } from '../alerts/failures';
 import { environments, operations, type operationTriggers } from '../db/schema';
 import { type Outcome, planStages } from '../domain/stages';
 import { Problem } from '../http/problem';
@@ -25,6 +27,7 @@ export type StartRequest = PlanRequest & {
   trigger?: Trigger;
   requiresApproval?: boolean;
   idempotencyKey?: string;
+  review?: (plan: Plan) => Promise<boolean>;
 };
 
 export async function startDeployment(
@@ -36,7 +39,8 @@ export async function startDeployment(
   if (known) return { operationId: known, deduplicated: true };
 
   const plan = await preparePlan(services, userId, componentId, request);
-  if (!requiresApproval && !plan.ready) throw new Problem('checksFailed');
+  const accepted = request.review ? await request.review(plan) : requiresApproval || plan.ready;
+  if (!accepted) throw new Problem('checksFailed');
   const row = {
     ...describePlan(services, plan),
     trigger: request.trigger ?? ('manual' as const),
@@ -285,7 +289,15 @@ async function finish(task: Task, progress: Ending) {
   await record({ ...task, operation: finished }, progress.outcome);
   await settleAutoDeploy(task, succeeded).catch(console.error);
   if (succeeded) await requestApproval(task);
+  if (progress.outcome === 'failed') {
+    await alertFailure({ ...task, operation: finished }).catch(console.error);
+  }
   await refreshComponent(services, component.userId, component.id).catch(console.error);
+}
+
+async function alertFailure(task: Task) {
+  const log = await readLog(task, null).catch(() => null);
+  await notifyDeploymentFailure(task.services, await describeFailure(task, log ?? []));
 }
 
 async function settleAutoDeploy(task: Task, succeeded: boolean) {

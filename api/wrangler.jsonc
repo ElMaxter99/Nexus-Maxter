@@ -10,6 +10,7 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/health"]
   },
+  "triggers": { "crons": ["* * * * *"] },
   "d1_databases": [{ "binding": "DB", "database_name": "nexus", "migrations_dir": "migrations" }],
   "secrets": { "required": ["CREDENTIALS_KEY", "ACCESS_KEY", "APP_ORIGIN"] },
   "observability": { "enabled": true }
