@@ -1,7 +1,13 @@
 import { Component, computed, input } from '@angular/core';
 import { Icon } from './icon';
 
-const badgeIcons = { ok: 'check', wait: 'clock', off: 'pause' } as const;
+const badgeIcons = {
+  ok: 'check',
+  run: 'spinner',
+  wait: 'clock',
+  bad: 'close',
+  off: 'pause',
+} as const;
 
 @Component({
   selector: 'nx-badge',

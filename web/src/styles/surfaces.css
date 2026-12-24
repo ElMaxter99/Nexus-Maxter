@@ -137,6 +137,26 @@
   white-space: nowrap;
 }
 
+.environment {
+  min-width: 42px;
+  height: 24px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border: 1.5px solid var(--text);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.environment.pro {
+  background: var(--text);
+  color: var(--background);
+}
+
 .role {
   color: var(--accent);
   font-size: 13px;

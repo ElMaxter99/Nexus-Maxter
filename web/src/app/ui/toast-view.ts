@@ -11,7 +11,11 @@ import { Icon } from './icon';
         <div class="toast">
           <nx-icon [name]="toast.kind === 'ok' ? 'check' : 'warning'" [size]="18" [weight]="2.25" />
           <span>{{ toast.text }}</span>
-          <button type="button" (click)="toasts.close()">Cerrar</button>
+          @if (toast.action; as action) {
+            <button type="button" (click)="toasts.close(); action.run()">{{ action.label }}</button>
+          } @else {
+            <button type="button" (click)="toasts.close()">Cerrar</button>
+          }
         </div>
       }
     </div>
