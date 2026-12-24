@@ -156,6 +156,9 @@ describe('first access', () => {
     expect((await browser.post('/auth/second-factor/email')).status).toBe(403);
     expect((await requestCode('root')).status).toBe(202);
     expect(outbox).toEqual([]);
+
+    await removeSecondFactor(services.database, id);
+    expect((await browser.post('/auth/password/login', login)).body).toEqual({ stage: 'setup' });
   });
 
   it('keeps the printed code when mail is not ready', async () => {
