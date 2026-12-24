@@ -24,7 +24,8 @@ export type DeploymentRequest = {
   rebuild?: boolean;
 };
 
-export type CheckName = 'ci' | 'version' | 'workedInPre' | 'server';
+export type CheckName =
+  'ci' | 'version' | 'workedInPre' | 'server' | 'unpublished' | 'workflow' | 'publisher';
 export type CheckStatus = 'passed' | 'failed' | 'running' | 'none' | 'unknown';
 export type Check = { name: CheckName; status: CheckStatus; blocking: boolean };
 
@@ -77,7 +78,10 @@ export type Operation = OperationSummary & {
   url: string | null;
   checkedAt: string | null;
   staleReason: string | null;
-  component: Pick<ComponentDetails, 'id' | 'name' | 'target' | 'repository'>;
+  failure: string | null;
+  component: Pick<ComponentDetails, 'id' | 'name' | 'target' | 'repository'> & {
+    packageName: string | null;
+  };
   siteUrl: string | null;
   source: { stages: Stage[]; createdAt: string; finishedAt: string | null } | null;
   nextId: string | null;

@@ -316,6 +316,7 @@ export async function listVersionTags(token: string, repository: string) {
 }
 
 const packageFile = z.object({
+  name: z.string().optional(),
   version: z.string().optional(),
   dependencies: z.record(z.string(), z.string()).optional(),
 });

@@ -68,6 +68,39 @@ export async function lastActivity(database: Database, userId: string) {
   return new Map(rows.map(({ componentId, at }) => [componentId, at]));
 }
 
+export async function listLastPublications(database: Database, userId: string) {
+  const latest = database
+    .select({ componentId: operations.componentId, at: max(operations.createdAt).as('at') })
+    .from(operations)
+    .where(eq(operations.userId, userId))
+    .groupBy(operations.componentId)
+    .as('latest');
+  const rows = await database
+    .select({
+      componentId: operations.componentId,
+      id: operations.id,
+      version: operations.version,
+      status: operations.status,
+      stages: operations.stages,
+    })
+    .from(operations)
+    .innerJoin(
+      latest,
+      and(eq(latest.componentId, operations.componentId), eq(latest.at, operations.createdAt)),
+    )
+    .innerJoin(
+      components,
+      and(eq(components.userId, operations.userId), eq(components.id, operations.componentId)),
+    )
+    .where(and(eq(operations.userId, userId), eq(components.target, 'npm')));
+  return new Map(
+    rows.map(({ componentId, stages, ...publication }) => [
+      componentId,
+      { ...publication, stage: stages.find(({ status }) => status === 'running')?.id ?? null },
+    ]),
+  );
+}
+
 export async function listDeployments(
   database: Database,
   { userId, id, environments: [first, ...others] }: ComponentTree,

@@ -9,6 +9,7 @@ import {
   lastActivity,
   listComponents,
   listDeployments,
+  listLastPublications,
   listProjects,
 } from '../db/projects';
 import {
@@ -173,8 +174,14 @@ export async function describeComponent({ database }: Services, userId: string, 
 }
 
 export async function listLibraries({ database }: Services, userId: string) {
-  const found = await listComponents(database, userId, 'npm');
-  return found.map(publicComponent);
+  const [found, publications] = await Promise.all([
+    listComponents(database, userId, 'npm'),
+    listLastPublications(database, userId),
+  ]);
+  return found.map((library) => ({
+    ...publicComponent(library),
+    publication: publications.get(library.id) ?? null,
+  }));
 }
 
 export async function createProject(services: Services, userId: string, name: string) {

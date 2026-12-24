@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Problem } from '../http/problem';
-import { call, read } from './request';
+import { call, read, rejection } from './request';
 
 export async function listPackages(account: string): Promise<string[]> {
   const response = await call(
@@ -15,15 +15,22 @@ const manifest = z.object({
   version: z.string(),
   dependencies: z.record(z.string(), z.string()).optional(),
   gitHead: z.string().optional(),
+  _npmUser: z.object({ trustedPublisher: z.object({ id: z.string() }).optional() }).optional(),
   repository: z
     .union([z.string(), z.object({ url: z.string(), directory: z.string().optional() })])
     .optional(),
 });
 
 export async function readLatest(name: string) {
-  const response = await call(`https://registry.npmjs.org/${name.replace('/', '%2f')}/latest`);
+  const response = await call(`${packageUrl(name)}/latest`);
   if (response.status === 404) throw new Problem('notFound');
-  const { version, gitHead, repository, dependencies = {} } = await read(response, manifest);
+  const {
+    version,
+    gitHead,
+    repository,
+    dependencies = {},
+    _npmUser: publisher,
+  } = await read(response, manifest);
   const { url, directory = '' } =
     typeof repository === 'string' ? { url: repository } : (repository ?? { url: '' });
   const [, onGitHub] = /github(?:\.com[/:]|:)([^/]+\/[^/#]+?)(?:\.git)?(?:#.*)?$/.exec(url) ?? [];
@@ -33,5 +40,15 @@ export async function readLatest(name: string) {
     repository: onGitHub ?? null,
     directory,
     dependencies,
+    trusted: publisher?.trustedPublisher?.id === 'github',
   };
 }
+
+export async function isPublished(name: string, version: string): Promise<boolean> {
+  const response = await call(`${packageUrl(name)}/${encodeURIComponent(version)}`);
+  if (response.status === 404) return false;
+  if (!response.ok) throw rejection(response);
+  return true;
+}
+
+const packageUrl = (name: string) => `https://registry.npmjs.org/${name.replace('/', '%2f')}`;

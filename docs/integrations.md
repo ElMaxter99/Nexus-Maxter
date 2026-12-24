@@ -1,6 +1,6 @@
 # Dar de alta las integraciones
 
-Lo hace el superadmin una sola vez, cuando Nexus ya tiene dominio. En los ejemplos, `https://nexus.example.com` es ese dominio. Render y npm no necesitan nada: cada usuario pone su clave o el nombre de su cuenta.
+Lo hace el superadmin una sola vez, cuando Nexus ya tiene dominio. En los ejemplos, `https://nexus.example.com` es ese dominio. Render y npm no necesitan nada: cada usuario pone su clave o el nombre de su cuenta. Para publicar librerías, cada paquete se prepara una vez, como explica [Publicar en npm](#publicar-en-npm).
 
 Nexus comprueba los datos al guardarlos y no vuelve a mostrar los secretos. Si se cambia el identificador o el Client ID, hay que escribir de nuevo los secretos.
 
@@ -43,3 +43,19 @@ En Vercel, *Integrations → Integrations Console → Create*, con una integraci
 | Scopes | Project, Deployment e Integration Configuration con lectura y escritura; Team y User con lectura |
 
 A Nexus van el slug, el Client ID y el Client secret. Sin esta integración, cada usuario puede conectar Vercel con un token.
+
+## Publicar en npm
+
+Nexus no guarda claves de npm: lanza `publish.yml` en GitHub Actions y npm reconoce ese workflow como [publicador de confianza](https://docs.npmjs.com/trusted-publishers). Hace falta una vez por librería:
+
+1. Fusionar la PR de workflows que abre Nexus. `repository` en `package.json` tiene que apuntar al repositorio.
+2. En npm, *Packages → la librería → Settings → Trusted publishing → GitHub Actions*, con la organización, el repositorio y `publish.yml`, sin entorno. La acción permitida es `npm stage publish`, o `npm publish` si la plantilla publica sin aprobación.
+3. Publicar en los dos días siguientes: npm caduca un publicador que no se ha usado.
+
+La cuenta de npm necesita segundo factor. También se puede hacer desde la terminal, con npm 11.15 o posterior:
+
+```bash
+npm trust github @cuenta/libreria --repo cuenta/libreria --file publish.yml --allow-stage-publish
+```
+
+Al publicar, Nexus crea la etiqueta `v1.0.7` si falta, lanza el workflow con ella y espera hasta 30 días a que la versión aparezca en npm. Con `npm stage publish` hay que aprobarla allí, en *Staged Packages*. npm no avisa de un rechazo, así que en ese caso hay que cancelar la publicación en Nexus.

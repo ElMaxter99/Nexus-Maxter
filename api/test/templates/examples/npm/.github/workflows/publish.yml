@@ -1,4 +1,4 @@
-# Nexus · npm@1 · a9c8160c4dd663a2
+# Nexus · npm@2 · f22b4f23fdf9ea03
 name: Publicar en npm
 on:
   workflow_dispatch:
@@ -12,13 +12,12 @@ concurrency:
   group: publish
   cancel-in-progress: false
 jobs:
-  publish:
-    name: Publicar
+  build:
+    name: Preparar paquete
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
-      id-token: write
     steps:
       - name: Descargar código
         uses: actions/checkout@v7
@@ -46,12 +45,41 @@ jobs:
         run: npm test --if-present
       - name: Compilar
         run: npm run build --if-present
+      - name: Empaquetar
+        run: |
+          npm run prepublishOnly --if-present
+          mv "$(npm pack --silent | tail -n 1)" package.tgz
+      - name: Guardar paquete
+        uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: package.tgz
+          if-no-files-found: error
+  publish:
+    name: Enviar a npm
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - name: Preparar Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
       - name: Preparar npm
         run: npm install --global npm@^11.15.0
+      - name: Recoger paquete
+        uses: actions/download-artifact@v8
+        with:
+          name: package
       - name: Enviar a npm
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
-          version=$(node -p "require('./package.json').version")
-          case "$version" in
-            *-*) npm stage publish --access public --tag next ;;
-            *) npm stage publish --access public ;;
+          case "$TAG" in
+            *-*) npm stage publish ./package.tgz --ignore-scripts --access public --tag next ;;
+            *) npm stage publish ./package.tgz --ignore-scripts --access public ;;
           esac
