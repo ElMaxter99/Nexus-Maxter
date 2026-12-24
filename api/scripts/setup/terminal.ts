@@ -23,15 +23,18 @@ export async function ask(question: string, { hidden = false } = {}): Promise<st
     output: hidden ? silent : process.stdout,
     terminal: true,
   });
-  terminal.on('SIGINT', () => {
-    process.stdout.write(`${MAIN_SCREEN}\n`);
-    process.exit(130);
-  });
+  terminal.on('SIGINT', leave).on('close', leave);
   if (hidden) process.stdout.write(`${question}: `);
   const answer = await terminal.question(hidden ? '' : `${question}: `);
-  terminal.close();
+  terminal.off('close', leave).close();
   if (hidden) process.stdout.write('\n');
   return answer.trim();
+}
+
+/** Ctrl+C and Ctrl+D. */
+function leave() {
+  process.stdout.write(`${MAIN_SCREEN}\n`);
+  process.exit(130);
 }
 
 export async function confirm(question: string): Promise<boolean> {
