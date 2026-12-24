@@ -1,5 +1,6 @@
 import { asc, eq, or } from 'drizzle-orm';
 import { mailInvitation } from '../auth/codes';
+import { removePasskeys } from '../auth/passkeys';
 import { removeSecondFactor } from '../auth/second-factor';
 import { closeSessions } from '../auth/sessions';
 import type { User } from '../auth/users';
@@ -74,6 +75,7 @@ export async function resetPassword(services: Services, user: User) {
 
 export async function resetSecondFactor(services: Services, user: User) {
   await removeSecondFactor(services.database, user.id);
+  await removePasskeys(services, user.id);
   await closeSessions(services, user.id);
 }
 

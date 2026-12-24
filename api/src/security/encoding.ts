@@ -14,6 +14,10 @@ export function decodeBase64(value: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
 }
 
+export function decodeBase64Url(value: string): Uint8Array<ArrayBuffer> {
+  return decodeBase64(value.replaceAll('-', '+').replaceAll('_', '/'));
+}
+
 export function encodeBase32(bytes: Uint8Array): string {
   let bits = '';
   for (const byte of bytes) bits += byte.toString(2).padStart(8, '0');

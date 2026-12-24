@@ -107,3 +107,5 @@ El plan gratuito da 10 ms de CPU por petición y por cada ejecución de la tarea
 ## Cambiar a un dominio propio
 
 El dominio tiene que estar en Cloudflare. Se añade a `api/wrangler.jsonc` como `"routes": [{ "pattern": "nexus.example.com", "custom_domain": true }]`, con `"workers_dev": false`, y se actualiza `APP_ORIGIN` con `wrangler secret put`. También cambian las direcciones de vuelta de la GitHub App y de la integración de Vercel, así que conviene decidirlo antes de crearlas.
+
+Las passkeys quedan ligadas al dominio: al cambiarlo dejan de funcionar. Entra con contraseña o código, borra las antiguas y crea otras.
