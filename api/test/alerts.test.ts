@@ -18,7 +18,7 @@ import {
 const failure: DeploymentFailure = {
   userId: 'ana-id',
   deploymentId: 'op-1',
-  component: 'GasolinaRadar-API',
+  component: 'Tienda · API',
   environment: 'pro',
   version: 'v1.30.0',
   stage: 'Desplegar en PRO',
@@ -69,7 +69,7 @@ describe('failure alerts', () => {
     expect(outbox).toHaveLength(1);
     const [mail] = outbox;
     expect(mail?.to).toBe('ana@example.com');
-    expect(mail?.subject).toBe('PRO · Ha fallado GasolinaRadar-API');
+    expect(mail?.subject).toBe('PRO · Ha fallado Tienda · API');
     expect(mail?.text).toContain('Hora: Hoy, 20:58');
     expect(mail?.text).toContain('Activa: v1.29.3');
     expect(mail?.html).toContain(`href="${ORIGIN}/operations/op-1"`);
