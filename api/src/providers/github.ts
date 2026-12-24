@@ -171,8 +171,14 @@ const PAGE_SIZE = 100;
 const MAX_COMMIT_PAGES = 10;
 const MAX_PAGES = 5;
 
-const get = (path: string, token: string) =>
-  call(`${API}${path}`, { headers: { ...HEADERS, ...bearer(token) } });
+const get = (path: string, token: string) => request(token, 'GET', path);
+
+export const request = (token: string, method: string, path: string, body?: object) =>
+  call(`${API}${path}`, {
+    method,
+    headers: { ...HEADERS, ...bearer(token) },
+    ...(body && { body: JSON.stringify(body) }),
+  });
 
 export async function listRepositories(token: string): Promise<Repository[]> {
   const found: Repository[] = [];
