@@ -1,0 +1,58 @@
+import { computed, inject, signal } from '@angular/core';
+import { ApiProblem } from '../core/api';
+import { Countdown } from '../core/countdown';
+import { SessionStore } from '../core/session';
+import { problemText } from '../core/text';
+
+/** State of a form that checks a secret: busy, wrong, locked out or unreachable. */
+export class Attempt {
+  private readonly session = inject(SessionStore);
+  private readonly lock = new Countdown();
+  private readonly failure = signal<unknown>(undefined);
+
+  readonly busy = signal(false);
+  readonly locked = this.lock.running;
+
+  readonly codeError = computed(() => {
+    const failure = this.failure();
+    return failure instanceof ApiProblem && failure.code === 'invalidCode'
+      ? problemText(failure)
+      : undefined;
+  });
+
+  readonly notice = computed(() => {
+    if (this.locked())
+      return { kind: 'wait' as const, text: `Demasiados intentos. Espera ${this.lock.text()}` };
+    const failure = this.failure();
+    if (!failure || this.codeError() || isLock(failure)) return undefined;
+    return { kind: 'bad' as const, text: problemText(failure) };
+  });
+
+  clear() {
+    this.failure.set(undefined);
+  }
+
+  async run(action: () => Promise<unknown>): Promise<boolean> {
+    if (this.busy() || this.locked()) return false;
+    this.clear();
+    this.busy.set(true);
+    try {
+      await action();
+      return true;
+    } catch (error) {
+      if (error instanceof ApiProblem && error.code === 'signedOut') {
+        await this.session.forget();
+        return false;
+      }
+      if (isLock(error)) this.lock.start(error.details.retryAfterSeconds ?? 60);
+      this.failure.set(error);
+      return false;
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}
+
+function isLock(error: unknown): error is ApiProblem {
+  return error instanceof ApiProblem && error.code === 'tooManyAttempts';
+}

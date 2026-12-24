@@ -7,6 +7,7 @@ Lienzo: [Nexus · Diseño de la interfaz](https://claude.ai/artifact/B4Sn5racpSe
 | 0.1 | Aprobada el 23 de diciembre de 2026 |
 | 0.2, proyectos con componentes, conexiones y novedades de cada versión | Aprobada el 23 de diciembre de 2026 |
 | 0.3, acceso propio, superadmin y escritorio completo | Aprobada el 23 de diciembre de 2026 |
+| 0.3.1, detalles de acceso, cuenta y superadmin | Aprobada el 23 de diciembre de 2026 |
 
 Si una pantalla aparece en varias versiones, vale la más reciente. El acceso con GitHub de la 0.1 queda sustituido por la 0.3.
 
@@ -442,3 +443,30 @@ Todo cambio visible se aprueba en el lienzo antes de programarlo. Esta carpeta n
 | [A-06](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-AdminCorreoExito-Movil) | Correo · Éxito | Móvil | [`AdminCorreoExito-Movil.dc.html`](canvas/AdminCorreoExito-Movil.dc.html) |
 | [A-07](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-AdminCuenta-Escritorio) | Cuenta de superadmin | Escritorio | [`AdminCuenta-Escritorio.dc.html`](canvas/AdminCuenta-Escritorio.dc.html) |
 | [A-07](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-AdminCuenta-Movil) | Cuenta de superadmin | Móvil | [`AdminCuenta-Movil.dc.html`](canvas/AdminCuenta-Movil.dc.html) |
+
+## Versión 0.3.1
+
+| Mesa | Pantalla | Formato | Archivo |
+| --- | --- | --- | --- |
+| [V-01](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-EntrarSinConexion-Escritorio) | Entrar · Sin conexión | Escritorio | [`EntrarSinConexion-Escritorio.dc.html`](canvas/EntrarSinConexion-Escritorio.dc.html) |
+| [V-01](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-EntrarSinConexion-Movil) | Entrar · Sin conexión | Móvil | [`EntrarSinConexion-Movil.dc.html`](canvas/EntrarSinConexion-Movil.dc.html) |
+| [V-24](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-PrimeraContrasenaAdmin-Escritorio) | Primer acceso · Superadmin | Escritorio | [`PrimeraContrasenaAdmin-Escritorio.dc.html`](canvas/PrimeraContrasenaAdmin-Escritorio.dc.html) |
+| [V-24](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-PrimeraContrasenaAdmin-Movil) | Primer acceso · Superadmin | Móvil | [`PrimeraContrasenaAdmin-Movil.dc.html`](canvas/PrimeraContrasenaAdmin-Movil.dc.html) |
+| [V-27](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-CuentaConfirmar-Escritorio) | Confirmar en la cuenta | Escritorio | [`CuentaConfirmar-Escritorio.dc.html`](canvas/CuentaConfirmar-Escritorio.dc.html) |
+| [V-27](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-CuentaConfirmar-Movil) | Confirmar en la cuenta | Móvil | [`CuentaConfirmar-Movil.dc.html`](canvas/CuentaConfirmar-Movil.dc.html) |
+| [V-26](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-CuentaCodigosNuevos-Escritorio) | Tu cuenta · Códigos nuevos | Escritorio | [`CuentaCodigosNuevos-Escritorio.dc.html`](canvas/CuentaCodigosNuevos-Escritorio.dc.html) |
+| [V-26](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-CuentaCodigosNuevos-Movil) | Tu cuenta · Códigos nuevos | Móvil | [`CuentaCodigosNuevos-Movil.dc.html`](canvas/CuentaCodigosNuevos-Movil.dc.html) |
+| [A-03](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-AdminUsuarioCargando-Escritorio) | Usuario · Cargando | Escritorio | [`AdminUsuarioCargando-Escritorio.dc.html`](canvas/AdminUsuarioCargando-Escritorio.dc.html) |
+| [A-03](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-AdminUsuarioCargando-Movil) | Usuario · Cargando | Móvil | [`AdminUsuarioCargando-Movil.dc.html`](canvas/AdminUsuarioCargando-Movil.dc.html) |
+| [A-03](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-AdminUsuarioError-Escritorio) | Usuario · Error | Escritorio | [`AdminUsuarioError-Escritorio.dc.html`](canvas/AdminUsuarioError-Escritorio.dc.html) |
+| [A-03](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-AdminUsuarioError-Movil) | Usuario · Error | Móvil | [`AdminUsuarioError-Movil.dc.html`](canvas/AdminUsuarioError-Movil.dc.html) |
+| [A-03](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-AdminUsuarioInvitacion-Escritorio) | Usuario · Contraseña restablecida | Escritorio | [`AdminUsuarioInvitacion-Escritorio.dc.html`](canvas/AdminUsuarioInvitacion-Escritorio.dc.html) |
+| [A-03](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-AdminUsuarioInvitacion-Movil) | Usuario · Contraseña restablecida | Móvil | [`AdminUsuarioInvitacion-Movil.dc.html`](canvas/AdminUsuarioInvitacion-Movil.dc.html) |
+| [A-03](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-AdminUsuarioSinFactor-Escritorio) | Usuario · Sin segundo factor | Escritorio | [`AdminUsuarioSinFactor-Escritorio.dc.html`](canvas/AdminUsuarioSinFactor-Escritorio.dc.html) |
+| [A-03](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-AdminUsuarioSinFactor-Movil) | Usuario · Sin segundo factor | Móvil | [`AdminUsuarioSinFactor-Movil.dc.html`](canvas/AdminUsuarioSinFactor-Movil.dc.html) |
+| [A-03](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-AdminUsuarioInactivo-Escritorio) | Usuario · Desactivado | Escritorio | [`AdminUsuarioInactivo-Escritorio.dc.html`](canvas/AdminUsuarioInactivo-Escritorio.dc.html) |
+| [A-03](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-AdminUsuarioInactivo-Movil) | Usuario · Desactivado | Móvil | [`AdminUsuarioInactivo-Movil.dc.html`](canvas/AdminUsuarioInactivo-Movil.dc.html) |
+| [A-06](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-AdminCorreoGuardado-Escritorio) | Correo · Guardado | Escritorio | [`AdminCorreoGuardado-Escritorio.dc.html`](canvas/AdminCorreoGuardado-Escritorio.dc.html) |
+| [A-06](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-AdminCorreoGuardado-Movil) | Correo · Guardado | Móvil | [`AdminCorreoGuardado-Movil.dc.html`](canvas/AdminCorreoGuardado-Movil.dc.html) |
+| [V-29](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-NoEncontrada-Escritorio) | Página no encontrada | Escritorio | [`NoEncontrada-Escritorio.dc.html`](canvas/NoEncontrada-Escritorio.dc.html) |
+| [V-29](https://claude.ai/artifact/B4Sn5racpSeGG3DSWKsSAF#artboard-NoEncontrada-Movil) | Página no encontrada | Móvil | [`NoEncontrada-Movil.dc.html`](canvas/NoEncontrada-Movil.dc.html) |

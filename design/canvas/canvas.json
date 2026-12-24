@@ -3623,6 +3623,215 @@
    "title": "A-07 Cuenta de superadmin",
    "page": "v03",
    "is_interactive": true
+  },
+  "EntrarSinConexion-Escritorio.dc.html": {
+   "x": 0,
+   "y": 21804,
+   "w": 1280,
+   "h": 800,
+   "title": "V-01 Entrar · Sin conexión",
+   "page": "v03",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "EntrarSinConexion-Movil.dc.html": {
+   "x": 1340,
+   "y": 21804,
+   "w": 390,
+   "h": 844,
+   "title": "V-01 Entrar · Sin conexión",
+   "page": "v03",
+   "is_interactive": true
+  },
+  "PrimeraContrasenaAdmin-Escritorio.dc.html": {
+   "x": 1930,
+   "y": 21804,
+   "w": 1280,
+   "h": 800,
+   "title": "V-24 Primer acceso · Superadmin",
+   "page": "v03",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PrimeraContrasenaAdmin-Movil.dc.html": {
+   "x": 3270,
+   "y": 21804,
+   "w": 390,
+   "h": 844,
+   "title": "V-24 Primer acceso · Superadmin",
+   "page": "v03",
+   "is_interactive": true
+  },
+  "CuentaConfirmar-Escritorio.dc.html": {
+   "x": 3860,
+   "y": 21804,
+   "w": 1280,
+   "h": 800,
+   "title": "V-27 Confirmar en la cuenta",
+   "page": "v03",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "CuentaConfirmar-Movil.dc.html": {
+   "x": 5200,
+   "y": 21804,
+   "w": 390,
+   "h": 844,
+   "title": "V-27 Confirmar en la cuenta",
+   "page": "v03",
+   "is_interactive": true
+  },
+  "CuentaCodigosNuevos-Escritorio.dc.html": {
+   "x": 0,
+   "y": 22768,
+   "w": 1280,
+   "h": 800,
+   "title": "V-26 Tu cuenta · Códigos nuevos",
+   "page": "v03",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "CuentaCodigosNuevos-Movil.dc.html": {
+   "x": 1340,
+   "y": 22768,
+   "w": 390,
+   "h": 844,
+   "title": "V-26 Tu cuenta · Códigos nuevos",
+   "page": "v03",
+   "is_interactive": true
+  },
+  "AdminUsuarioCargando-Escritorio.dc.html": {
+   "x": 1930,
+   "y": 22768,
+   "w": 1280,
+   "h": 800,
+   "title": "A-03 Usuario · Cargando",
+   "page": "v03",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminUsuarioCargando-Movil.dc.html": {
+   "x": 3270,
+   "y": 22768,
+   "w": 390,
+   "h": 844,
+   "title": "A-03 Usuario · Cargando",
+   "page": "v03",
+   "is_interactive": true
+  },
+  "AdminUsuarioError-Escritorio.dc.html": {
+   "x": 3860,
+   "y": 22768,
+   "w": 1280,
+   "h": 800,
+   "title": "A-03 Usuario · Error",
+   "page": "v03",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminUsuarioError-Movil.dc.html": {
+   "x": 5200,
+   "y": 22768,
+   "w": 390,
+   "h": 844,
+   "title": "A-03 Usuario · Error",
+   "page": "v03",
+   "is_interactive": true
+  },
+  "AdminUsuarioInvitacion-Escritorio.dc.html": {
+   "x": 0,
+   "y": 23732,
+   "w": 1280,
+   "h": 800,
+   "title": "A-03 Usuario · Contraseña restablecida",
+   "page": "v03",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminUsuarioInvitacion-Movil.dc.html": {
+   "x": 1340,
+   "y": 23732,
+   "w": 390,
+   "h": 844,
+   "title": "A-03 Usuario · Contraseña restablecida",
+   "page": "v03",
+   "is_interactive": true
+  },
+  "AdminUsuarioSinFactor-Escritorio.dc.html": {
+   "x": 1930,
+   "y": 23732,
+   "w": 1280,
+   "h": 800,
+   "title": "A-03 Usuario · Sin segundo factor",
+   "page": "v03",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminUsuarioSinFactor-Movil.dc.html": {
+   "x": 3270,
+   "y": 23732,
+   "w": 390,
+   "h": 844,
+   "title": "A-03 Usuario · Sin segundo factor",
+   "page": "v03",
+   "is_interactive": true
+  },
+  "AdminUsuarioInactivo-Escritorio.dc.html": {
+   "x": 3860,
+   "y": 23732,
+   "w": 1280,
+   "h": 800,
+   "title": "A-03 Usuario · Desactivado",
+   "page": "v03",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminUsuarioInactivo-Movil.dc.html": {
+   "x": 5200,
+   "y": 23732,
+   "w": 390,
+   "h": 844,
+   "title": "A-03 Usuario · Desactivado",
+   "page": "v03",
+   "is_interactive": true
+  },
+  "AdminCorreoGuardado-Escritorio.dc.html": {
+   "x": 0,
+   "y": 24696,
+   "w": 1280,
+   "h": 800,
+   "title": "A-06 Correo · Guardado",
+   "page": "v03",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminCorreoGuardado-Movil.dc.html": {
+   "x": 1340,
+   "y": 24696,
+   "w": 390,
+   "h": 844,
+   "title": "A-06 Correo · Guardado",
+   "page": "v03",
+   "is_interactive": true
+  },
+  "NoEncontrada-Escritorio.dc.html": {
+   "x": 1930,
+   "y": 24696,
+   "w": 1280,
+   "h": 800,
+   "title": "V-29 Página no encontrada",
+   "page": "v03",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "NoEncontrada-Movil.dc.html": {
+   "x": 3270,
+   "y": 24696,
+   "w": 390,
+   "h": 844,
+   "title": "V-29 Página no encontrada",
+   "page": "v03",
+   "is_interactive": true
   }
  },
  "order": [
@@ -4001,7 +4210,29 @@
   "AdminCorreoExito-Escritorio.dc.html",
   "AdminCorreoExito-Movil.dc.html",
   "AdminCuenta-Escritorio.dc.html",
-  "AdminCuenta-Movil.dc.html"
+  "AdminCuenta-Movil.dc.html",
+  "EntrarSinConexion-Escritorio.dc.html",
+  "EntrarSinConexion-Movil.dc.html",
+  "PrimeraContrasenaAdmin-Escritorio.dc.html",
+  "PrimeraContrasenaAdmin-Movil.dc.html",
+  "CuentaConfirmar-Escritorio.dc.html",
+  "CuentaConfirmar-Movil.dc.html",
+  "CuentaCodigosNuevos-Escritorio.dc.html",
+  "CuentaCodigosNuevos-Movil.dc.html",
+  "AdminUsuarioCargando-Escritorio.dc.html",
+  "AdminUsuarioCargando-Movil.dc.html",
+  "AdminUsuarioError-Escritorio.dc.html",
+  "AdminUsuarioError-Movil.dc.html",
+  "AdminUsuarioInvitacion-Escritorio.dc.html",
+  "AdminUsuarioInvitacion-Movil.dc.html",
+  "AdminUsuarioSinFactor-Escritorio.dc.html",
+  "AdminUsuarioSinFactor-Movil.dc.html",
+  "AdminUsuarioInactivo-Escritorio.dc.html",
+  "AdminUsuarioInactivo-Movil.dc.html",
+  "AdminCorreoGuardado-Escritorio.dc.html",
+  "AdminCorreoGuardado-Movil.dc.html",
+  "NoEncontrada-Escritorio.dc.html",
+  "NoEncontrada-Movil.dc.html"
  ],
  "notes": {
   "v02-0": {
@@ -4108,13 +4339,13 @@
    "maxW": 1280,
    "page": "v03"
   },
-  "v01-desplegar": {
+  "v03-8": {
    "x": 0,
-   "y": -260,
-   "text": "Versión 0.1 · Desplegar",
+   "y": 21604,
+   "text": "Versión 0.3.1 · Detalles que faltaban en acceso, cuenta y superadmin",
    "kind": "title1",
    "maxW": 1280,
-   "page": "desplegar"
+   "page": "v03"
   },
   "v01-anadir": {
    "x": 0,
@@ -4124,6 +4355,22 @@
    "maxW": 1280,
    "page": "anadir"
   },
+  "v01-historial": {
+   "x": 0,
+   "y": -260,
+   "text": "Versión 0.1 · Historial y rollback",
+   "kind": "title1",
+   "maxW": 1280,
+   "page": "historial"
+  },
+  "v01-proyectos": {
+   "x": 0,
+   "y": -260,
+   "text": "Versión 0.1 · Entrar y proyectos",
+   "kind": "title1",
+   "maxW": 1280,
+   "page": "proyectos"
+  },
   "v01-librerias": {
    "x": 0,
    "y": -260,
@@ -4132,13 +4379,13 @@
    "maxW": 1280,
    "page": "librerias"
   },
-  "v01-historial": {
+  "v01-programados": {
    "x": 0,
    "y": -260,
-   "text": "Versión 0.1 · Historial y rollback",
+   "text": "Versión 0.1 · Programados y reglas",
    "kind": "title1",
    "maxW": 1280,
-   "page": "historial"
+   "page": "programados"
   },
   "v01-avisos": {
    "x": 0,
@@ -4164,21 +4411,13 @@
    "maxW": 1280,
    "page": "pipeline"
   },
-  "v01-proyectos": {
+  "v01-desplegar": {
    "x": 0,
    "y": -260,
-   "text": "Versión 0.1 · Entrar y proyectos",
+   "text": "Versión 0.1 · Desplegar",
    "kind": "title1",
    "maxW": 1280,
-   "page": "proyectos"
-  },
-  "v01-programados": {
-   "x": 0,
-   "y": -260,
-   "text": "Versión 0.1 · Programados y reglas",
-   "kind": "title1",
-   "maxW": 1280,
-   "page": "programados"
+   "page": "desplegar"
   }
  },
  "designSystems": []

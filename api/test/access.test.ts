@@ -113,6 +113,15 @@ describe('first access', () => {
     expect((await browser.post('/auth/setup/email')).body).toEqual({ code: 'emailNotVerified' });
   });
 
+  it('makes superadmins use the app', async () => {
+    await addUser(services, 'ana', { role: 'superadmin' });
+    await requestCode('ana');
+    await browser.post('/auth/code/login', { identifier: 'ana', code: lastCode() });
+    await browser.put('/auth/password', PASSWORD);
+
+    expect((await browser.post('/auth/setup/email')).body).toEqual({ code: 'forbidden' });
+  });
+
   it('keeps the printed code when mail is not ready', async () => {
     const { services: unconfigured, settled: done } = await createTestServices(
       await createTestDatabase(),

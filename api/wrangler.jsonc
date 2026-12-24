@@ -1,7 +1,12 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
-  "name": "nexus-api",
+  "name": "nexus",
   "main": "src/runtime/worker.ts",
   "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../web/dist/browser",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/health"]
+  },
   "d1_databases": [{ "binding": "DB", "database_name": "nexus", "migrations_dir": "migrations" }]
 }

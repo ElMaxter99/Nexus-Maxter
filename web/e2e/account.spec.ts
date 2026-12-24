@@ -1,0 +1,105 @@
+import { expect, PASSWORD, test } from './fixtures';
+
+test('changes the password and leaves', async ({ nexus, page }) => {
+  const account = await nexus.account({
+    username: 'maxter',
+    password: PASSWORD,
+    secondFactor: 'app',
+  });
+  await nexus.signIn(account);
+  await expect(page.getByText('Cambiada hoy')).toBeVisible();
+  await expect(page.getByText('Castellón · ahora')).toBeVisible();
+  await nexus.expectAccessible();
+
+  await page.getByRole('link', { name: /Contraseña/ }).click();
+  await page.getByLabel('Contraseña actual', { exact: true }).fill('no es esta');
+  await page.getByLabel('Contraseña nueva', { exact: true }).fill('otra frase larga');
+  await page.getByLabel('Repetir contraseña', { exact: true }).fill('otra frase larga');
+  await nexus.expectAccessible();
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Contraseña incorrecta')).toBeVisible();
+
+  await page.getByLabel('Contraseña actual', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Contraseña cambiada')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tu cuenta' })).toBeVisible();
+  await nexus.expectAccessible();
+
+  await page.getByRole('button', { name: 'Salir' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goto('/account');
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test('closes another session', async ({ nexus, page }) => {
+  await page.route('**/api/account/sessions', (route) =>
+    route.fulfill({
+      json: [
+        { id: 'one', device: 'iPhone, Safari', place: null, lastSeenAt: new Date(), current: true },
+        {
+          id: 'two',
+          device: 'Mac, Chrome',
+          place: 'Castellón',
+          lastSeenAt: new Date(Date.now() - 86_400_000),
+          current: false,
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/account/sessions/two', (route) => route.fulfill({ status: 204 }));
+  await nexus.signIn(
+    await nexus.account({ username: 'maxter', password: PASSWORD, secondFactor: 'email' }),
+  );
+  await expect(page.getByText(/Castellón · ayer, \d\d:\d\d/)).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar Mac, Chrome' }).click();
+  await expect(page.getByText('Sesión de Mac cerrada')).toBeVisible();
+  await expect(page.getByText('Mac, Chrome')).toHaveCount(0);
+});
+
+test('renews the recovery codes after confirming who you are', async ({ nexus, page }) => {
+  const account = await nexus.account({
+    username: 'maxter',
+    password: PASSWORD,
+    secondFactor: 'app',
+  });
+  await nexus.signIn(account);
+  await page.route(
+    '**/api/account/recovery-codes',
+    (route) => route.fulfill({ status: 403, json: { code: 'confirmationRequired' } }),
+    { times: 1 },
+  );
+  await page.getByRole('button', { name: /Códigos de recuperación/ }).click();
+  const renewing = page.getByRole('dialog', { name: 'Crear códigos nuevos' });
+  await expect(renewing).toBeVisible();
+  await nexus.expectAccessible();
+  await page.keyboard.press('Escape');
+  await expect(renewing).toHaveCount(0);
+
+  await page.getByRole('button', { name: /Códigos de recuperación/ }).click();
+  await renewing.getByRole('button', { name: 'Crear' }).click();
+  const confirming = page.getByRole('dialog', { name: 'Confirma que eres tú' });
+  await expect(confirming).toBeVisible();
+  await nexus.expectAccessible();
+  await confirming.getByRole('button', { name: 'Recibir código por correo' }).click();
+  await expect(confirming.getByRole('button', { name: /Reenviar en/ })).toBeVisible();
+  await confirming.getByLabel('Código').fill(await nexus.mailed(account.username));
+  await confirming.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(page.getByRole('list', { name: 'Códigos de recuperación' })).toBeVisible();
+  await expect(page.getByText(account.recoveryCodes[0] ?? '')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Los he guardado' }).click();
+  await expect(page.getByText('Quedan 8')).toBeVisible();
+});
+
+test('offers to retry when the account does not load', async ({ nexus, page }) => {
+  const account = await nexus.account({
+    username: 'maxter',
+    password: PASSWORD,
+    secondFactor: 'email',
+  });
+  await page.route('**/api/account', (route) => route.abort(), { times: 1 });
+  await nexus.signIn(account);
+  await expect(page.getByRole('heading', { name: 'No se ha podido cargar' })).toBeVisible();
+  await nexus.expectAccessible();
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(page.getByText('Seguridad')).toBeVisible();
+});

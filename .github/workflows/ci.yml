@@ -31,3 +31,17 @@ jobs:
       - run: npm run rehearse:move
       - run: npm run db:check
       - run: npm run build
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w web
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
