@@ -508,7 +508,8 @@ function repositoryAnswer(
 ): Answer {
   const { name, commits, tags, branches, files } = repository;
   const find = (ref: string) => {
-    const sha = tags.get(ref) ?? branches.get(ref) ?? ref;
+    const tag = ref.match(/^tags\/(.+)$/)?.[1];
+    const sha = tag ? tags.get(tag) : (tags.get(ref) ?? branches.get(ref) ?? ref);
     return commits.findIndex((commit) => commit.sha === sha);
   };
   const describe = ({ sha, message, at }: Commit) => ({
@@ -530,9 +531,6 @@ function repositoryAnswer(
   if (rest.startsWith('/commits/')) {
     const commit = commits[find(rest.replace('/commits/', ''))];
     return commit ? describe(commit) : failure(422);
-  }
-  if (rest.startsWith('/git/ref/tags/')) {
-    return tags.has(rest.replace('/git/ref/tags/', '')) ? { ref: rest } : failure(404);
   }
   if (rest.startsWith('/compare/')) {
     const [base = '', head = ''] = rest.replace('/compare/', '').split('...');
