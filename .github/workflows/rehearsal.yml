@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -18,19 +18,24 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - run: gh --version && git --version
-      - run: npm install
+      - run: npm install --ignore-scripts=false
         working-directory: rehearsal
       - run: chmod +x rehearsal/node_modules/node-pty/prebuilds/*/spawn-helper
         if: runner.os == 'macOS'
-      - run: npm ci
+      - name: Instalar sin compilador
+        run: npm ci
+        env: { npm_config_node_gyp: /no-compiler }
       - name: Primera vez, con npm run setup
         run: node rehearsal/run.mjs . --npm
+      - name: Primera vez con la consola nueva
+        if: always() && runner.os == 'Windows'
+        run: node rehearsal/run.mjs . --npm --conpty-dll
       - name: Interrumpir al pegar el token
         if: always()
-        run: node rehearsal/run.mjs . --interrupt Pega.el.token
+        run: node rehearsal/run.mjs . --interrupt Pega.el.token --conpty-dll
       - name: Fallo al guardar la GitHub App
         if: always()
-        run: node rehearsal/run.mjs . --fail 16
+        run: node rehearsal/run.mjs . --fail 16 --conpty-dll
       - name: Abrir el navegador
         if: always() && matrix.os != 'ubuntu-latest'
         run: npx tsx rehearsal/browser.ts
@@ -57,6 +62,6 @@ jobs:
           cd nexus
           npm ci
           sudo apt-get update -qq && sudo apt-get install -qq -y build-essential python3 > /dev/null
-          (cd rehearsal && npm install)
+          (cd rehearsal && npm install --ignore-scripts=false)
           node rehearsal/run.mjs . --npm
           node rehearsal/run.mjs . --interrupt Pega.el.token

@@ -26,7 +26,7 @@ const answers = [
 const clean = (t) => t.replace(/\x1b\][^\x07]*\x07/g, '').replace(/\x1b\[(\d*)C/g, (_, n) => ' '.repeat(Number(n || 1))).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/\x1b./g, '');
 function session(args, file, { interruptAt } = {}) {
   return new Promise((done) => {
-    const t = pty.spawn(file, args, { cwd: repo, env, cols: 200, rows: 50 });
+    const t = pty.spawn(file, args, { cwd: repo, env, cols: 200, rows: 50, useConptyDll: process.argv.includes('--conpty-dll') });
     let all = '', seen = 0, called = false, timer;
     const kill = setTimeout(() => { all += '\n<<TIMEOUT>>'; t.kill(); }, 300000);
     const look = () => {
