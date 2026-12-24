@@ -1,13 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
-import { openSession } from '../src/auth/sessions';
 import { components, connections, integrations, projects } from '../src/db/schema';
 import { encodeBase64 } from '../src/security/encoding';
 import type { Services } from '../src/services';
-import { addUser, Browser, createTestServices, ORIGIN } from './support';
-
-type Call = { method: string; url: string; headers: Headers; body: string };
-type Reply = unknown | ((call: Call) => unknown);
+import { answerCalls, type Call, failure, pem, type Reply } from './network';
+import { type Browser, createTestServices, ORIGIN, signIn } from './support';
 
 let services: Services;
 let clock: { now: Date };
@@ -19,39 +16,6 @@ let privateKey: string;
 const VERCEL_TOKEN = 'POST https://api.vercel.com/v2/oauth/access_token';
 const vercelSettings = { slug: 'nexus', clientId: 'oac_demo', clientSecret: 'secreto' };
 const aProject = (number: number) => ({ id: `prj_${number}`, name: `web-${number}` });
-const failure = (status: number, body: object = {}) => Response.json(body, { status });
-
-async function signedIn(username: string, role: 'user' | 'superadmin' = 'user') {
-  const id = await addUser(services, username, { role, status: 'active', secondFactor: 'app' });
-  const { token } = await openSession(services, id, 'active', 'password', {
-    device: 'Mac, Chrome',
-    place: null,
-  });
-  const browser = new Browser(services);
-  browser.useToken(token);
-  return browser;
-}
-
-async function pem(kind: 'pkcs1' | 'pkcs8') {
-  const pair = (await crypto.subtle.generateKey(
-    {
-      name: 'RSASSA-PKCS1-v1_5',
-      hash: 'SHA-256',
-      modulusLength: 2048,
-      publicExponent: new Uint8Array([1, 0, 1]),
-    },
-    true,
-    ['sign', 'verify'],
-  )) as CryptoKeyPair;
-  const pkcs8 = new Uint8Array(
-    (await crypto.subtle.exportKey('pkcs8', pair.privateKey)) as ArrayBuffer,
-  );
-  const [label, bytes] =
-    kind === 'pkcs8' ? ['PRIVATE KEY', pkcs8] : ['RSA PRIVATE KEY', pkcs8.slice(26)];
-  const lines = encodeBase64(bytes as Uint8Array).match(/.{1,64}/g) ?? [];
-  const text = `-----BEGIN ${label}-----\n${lines.join('\n')}\n-----END ${label}-----\n`;
-  return { text, publicKey: pair.publicKey };
-}
 
 const gitHubSettings = () => ({
   appId: '1234',
@@ -88,6 +52,9 @@ function gitHubAnswers() {
     }),
   });
 }
+
+const signedIn = (username: string, role?: 'user' | 'superadmin') =>
+  signIn(services, username, role);
 
 async function configure(provider: 'github' | 'vercel', settings: object) {
   const admin = await signedIn('root', 'superadmin');
@@ -131,20 +98,7 @@ beforeEach(async () => {
       return { access_token: 'corto', installation_id: 'icfg_1', team_id: 'team_1' };
     },
   };
-  vi.stubGlobal('fetch', async (input: string, init: RequestInit = {}) => {
-    const method = init.method ?? 'GET';
-    const call = {
-      method,
-      url: input,
-      headers: new Headers(init.headers),
-      body: String(init.body ?? ''),
-    };
-    calls.push(call);
-    const reply = replies[`${method} ${input.split('?')[0]}`];
-    if (reply === undefined) throw new TypeError(`Unexpected ${method} ${input}`);
-    const answer = typeof reply === 'function' ? reply(call) : reply;
-    return answer instanceof Response ? answer.clone() : Response.json(answer);
-  });
+  answerCalls(calls, replies);
 });
 
 afterEach(() => vi.unstubAllGlobals());

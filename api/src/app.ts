@@ -6,6 +6,7 @@ import { adminRoutes } from './admin/routes';
 import { authRoutes } from './auth/routes';
 import { connectionRoutes } from './connections/routes';
 import { Problem } from './http/problem';
+import { componentRoutes, libraryRoutes, projectRoutes } from './projects/routes';
 import type { Services } from './services';
 
 const MAX_BODY_BYTES = 32_000;
@@ -35,6 +36,9 @@ export function createApp(services: Services) {
   app.route('/api/auth', authRoutes(services));
   app.route('/api/account', accountRoutes(services));
   app.route('/api/connections', connectionRoutes(services));
+  app.route('/api/projects', projectRoutes(services));
+  app.route('/api/components', componentRoutes(services));
+  app.route('/api/libraries', libraryRoutes(services));
   app.route('/api/admin', adminRoutes(services));
 
   app.notFound((context) => context.json({ code: 'notFound' }, 404));

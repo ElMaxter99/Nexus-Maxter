@@ -36,11 +36,13 @@ Cada fila de la base de datos lleva su usuario desde el primer día. Un segundo 
 
 ### ¿Está desplegado lo último?
 
-Nexus guarda el commit desplegado en cada entorno y lo compara con la rama que alimenta ese entorno.
+Nexus guarda el commit desplegado en cada entorno. PRE se compara con el último commit de su rama. PRO se compara con lo que hay en PRE y, si el componente no tiene PRE, con su rama.
+
+Si lanzas a mano un workflow desde GitHub, GitHub no dice qué versión elegiste. En ese caso Nexus muestra «Sin datos» hasta el siguiente despliegue por tag, por rama o desde Nexus.
 
 | Destino | Qué se compara | Aviso |
 | --- | --- | --- |
-| Servidor propio, Vercel y Render | Commit desplegado y último commit de la rama | «4 por desplegar» |
+| Servidor propio, Vercel y Render | Commit desplegado y commit más nuevo | «4 por desplegar» |
 | npm | Versión en npm y versión del repositorio, más los cambios posteriores | «Por publicar» |
 
 ### Qué permite cada conexión
