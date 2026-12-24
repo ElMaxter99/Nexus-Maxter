@@ -84,11 +84,14 @@ export class Connecting {
         return this.goTo(authorization.url);
       }
       if (!code || !state) return this.giveUp('expired');
-      const { connected, installUrl } = await this.api.post<{
-        connected: boolean;
-        installUrl?: string;
-      }>(`/connections/${provider}`, { code, state });
-      if (!connected) return this.installUrl.set(installUrl);
+      const connection = await this.confirmation.guard(() =>
+        this.api.post<{ connected: boolean; installUrl?: string }>(`/connections/${provider}`, {
+          code,
+          state,
+        }),
+      );
+      if (connection === cancelled) return this.giveUp('cancelled');
+      if (!connection.connected) return this.installUrl.set(connection.installUrl);
       this.toasts.show(`${this.info().name} conectado`);
       await this.router.navigateByUrl(this.steps.home.path, { replaceUrl: true });
     } catch (error) {

@@ -21,6 +21,8 @@ const sensitive = [
   ['POST', '/components/api/auto-deploy/resume'],
   ['POST', '/connections/github/authorization'],
   ['POST', '/connections/vercel/authorization'],
+  ['POST', '/connections/github'],
+  ['POST', '/connections/vercel'],
   ['PUT', '/connections/vercel/token'],
   ['PUT', '/connections/render'],
   ['PUT', '/connections/npm'],
