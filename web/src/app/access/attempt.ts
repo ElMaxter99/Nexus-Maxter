@@ -1,6 +1,7 @@
 import { computed, inject, signal } from '@angular/core';
 import { ApiProblem } from '../core/api';
 import { Countdown } from '../core/countdown';
+import { rememberFocus } from '../core/focus';
 import { SessionStore } from '../core/session';
 import { problemText } from '../core/text';
 
@@ -39,6 +40,7 @@ export class Attempt {
     this.clear();
     this.service = service;
     this.busy.set(true);
+    const restoreFocus = rememberFocus();
     try {
       await action();
       return true;
@@ -52,6 +54,7 @@ export class Attempt {
       return false;
     } finally {
       this.busy.set(false);
+      restoreFocus();
     }
   }
 }

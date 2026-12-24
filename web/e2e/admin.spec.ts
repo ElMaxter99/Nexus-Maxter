@@ -19,7 +19,7 @@ test('invites, resets, disables and enables a user', async ({ nexus, page }) => 
   await expect(inUsers(nexus, 'admin')).toBeVisible();
   await nexus.expectAccessible();
 
-  await page.getByRole('link', { name: /Añadir usuario|Nuevo usuario/ }).click();
+  await page.getByRole('link', { name: 'Nuevo usuario' }).click();
   await page.getByLabel('Usuario', { exact: true }).first().fill(nexus.name('lucia'));
   await page.getByLabel('Correo').fill(`${nexus.name('admin')}@example.com`);
   await nexus.expectAccessible();

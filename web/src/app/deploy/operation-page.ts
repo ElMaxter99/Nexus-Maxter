@@ -9,8 +9,9 @@ import {
   untracked,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api } from '../core/api';
+import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
+import { SessionStore } from '../core/session';
 import { Toasts } from '../core/toasts';
 import { Page } from '../shell/page';
 import { Badge } from '../ui/badge';
@@ -300,6 +301,7 @@ export class OperationPage {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
+  private readonly session = inject(SessionStore);
   private readonly confirmation = inject(Confirmation);
 
   readonly id = input.required<string>();
@@ -449,7 +451,8 @@ export class OperationPage {
       );
     } catch (error) {
       this.plan.set(undefined);
-      this.planProblem.set(deploymentProblem(error, 'GitHub'));
+      if (error instanceof ApiProblem && error.code === 'signedOut') await this.session.forget();
+      else this.planProblem.set(deploymentProblem(error, 'GitHub'));
     } finally {
       this.checking.set(false);
     }

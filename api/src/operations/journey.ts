@@ -17,11 +17,14 @@ export async function describeOperation(services: Services, userId: string, id: 
   ]);
   const { name, target, repository, externalId } = component;
   const url = environments.find((environment) => environment.name === operation.environment)?.url;
+  const production = environments.find((environment) => environment.name === 'pro');
+  const isPending = next !== null || production?.deployedCommit !== operation.commit;
   const needsApproval =
     operation.kind === 'deploy' &&
     operation.environment === 'pre' &&
     (target === 'server' || target === 'mobile') &&
-    environments.some((environment) => environment.name === 'pro');
+    Boolean(production?.requiresApproval) &&
+    isPending;
   return {
     ...visible(operation),
     staleReason,

@@ -350,6 +350,21 @@ describe('a plan', () => {
     expect((await browser.get(path)).status).toBe(400);
   });
 
+  it('offers the production branch when any other branch goes to PRE', async () => {
+    await addComponent('vercel');
+    await services.database
+      .update(environments)
+      .set({ branch: null })
+      .where(eq(environments.name, 'pre'));
+    replies[`GET ${REPO}/tags`] = [];
+    replies[`GET ${REPO}/commits`] = [{ sha: NEW, commit: { message: 'feat: avisos (#5)' } }];
+
+    const { body } = await browser.get('/components/api/deployments/versions?environment=pre');
+
+    expect(body).toEqual([{ ref: NEW, version: null, commit: NEW, title: 'feat: avisos (#5)' }]);
+    expect(sent(`GET ${REPO}/commits`)[0]?.url).toContain('sha=main');
+  });
+
   it('does not block when GitHub hides the server or there is no CI', async () => {
     await addComponent('server');
     replies[`GET ${REPO}/actions/runners`] = () => failure(403);
@@ -489,7 +504,10 @@ describe('a server deployment', () => {
       .set({ requiresApproval: false })
       .where(eq(environments.name, 'pro'));
     const { body } = await deploy('pre', { ref: 'v1.30.0' });
-    expect(await follow(body.operationId)).toMatchObject({ status: 'succeeded' });
+    expect(await follow(body.operationId)).toMatchObject({
+      status: 'succeeded',
+      needsApproval: false,
+    });
     const list = await browser.get('/components/api/operations');
     expect(list.body.operations).toHaveLength(1);
   });
@@ -886,6 +904,23 @@ describe('the history', () => {
       changesUrl: `https://github.com/demo/api/compare/${OLDER}...${OLD}`,
     });
     expect((await browser.get('/components/api/history/pro/9')).status).toBe(404);
+  });
+
+  it('finds a version by its old number after going back to it', async () => {
+    await services.database.insert(deployments).values({
+      userId,
+      componentId: 'api',
+      environment: 'pro',
+      externalId: 'pro_3',
+      number: 3,
+      version: 'v1.0.0',
+      commit: OLDER,
+      title: 'Cambio 1',
+      status: 'succeeded',
+      createdAt: clock.now,
+    });
+    const { body } = await browser.get('/components/api/history/pro/1');
+    expect(body).toMatchObject({ number: 3, commit: OLDER });
   });
 
   it('still lists the versions when GitHub does not answer', async () => {

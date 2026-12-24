@@ -9,6 +9,7 @@ import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { Note as Notice } from '../ui/note';
 import type { ComponentDetails, EnvironmentName, Note, Version } from './deployment';
+import { createFollower } from './follow-operation';
 import { type Release, ReleaseSheet } from './release-sheet';
 import { shortCommit, versionName } from './wording';
 
@@ -118,7 +119,7 @@ type VersionDetails = Version & { failure: string | null; changesUrl: string };
       <nx-release-sheet
         [component]="component.value()!"
         [release]="chosen"
-        (closed)="release.set(undefined)"
+        (closed)="leave($event)"
         (finished)="returned()"
       />
     }
@@ -139,6 +140,7 @@ export class VersionPage {
     ),
   );
   protected readonly release = signal<Release | undefined>(undefined);
+  private readonly follow = createFollower(() => this.returned());
   protected readonly environmentName = computed<EnvironmentName>(() =>
     this.environment() === 'pre' ? 'pre' : 'pro',
   );
@@ -181,6 +183,11 @@ export class VersionPage {
       purpose: version.returnMethod === 'build' ? 'build' : 'return',
       request: { environment: this.environmentName(), returnTo: version.externalId },
     });
+  }
+
+  protected leave(operationId: string | undefined) {
+    this.release.set(undefined);
+    this.follow(operationId);
   }
 
   protected returned() {

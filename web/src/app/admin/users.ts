@@ -15,7 +15,7 @@ import { roleNames, statusBadges, type UserDetails } from './user-details';
     <nx-page heading="Usuarios">
       @if (!users.failure()) {
         <ng-container action>
-          <a class="icon-button filled phone-only" routerLink="/users/new" aria-label="Añadir usuario">
+          <a class="icon-button filled phone-only" routerLink="/users/new" aria-label="Nuevo usuario">
             <nx-icon name="plus" [size]="22" />
           </a>
           <a class="button primary wide-only" routerLink="/users/new">

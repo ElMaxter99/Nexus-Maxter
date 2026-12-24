@@ -23,6 +23,7 @@ import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { Segments } from '../ui/segments';
 import type { ComponentDetails, EnvironmentName, Version } from './deployment';
+import { createFollower } from './follow-operation';
 import { fold, Highlight } from './highlight';
 import { type Release, ReleaseSheet } from './release-sheet';
 import { environmentLabel, versionName } from './wording';
@@ -177,7 +178,7 @@ const SHOWN_NOTES = 2;
       <nx-release-sheet
         [component]="component.value()!"
         [release]="chosen"
-        (closed)="release.set(undefined)"
+        (closed)="leave($event)"
         (finished)="returned()"
       />
     }
@@ -216,6 +217,7 @@ export class HistoryPage {
   protected readonly gathering = signal(false);
   protected readonly next = signal<number | null>(null);
   protected readonly release = signal<Release | undefined>(undefined);
+  private readonly follow = createFollower(() => this.returned());
   private readonly end = viewChild<ElementRef<HTMLElement>>('end');
   private typing?: ReturnType<typeof setTimeout>;
   private request = 0;
@@ -283,6 +285,11 @@ export class HistoryPage {
       purpose: 'return',
       request: { environment: this.name(), returnTo: version.externalId },
     });
+  }
+
+  protected leave(operationId: string | undefined) {
+    this.release.set(undefined);
+    this.follow(operationId);
   }
 
   protected returned() {

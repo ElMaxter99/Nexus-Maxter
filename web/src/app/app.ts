@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, skip } from 'rxjs';
+import { focusPage } from './core/focus';
 import { ToastView } from './ui/toast-view';
 
 @Component({
@@ -18,11 +19,6 @@ export class App {
         filter((event) => event instanceof NavigationEnd),
         skip(1),
       )
-      .subscribe(() => requestAnimationFrame(focusPage));
+      .subscribe(focusPage);
   }
-}
-
-function focusPage() {
-  const target = document.querySelector<HTMLElement>('[autofocus], h1');
-  target?.focus({ preventScroll: true });
 }

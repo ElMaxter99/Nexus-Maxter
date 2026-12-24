@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { Api } from '../core/api';
+import { focusPage } from '../core/focus';
 import { SessionStore } from '../core/session';
 import { problemText } from '../core/text';
 import { Toasts } from '../core/toasts';
@@ -71,6 +72,7 @@ export class SetupApp {
         { code: this.code() },
       );
       this.recoveryCodes.set(recoveryCodes);
+      focusPage();
     });
   }
 
