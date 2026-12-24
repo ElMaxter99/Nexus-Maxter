@@ -1,0 +1,49 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { repositoryName } from '../connections/access';
+import { readBody } from '../http/request';
+import { requireRole, requireStage, type SessionVariables } from '../http/session';
+import type { Services } from '../services';
+import {
+  inspectRepository,
+  openSetup,
+  previewSetup,
+  secretsKey,
+  secretValue,
+  setupRequest,
+  storeSecret,
+  target,
+} from './setup';
+
+export function setupRoutes(services: Services) {
+  const routes = new Hono<SessionVariables>();
+  routes.use(requireStage(services, 'active'), requireRole('user'));
+
+  routes.post('/inspection', async (context) => {
+    const request = await readBody(context, target);
+    return context.json(await inspectRepository(services, context.get('session').userId, request));
+  });
+
+  routes.post('/preview', async (context) => {
+    const request = await readBody(context, setupRequest);
+    return context.json(await previewSetup(services, context.get('session').userId, request));
+  });
+
+  routes.post('/pull-request', async (context) => {
+    const request = await readBody(context, setupRequest);
+    return context.json(await openSetup(services, context.get('session').userId, request));
+  });
+
+  routes.post('/secrets/key', async (context) => {
+    const { repository } = await readBody(context, z.object({ repository: repositoryName }));
+    return context.json(await secretsKey(services, context.get('session').userId, repository));
+  });
+
+  routes.put('/secrets', async (context) => {
+    const request = await readBody(context, secretValue);
+    await storeSecret(services, context.get('session').userId, request);
+    return context.body(null, 204);
+  });
+
+  return routes;
+}
