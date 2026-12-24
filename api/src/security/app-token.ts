@@ -5,6 +5,21 @@ const RSA_ALGORITHM = [
   0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00,
 ];
 const ALGORITHM = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
+const REUSED_FOR_MS = 5 * 60_000;
+
+let latest: { issuer: string; privateKey: string; signedAt: number; token: string } | undefined;
+
+// Signing takes over 1 ms of the 10 ms of CPU that Cloudflare's free plan gives each request.
+export async function appToken(issuer: string, privateKey: string, now: Date) {
+  const time = now.getTime();
+  if (latest?.issuer === issuer && latest.privateKey === privateKey) {
+    const age = time - latest.signedAt;
+    if (age >= 0 && age < REUSED_FOR_MS) return latest.token;
+  }
+  const token = await signAppToken(issuer, privateKey, now);
+  latest = { issuer, privateKey, signedAt: time, token };
+  return token;
+}
 
 export async function signAppToken(issuer: string, privateKey: string, now: Date) {
   const key = await crypto.subtle.importKey('pkcs8', readPrivateKey(privateKey), ALGORITHM, false, [
