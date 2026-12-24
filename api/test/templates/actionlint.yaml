@@ -1,2 +1,2 @@
 self-hosted-runner:
-  labels: [pi, pre, prod]
+  labels: [pre, prod]

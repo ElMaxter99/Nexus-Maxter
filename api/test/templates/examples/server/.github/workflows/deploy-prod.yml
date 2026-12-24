@@ -1,4 +1,4 @@
-# Nexus · server@1 · dbe5283a1932211b
+# Nexus · server@1 · 94c68eba8280cb40
 name: Desplegar PRO
 on:
   workflow_dispatch:
@@ -72,7 +72,6 @@ jobs:
     needs: build
     runs-on:
       - self-hosted
-      - pi
       - prod
     timeout-minutes: 20
     permissions:

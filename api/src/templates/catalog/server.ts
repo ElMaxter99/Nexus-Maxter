@@ -169,7 +169,7 @@ function deployWorkflow({
       deploy: {
         name: 'Despliegue',
         needs: 'build',
-        'runs-on': values.runner ?? ['self-hosted', 'pi', label],
+        'runs-on': values.runner ?? ['self-hosted', label],
         'timeout-minutes': 20,
         permissions: { contents: 'read', packages: 'read' },
         steps: [
