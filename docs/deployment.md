@@ -1,0 +1,102 @@
+# Desplegar Nexus en Cloudflare
+
+Nexus se despliega a mano con el workflow [Desplegar Nexus](../.github/workflows/deploy.yml), desde `master` y solo si la CI del commit ha pasado. Aplica las migraciones pendientes, publica la API y la web, y comprueba que responden. Las claves de Nexus están solo en Cloudflare; GitHub guarda únicamente el permiso para desplegar.
+
+## La primera vez
+
+Hace falta Node 24 y una terminal de macOS, Linux o WSL.
+
+### 1. Cuenta de Cloudflare
+
+Crea la cuenta con el plan gratuito, sin tarjeta. En *Workers & Pages*, elige tu subdominio con *Change*, junto a *Your subdomain*. Nexus quedará en `https://nexus.<subdominio>.workers.dev`.
+
+### 2. Base de datos y claves
+
+Desde la raíz del repositorio, con la dirección real en la última línea:
+
+```bash
+npm ci
+cd api
+npx wrangler login
+npx wrangler d1 create nexus --location weur --no-update-config
+
+export CREDENTIALS_KEY="$(openssl rand -base64 32)"
+export ACCESS_KEY="$(openssl rand -base64 32)"
+echo "CREDENTIALS_KEY: $CREDENTIALS_KEY"
+echo "ACCESS_KEY: $ACCESS_KEY"
+
+printf %s "$CREDENTIALS_KEY" | npx wrangler secret put CREDENTIALS_KEY
+printf %s "$ACCESS_KEY" | npx wrangler secret put ACCESS_KEY
+printf %s "https://nexus.<subdominio>.workers.dev" | npx wrangler secret put APP_ORIGIN
+```
+
+Guarda las dos claves en tu gestor de contraseñas: Cloudflare no las vuelve a mostrar. Sin `CREDENTIALS_KEY` hay que volver a conectar todas las cuentas; sin `ACCESS_KEY`, crear de nuevo las contraseñas.
+
+No cierres la terminal: el paso 4 usa `ACCESS_KEY`.
+
+### 3. Permiso para desplegar
+
+En Cloudflare, *Manage Account → Account API Tokens → Create Token*, con la plantilla *Edit Cloudflare Workers*. Añade el permiso *D1: Edit*, que la plantilla no trae, y limítalo a tu cuenta.
+
+En GitHub, *Settings → Secrets and variables → Actions* del repositorio, crea dos secretos:
+
+| Secreto | Valor |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | El token anterior |
+| `CLOUDFLARE_ACCOUNT_ID` | El Account ID que muestra `npx wrangler whoami` |
+
+Después, *Actions → Desplegar Nexus → Run workflow*. Al terminar, el resumen enlaza la dirección.
+
+### 4. Primeras cuentas
+
+En la terminal del paso 2, con dos correos distintos:
+
+```bash
+npm run accounts:create -- --superadmin <nombre>=<correo> --user <nombre>=<correo> --remote
+```
+
+Los correos van directos a la base de datos y no pasan por el repositorio ni por GitHub. El comando muestra el código del superadmin, que vale 24 horas y un solo uso.
+
+Abre `https://nexus.<subdominio>.workers.dev/code?user=<nombre>`, con el nombre del superadmin, escribe ese código, define la contraseña y configura la app de autenticación.
+
+### 5. GitHub y Vercel
+
+Como superadmin, en *Integraciones*, con los datos de [Dar de alta las integraciones](integrations.md). No hacen falta más secretos en Cloudflare: se guardan cifrados en la base de datos.
+
+## Probar el correo
+
+Como superadmin, en *Correo*:
+
+| Opción | Cuándo | Datos |
+| --- | --- | --- |
+| SMTP de Gmail | No tienes dominio | Servidor `smtp.gmail.com`, puerto 465, TLS. Usuario y remitente, tu correo de Gmail. Contraseña, una [contraseña de aplicación](https://myaccount.google.com/apppasswords), que exige la verificación en dos pasos |
+| Resend | Tienes un dominio verificado en Resend | Token de Resend y un remitente de ese dominio |
+
+Sin dominio, Resend solo envía a la dirección de tu propia cuenta de Resend, así que no sirve para el usuario. El puerto 25 no funciona: Cloudflare lo bloquea.
+
+1. Pulsa *Enviar prueba*. Llega al correo del superadmin.
+2. Si llega, pulsa *Guardar*.
+3. Cierra la sesión y pide un código para el usuario. Al recibirlo y entrar, quedan probados los dos correos.
+
+## Comprobar el límite de CPU
+
+El plan gratuito da 10 ms de CPU por petición. Esperar a la base de datos o al correo no cuenta.
+
+1. Entra con contraseña, abre *Usuarios*, envía un correo de prueba y pide un código. Repítelo unas diez veces, sin pasar de cinco códigos por hora y cuenta.
+2. En Cloudflare, *Workers & Pages → nexus → Observability*, mira `$workers.cpuTimeMs` de cada petición, de mayor a menor.
+3. En *Metrics → Errors by outcome*, busca *Exceeded CPU limit*.
+
+| Resultado | Qué hacer |
+| --- | --- |
+| Ninguna petición cortada y casi todas por debajo de 10 ms | Seguir en el plan gratuito |
+| Alguna pasa de 10 ms justo después de desplegar o de un rato sin uso, sin cortes | Seguir: Cloudflare tolera excesos esporádicos |
+| Aparece *Exceeded CPU limit* o el error 1102 | Pasar al plan de 5 USD al mes, sin cambiar código |
+
+## Volver atrás
+
+- **Código:** `npx wrangler rollback`, desde `api`, vuelve a la versión anterior. No toca la base de datos.
+- **Base de datos:** antes de migrar, el workflow muestra el comando `d1 time-travel restore` con el punto exacto al que volver. Restaurar borra todo lo guardado después. En el plan gratuito, el historial cubre 7 días.
+
+## Cambiar a un dominio propio
+
+El dominio tiene que estar en Cloudflare. Se añade a `api/wrangler.jsonc` como `"routes": [{ "pattern": "nexus.example.com", "custom_domain": true }]`, con `"workers_dev": false`, y se actualiza `APP_ORIGIN` con `wrangler secret put`. También cambian las direcciones de vuelta de la GitHub App y de la integración de Vercel, así que conviene decidirlo antes de crearlas.

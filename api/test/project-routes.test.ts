@@ -410,14 +410,18 @@ describe('Render components', () => {
         deploy(1, 'deactivated'),
       ],
       [`${API}/branches/main`]: head('c5'),
-      [`${API}/compare/c2...c5`]: {
-        status: 'ahead',
-        ahead_by: 2,
-        commits: ['c4', 'c5'].map((sha) => ({
-          sha,
-          html_url: `https://github.com/ana/api/commit/${sha}`,
-          commit: { message: `Cambio ${sha}\n\nMás`, committer: { date: '2026-12-15T10:00:00Z' } },
-        })),
+      [`${API}/compare/c2...c5`]: ({ url }: Call) => {
+        const sha = new URL(url).searchParams.get('page') === '2' ? 'c5' : 'c4';
+        const commit = {
+          message: `Cambio ${sha}\n\nMás`,
+          committer: { date: '2026-12-15T10:00:00Z' },
+        };
+        return {
+          status: 'ahead',
+          ahead_by: 101,
+          total_commits: 101,
+          commits: [{ sha, html_url: `https://github.com/ana/api/commit/${sha}`, commit }],
+        };
       },
     });
     const id = await add(await newProject(), { target: 'render', externalId: 'srv-1' });
@@ -428,7 +432,7 @@ describe('Render components', () => {
         {
           url: 'https://api.onrender.com',
           deployed: { commit: 'c2', number: 2 },
-          state: { kind: 'pending', commits: 2 },
+          state: { kind: 'pending', commits: 101 },
         },
       ],
     });
