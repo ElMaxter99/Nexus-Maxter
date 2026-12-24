@@ -1,0 +1,258 @@
+.button {
+  min-height: 44px;
+  padding: 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--fast),
+    filter var(--fast),
+    transform var(--fast);
+}
+
+.button:not(.primary, .danger, .ghost):hover:not(:disabled) {
+  background: var(--sunken);
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.button.danger {
+  border-color: var(--bad);
+  background: var(--bad);
+  color: var(--on-accent);
+}
+
+.button.primary:hover:not(:disabled),
+.button.danger:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.button.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+}
+
+.button.ghost:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.button:disabled,
+.button[aria-disabled="true"] {
+  border-color: var(--border);
+  background: var(--sunken);
+  color: var(--text-muted);
+}
+
+.button.ghost:disabled {
+  border-color: transparent;
+  background: transparent;
+}
+
+.button.wide {
+  width: 100%;
+}
+
+.icon-button {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  text-decoration: none;
+  transition: background-color var(--fast);
+}
+
+.icon-button:hover {
+  background: var(--sunken);
+}
+
+.icon-button.filled {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.text-link {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.text-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+nx-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.control {
+  position: relative;
+  display: block;
+}
+
+.input {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  display: block;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 16px;
+  transition: border-color var(--fast);
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.75;
+}
+
+.input:focus {
+  border-color: var(--accent);
+}
+
+.input:disabled {
+  color: var(--text);
+  opacity: 1;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+
+.input.revealable {
+  padding-right: 52px;
+}
+
+.input.code {
+  height: 60px;
+  padding: 0 14px 0 calc(14px + 0.3em);
+  font-family: var(--font-mono);
+  font-size: 24px;
+  letter-spacing: 0.3em;
+  text-align: center;
+}
+
+.reveal {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  color: var(--text-muted);
+}
+
+.reveal[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.field-error {
+  color: var(--bad);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.segments {
+  margin: 0;
+  padding: 4px;
+  display: flex;
+  gap: 4px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--sunken);
+}
+
+.segment {
+  min-width: 0;
+  min-height: 44px;
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  color: var(--text-muted);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--fast),
+    color var(--fast);
+}
+
+.segment input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.segment:has(:checked) {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(42, 36, 32, 0.18);
+}
+
+.segment:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.segments:disabled .segment,
+.segments:disabled input {
+  cursor: default;
+}
+
+.pair {
+  display: flex;
+  gap: 12px;
+}
+
+.pair > * {
+  min-width: 0;
+  flex: 1;
+}
+
+.select-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label + nx-segments {
+  margin-top: 6px;
+  display: block;
+}

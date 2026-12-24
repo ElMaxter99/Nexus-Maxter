@@ -3,6 +3,7 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context } from 'hono';
 import { createApp } from '../app';
 import { createServices } from '../services';
+import { serveWeb } from './node-assets';
 import { openDatabase } from './node-database';
 import { connectSmtp } from './node-smtp';
 
@@ -21,8 +22,9 @@ const services = await createServices(
     runInBackground: (_, task) => void task.catch(console.error),
   },
 );
+const app = serveWeb(createApp(services));
 const server = serve({
-  fetch: createApp(services).fetch,
+  fetch: app.fetch,
   port: Number(process.env['PORT'] ?? 8787),
 });
 

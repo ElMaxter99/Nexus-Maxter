@@ -171,7 +171,7 @@ Cada plantilla es una carpeta con sus campos, secretos, comprobaciones y workflo
 
 ## Orden de construcción
 
-1. Diseño: 0.1, 0.2 y 0.3 aprobados.
+1. Diseño: 0.1, 0.2, 0.3 y 0.3.1 aprobados.
 2. Acceso, conexiones, proyectos y qué falta por desplegar o publicar, solo lectura.
 3. Desplegar, aprobar y volver atrás con GasolinaRadar-API, primero en PRE.
 4. Crear los workflows de un repo nuevo con las plantillas.

@@ -1,0 +1,257 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { RecoveryCodes } from '../access/recovery-codes';
+import { Api } from '../core/api';
+import { Confirmation, cancelled } from '../core/confirmation';
+import { SessionStore } from '../core/session';
+import { displayName, problemText, relativeDay, relativeTime } from '../core/text';
+import { type Theme, ThemeStore } from '../core/theme';
+import { Toasts } from '../core/toasts';
+import { Page } from '../shell/page';
+import { Badge } from '../ui/badge';
+import { Dialog } from '../ui/dialog';
+import { Icon } from '../ui/icon';
+import { LoadError } from '../ui/load-error';
+import { createLoader } from '../ui/loader';
+import { Segments } from '../ui/segments';
+import type { AccountDetails, OpenSession } from './account-details';
+
+const themes: { value: Theme; label: string }[] = [
+  { value: 'light', label: 'Claro' },
+  { value: 'dark', label: 'Oscuro' },
+  { value: 'system', label: 'Sistema' },
+];
+
+@Component({
+  imports: [Badge, Dialog, Icon, LoadError, Page, RecoveryCodes, RouterLink, Segments],
+  template: `
+    @if (recoveryCodes(); as codes) {
+      <nx-page heading="Códigos de recuperación" [form]="true" [task]="true">
+        <nx-recovery-codes [codes]="codes" />
+        <button foot class="button primary" type="button" (click)="codesSaved()">
+          Los he guardado
+        </button>
+      </nx-page>
+    } @else {
+    <nx-page [heading]="admin ? 'Cuenta' : 'Tu cuenta'">
+      @if (data.value(); as account) {
+        <div class="card">
+          <div class="identity-row">
+            <span class="tile round"><nx-icon name="user" [size]="24" /></span>
+            <span class="lines">
+              <span class="label-main">{{ displayName(account.username) }}</span>
+              <span class="label-sub">{{ account.email }}</span>
+            </span>
+            @if (admin) {
+              <span class="role">Superadmin</span>
+            }
+          </div>
+        </div>
+        <div class="columns">
+          <section class="column">
+            <h2>Seguridad</h2>
+            <ul class="list">
+              <li>
+                <a class="row" routerLink="/account/password">
+                  <span class="tile"><nx-icon name="lock" [size]="19" /></span>
+                  <span class="lines">
+                    <span class="label-main">Contraseña</span>
+                    <span class="label-sub">{{ passwordAge(account) }}</span>
+                  </span>
+                  <nx-icon class="chevron" name="chevron" [size]="18" />
+                </a>
+              </li>
+              <li>
+                <a class="row" routerLink="/account/app">
+                  <span class="tile"><nx-icon name="shield" [size]="19" /></span>
+                  <span class="lines">
+                    <span class="label-main">App de autenticación</span>
+                    <span class="label-sub">
+                      {{ account.secondFactor === 'app' ? 'Activada' : 'Sin activar' }}
+                    </span>
+                  </span>
+                  <nx-icon class="chevron" name="chevron" [size]="18" />
+                </a>
+              </li>
+              @if (account.secondFactor === 'app') {
+                <li>
+                  <button class="row" type="button" (click)="askingForCodes.set(true)">
+                    <span class="tile"><nx-icon name="key" [size]="19" /></span>
+                    <span class="lines">
+                      <span class="label-main">Códigos de recuperación</span>
+                      <span class="label-sub">{{ codesLeft(account) }}</span>
+                    </span>
+                    <nx-icon class="chevron" name="chevron" [size]="18" />
+                  </button>
+                </li>
+              }
+            </ul>
+          </section>
+          <div class="column">
+            <section class="column">
+              <h2>Sesiones</h2>
+              <ul class="list">
+                @for (session of sessions(); track session.id) {
+                  <li class="row">
+                    <span class="tile">
+                      <nx-icon [name]="isPhone(session) ? 'phone' : 'laptop'" [size]="19" />
+                    </span>
+                    <span class="lines">
+                      <span class="label-main">{{ session.device }}</span>
+                      <span class="label-sub">{{ describe(session) }}</span>
+                    </span>
+                    @if (session.current) {
+                      <nx-badge kind="ok">Esta</nx-badge>
+                    } @else {
+                      <button
+                        class="button ghost"
+                        type="button"
+                        [attr.aria-label]="'Cerrar ' + session.device"
+                        [disabled]="closing() === session.id"
+                        (click)="close(session)"
+                      >
+                        Cerrar
+                      </button>
+                    }
+                  </li>
+                }
+              </ul>
+              <button class="button wide" type="button" [disabled]="leaving()" (click)="leave()">
+                Salir
+              </button>
+            </section>
+            @if (admin) {
+              <section class="column">
+                <h2>Tema</h2>
+                <nx-segments
+                  label="Tema"
+                  [options]="themes"
+                  [value]="theme.current()"
+                  (valueChange)="theme.choose($event)"
+                />
+              </section>
+            }
+          </div>
+        </div>
+      } @else if (data.failure()) {
+        <nx-load-error (retry)="data.load()" />
+      } @else {
+        <span class="skeleton identity"></span>
+        <div class="columns" aria-busy="true">
+          <div class="column">
+            <span class="skeleton heading"></span>
+            <span class="skeleton block"></span>
+          </div>
+          <div class="column">
+            <span class="skeleton heading"></span>
+            <span class="skeleton half-block"></span>
+          </div>
+        </div>
+      }
+    </nx-page>
+    }
+    @if (askingForCodes()) {
+      <nx-dialog label="Crear códigos nuevos" (closed)="askingForCodes.set(false)">
+        <h2>¿Crear códigos nuevos?</h2>
+        <p class="muted">Los que tienes ahora dejan de servir.</p>
+        <div class="actions">
+          <button class="button" type="button" (click)="askingForCodes.set(false)">Cancelar</button>
+          <button class="button primary grow" type="button" (click)="renewCodes()">Crear</button>
+        </div>
+      </nx-dialog>
+    }
+  `,
+})
+export class Account {
+  private readonly api = inject(Api);
+  private readonly session = inject(SessionStore);
+  private readonly confirmation = inject(Confirmation);
+  private readonly toasts = inject(Toasts);
+  protected readonly theme = inject(ThemeStore);
+  protected readonly themes = themes;
+  protected readonly displayName = displayName;
+  protected readonly admin = this.session.current()?.user.role === 'superadmin';
+  protected readonly closing = signal<string | null>(null);
+  protected readonly leaving = signal(false);
+  protected readonly askingForCodes = signal(false);
+  protected readonly recoveryCodes = signal<string[] | undefined>(undefined);
+
+  protected readonly data = createLoader(async () => {
+    const [account, sessions] = await Promise.all([
+      this.api.get<AccountDetails>('/account'),
+      this.api.get<OpenSession[]>('/account/sessions'),
+    ]);
+    return { ...account, sessions };
+  });
+  protected readonly sessions = computed(() =>
+    [...(this.data.value()?.sessions ?? [])].sort(
+      (one, other) =>
+        Number(other.current) - Number(one.current) ||
+        other.lastSeenAt.localeCompare(one.lastSeenAt),
+    ),
+  );
+
+  protected passwordAge({ passwordChangedAt }: AccountDetails) {
+    return passwordChangedAt ? `Cambiada ${relativeDay(passwordChangedAt)}` : 'Sin definir';
+  }
+
+  protected codesLeft({ recoveryCodesLeft }: AccountDetails) {
+    return recoveryCodesLeft === 1 ? 'Queda 1' : `Quedan ${recoveryCodesLeft}`;
+  }
+
+  protected isPhone(session: OpenSession) {
+    return /iPhone|Android/.test(session.device);
+  }
+
+  protected describe({ place, lastSeenAt, current }: OpenSession) {
+    const when = current ? 'ahora' : relativeTime(lastSeenAt);
+    return place ? `${place} · ${when}` : when.charAt(0).toUpperCase() + when.slice(1);
+  }
+
+  protected async close(session: OpenSession) {
+    this.closing.set(session.id);
+    try {
+      const result = await this.confirmation.guard(() =>
+        this.api.delete(`/account/sessions/${session.id}`),
+      );
+      if (result === cancelled) return;
+      const current = this.data.value();
+      if (current) {
+        const sessions = current.sessions.filter(({ id }) => id !== session.id);
+        this.data.set({ ...current, sessions });
+      }
+      this.toasts.show(`Sesión de ${session.device.split(',')[0]} cerrada`);
+    } catch (error) {
+      this.toasts.show(problemText(error), 'bad');
+    } finally {
+      this.closing.set(null);
+    }
+  }
+
+  protected async renewCodes() {
+    this.askingForCodes.set(false);
+    try {
+      const result = await this.confirmation.guard(() =>
+        this.api.post<{ recoveryCodes: string[] }>('/account/recovery-codes'),
+      );
+      if (result !== cancelled) this.recoveryCodes.set(result.recoveryCodes);
+    } catch (error) {
+      this.toasts.show(problemText(error), 'bad');
+    }
+  }
+
+  protected codesSaved() {
+    this.recoveryCodes.set(undefined);
+    void this.data.load();
+  }
+
+  protected async leave() {
+    this.leaving.set(true);
+    try {
+      await this.session.leave();
+    } catch (error) {
+      this.leaving.set(false);
+      this.toasts.show(problemText(error), 'bad');
+    }
+  }
+}

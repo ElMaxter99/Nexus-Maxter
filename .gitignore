@@ -5,3 +5,6 @@ dist/
 *.sqlite-*
 .dev.vars
 .env
+.angular/
+test-results/
+playwright-report/

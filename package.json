@@ -6,17 +6,22 @@
     "node": ">=22"
   },
   "workspaces": [
-    "api"
+    "api",
+    "web"
   ],
   "scripts": {
-    "lint": "biome check api package.json biome.json",
-    "typecheck": "npm run typecheck -w api",
-    "test": "npm test -w api",
+    "lint": "biome check api web package.json biome.json",
+    "typecheck": "npm run typecheck -w api && npm run typecheck -w web",
+    "test": "npm test -w api && npm test -w web",
+    "e2e": "npm run e2e -w web",
     "rehearse:move": "npm run rehearse:move -w api",
     "db:check": "npm run db:check -w api",
-    "build": "npm run build -w api"
+    "build": "npm run build -w web && npm run build -w api"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12"
+  },
+  "overrides": {
+    "playwright-core": "1.63.0"
   }
 }

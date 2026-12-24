@@ -1,0 +1,106 @@
+import { pbkdf2Sync, randomBytes } from 'node:crypto';
+import { serve } from '@hono/node-server';
+import { eq } from 'drizzle-orm';
+import { Hono } from 'hono';
+import { createApp } from '../../api/src/app';
+import { mailInvitation } from '../../api/src/auth/codes';
+import { KEY_ITERATIONS, savePassword } from '../../api/src/auth/passwords';
+import { activateApp, startApp, useEmail } from '../../api/src/auth/second-factor';
+import { authenticatorApps, users } from '../../api/src/db/schema';
+import { saveMailSettings } from '../../api/src/mail/settings';
+import { serveWeb } from '../../api/src/runtime/node-assets';
+import { openDatabase } from '../../api/src/runtime/node-database';
+import { authenticatorCode } from '../../api/src/security/authenticator';
+import { createServices } from '../../api/src/services';
+
+const port = Number(process.env['PORT'] ?? 4310);
+const outbox = new Map<string, string>();
+
+globalThis.fetch = async (_, init) => {
+  const { to, text } = JSON.parse(String(init?.body));
+  const token = new Headers(init?.headers).get('authorization');
+  if (token === 'Bearer re_unverified') {
+    return Response.json({ name: 'validation_error' }, { status: 403 });
+  }
+  outbox.set(to[0], /\b\d{6}\b/.exec(text)?.[0] ?? '');
+  return Response.json({ id: 'demo' });
+};
+
+const services = await createServices(
+  {
+    credentialsKey: randomBytes(32).toString('base64'),
+    accessKey: randomBytes(32).toString('base64'),
+    origin: `http://localhost:${port}`,
+  },
+  {
+    database: openDatabase(':memory:'),
+    connectSmtp: () => Promise.reject(new Error('No network')),
+    clientOf: ({ req }) => ({
+      address: req.header('x-test-address') ?? '192.0.2.1',
+      place: 'Castellón',
+    }),
+    runInBackground: (_, task) => void task.catch(console.error),
+  },
+);
+await saveMailSettings(services, {
+  provider: 'resend',
+  sender: 'nexus@example.com',
+  token: 're_demo',
+});
+
+export type TestAccount = {
+  username: string;
+  role?: 'user' | 'superadmin';
+  password?: string;
+  secondFactor?: 'app' | 'email';
+};
+
+const app = new Hono();
+app.post('/test/accounts', async (context) => {
+  const account = await context.req.json<TestAccount>();
+  const { database, now } = services;
+  const [user] = await database
+    .insert(users)
+    .values({
+      id: crypto.randomUUID(),
+      username: account.username,
+      email: `${account.username}@example.com`,
+      role: account.role ?? 'user',
+      status: account.password ? 'active' : 'invited',
+      createdAt: now(),
+      emailVerifiedAt: account.password ? now() : null,
+      lastAccessAt: account.password ? now() : null,
+    })
+    .returning();
+  if (!user) throw new Error('No user');
+  if (!account.password) await mailInvitation(services, user);
+  else {
+    const salt = randomBytes(16);
+    const proof = pbkdf2Sync(account.password, salt, KEY_ITERATIONS, 32, 'sha256');
+    const password = { salt: salt.toString('base64'), proof: proof.toString('base64') };
+    await savePassword(services, user.id, password, { resetByEmail: false });
+  }
+  if (account.secondFactor === 'email') await useEmail(services, user);
+  if (account.secondFactor !== 'app') return context.json({ id: user.id });
+  const { secret } = await startApp(services, user);
+  const recoveryCodes = await activateApp(services, user.id, await currentCode(secret));
+  await database
+    .update(authenticatorApps)
+    .set({ lastUsedStep: 0 })
+    .where(eq(authenticatorApps.userId, user.id));
+  return context.json({ id: user.id, secret, recoveryCodes });
+});
+app.get('/test/authenticator/:secret', async (context) =>
+  context.text(await currentCode(context.req.param('secret'))),
+);
+app.get('/test/mail/:address', (context) =>
+  context.text(outbox.get(context.req.param('address')) ?? ''),
+);
+app.all('*', (context) => web.fetch(context.req.raw, context.env));
+
+const web = serveWeb(createApp(services));
+serve({ fetch: app.fetch, port });
+
+function currentCode(secret: string) {
+  return authenticatorCode(secret, Math.floor(Date.now() / 30_000));
+}
