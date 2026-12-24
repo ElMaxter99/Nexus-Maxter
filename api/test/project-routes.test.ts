@@ -305,10 +305,31 @@ describe('changing and removing', () => {
       previousTrigger: 'commit',
       createdAt: services.now(),
     });
-    replies['PATCH https://api.render.com/v1/services/srv-1'] = {};
-    await ana.delete(`/projects/${project}`);
+    const service = 'PATCH https://api.render.com/v1/services/srv-1';
+    replies[service] = failure(503);
+    const blocked = await ana.delete(`/components/${id}`);
+    expect(blocked.body).toMatchObject({ code: 'providerRejected', reason: 'unreachable' });
+    expect((await ana.get(`/components/${id}`)).status).toBe(200);
+    expect(await services.database.select().from(autoDeployPauses)).toHaveLength(1);
+
+    calls.length = 0;
+    replies[service] = {};
+    expect((await ana.delete(`/projects/${project}`)).status).toBe(204);
     const resumed = calls.find(({ url, method }) => method === 'PATCH' && url.endsWith('srv-1'));
     expect(JSON.parse(resumed?.body ?? '')).toEqual({ autoDeployTrigger: 'commit' });
+  });
+
+  it('removes a component whose service no longer exists', async () => {
+    const id = await add(await newProject(), { target: 'render', externalId: 'srv-1' });
+    await services.database.insert(autoDeployPauses).values({
+      userId: 'ana-id',
+      componentId: id,
+      operationId: 'op-1',
+      previousTrigger: 'commit',
+      createdAt: services.now(),
+    });
+    replies['PATCH https://api.render.com/v1/services/srv-1'] = failure(404);
+    expect((await ana.delete(`/components/${id}`)).status).toBe(204);
   });
 
   it('is only for the owner', async () => {

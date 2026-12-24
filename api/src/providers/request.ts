@@ -26,6 +26,7 @@ export function rejection({ status, headers }: Response): Problem {
   if (exhausted) return new Problem('providerRejected', { reason: 'quota' });
   if (status === 401) return new Problem('providerRejected', { reason: 'credentials' });
   if (status === 403) return new Problem('providerRejected', { reason: 'permissions' });
+  if (status === 404) return new Problem('providerRejected', { reason: 'missing' });
   return new Problem('providerRejected', { reason: 'unreachable' });
 }
 

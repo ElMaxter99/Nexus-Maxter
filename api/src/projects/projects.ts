@@ -388,14 +388,21 @@ function canChooseBranch(
   return (target === 'server' || target === 'mobile') && branch !== null;
 }
 
-// Nobody else would resume what Nexus paused in the provider.
+// Nobody else would resume what Nexus paused, so only a provider that no longer gives access lets it go.
 async function resumeAutoDeploys(services: Services, userId: string, removed: ComponentTree[]) {
   const paused = await services.database
     .select({ id: autoDeployPauses.componentId })
     .from(autoDeployPauses)
     .where(eq(autoDeployPauses.userId, userId));
   const affected = removed.filter((component) => paused.some(({ id }) => id === component.id));
-  await Promise.allSettled(affected.map((component) => resumeAutoDeploy({ services, component })));
+  await Promise.all(
+    affected.map((component) =>
+      resumeAutoDeploy({ services, component }).catch((error) => {
+        const { reason } = error instanceof Problem ? error.details : { reason: 'unreachable' };
+        if (reason === 'unreachable' || reason === 'quota') throw error;
+      }),
+    ),
+  );
 }
 
 const stateOf = ({ target, environments, approval }: ComponentTree) =>
