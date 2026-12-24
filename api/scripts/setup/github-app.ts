@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
 import type { GitHubApp } from '../../src/providers/github';
 import { SecretCipher } from '../../src/security/secret-cipher';
@@ -8,6 +9,7 @@ import { type Execute, quote } from '../wrangler';
 import { SetupError } from './terminal';
 
 const WAIT_MS = 15 * 60_000;
+const STORE_ATTEMPTS = 4;
 
 const createdApp = z.object({
   id: z.number(),
@@ -58,11 +60,14 @@ export async function createGitHubApp(
     reject = onError;
   });
   const server = createServer((request, response) => {
+    const { port } = server.address() as AddressInfo;
     const url = new URL(request.url ?? '/', 'http://localhost');
     const code = url.searchParams.get('code');
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
-    if (url.pathname === '/') {
-      const { port } = server.address() as AddressInfo;
+    // Another site could point its own domain here to read the state.
+    if (request.headers.host !== `localhost:${port}`) {
+      response.writeHead(404).end();
+    } else if (url.pathname === '/') {
       response.end(form(appManifest(origin, `http://localhost:${port}/created`), state));
     } else if (url.pathname === '/created' && code && url.searchParams.get('state') === state) {
       response.end('<p>Listo. Vuelve a la terminal.</p>');
@@ -86,13 +91,26 @@ export async function createGitHubApp(
   }
 }
 
-export async function storeGitHubApp(execute: Execute, credentialsKey: string, app: GitHubApp) {
+/** GitHub gives the keys of the App only once, so a passing failure must not lose them. */
+export async function storeGitHubApp(
+  execute: Execute,
+  credentialsKey: string,
+  app: GitHubApp,
+  retryAfterMs = 3000,
+) {
   const cipher = await SecretCipher.fromBase64Key(credentialsKey);
   const encrypted = await cipher.encrypt(JSON.stringify(app), { use: 'githubIntegration' });
-  execute(
-    `insert into integrations (provider, encrypted_configuration, updated_at)
-     values ('github', ${quote(encrypted)}, ${Date.now()}) on conflict do nothing`,
-  );
+  const statement = `insert into integrations (provider, encrypted_configuration, updated_at)
+     values ('github', ${quote(encrypted)}, ${Date.now()}) on conflict do nothing`;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      execute(statement);
+      return;
+    } catch (error) {
+      if (attempt === STORE_ATTEMPTS) throw error;
+      await sleep(retryAfterMs);
+    }
+  }
 }
 
 async function exchange(code: string): Promise<GitHubApp> {

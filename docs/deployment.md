@@ -134,6 +134,8 @@ npm run restore:prepare -- "$PWD/nexus.sql" "$PWD/restore.sql"
 npx wrangler d1 execute nexus --remote --file=restore.sql
 ```
 
+La copia preparada no lleva sesiones abiertas, códigos de un solo uso ni intentos fallidos, así que todos tendrán que volver a entrar. Lo demás vuelve a como estaba ese día: revisa los despliegues programados, las cuentas desactivadas y las passkeys, porque puede reaparecer algo que habías quitado.
+
 La CI ensaya la exportación y la restauración con una base local de Cloudflare.
 
 ## Si Nexus no responde

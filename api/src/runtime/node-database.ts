@@ -28,8 +28,11 @@ export function restoreDatabase(path: string, dump: string) {
   }
 }
 
+/** What a copy must not bring back: sessions already closed, codes already used. */
+export const temporaryTables = ['sessions', 'one_time_codes', 'passkey_challenges', 'attempts'];
+
 /** Rewrites a D1 export so that D1 can load it: every table goes after the ones it refers to. */
-export function sortDump(dump: string): string {
+export function prepareDump(dump: string): string {
   const client = new BetterSqlite(':memory:');
   try {
     client.pragma('foreign_keys = OFF');
@@ -37,7 +40,7 @@ export function sortDump(dump: string): string {
     const { tables, others } = readObjects(client);
     const statements = [...tables.keys()].flatMap((table) => [
       tables.get(table) ?? '',
-      ...readRows(client, table),
+      ...(temporaryTables.includes(table) ? [] : readRows(client, table)),
     ]);
     return `${[...statements, ...others].join(';\n')};\n`;
   } finally {

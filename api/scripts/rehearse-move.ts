@@ -7,7 +7,12 @@ import BetterSqlite from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/d1';
 import { getPlatformProxy } from 'wrangler';
 import * as schema from '../src/db/schema';
-import { openDatabase, restoreDatabase, sortDump } from '../src/runtime/node-database';
+import {
+  openDatabase,
+  prepareDump,
+  restoreDatabase,
+  temporaryTables,
+} from '../src/runtime/node-database';
 import { seedActivity, seedUser } from '../test/fixtures';
 
 const apiDirectory = join(import.meta.dirname, '..');
@@ -92,10 +97,11 @@ try {
     console.log(`${table}: ${rows.length}`);
   }
 
-  writeFileSync(restorePath, sortDump(readFileSync(exportPath, 'utf8')));
+  writeFileSync(restorePath, prepareDump(readFileSync(exportPath, 'utf8')));
   wrangler('execute', 'nexus', '--persist-to', restoredStatePath, '--file', restorePath);
   wrangler('migrations', 'apply', 'nexus', '--persist-to', restoredStatePath);
-  if (!isDeepStrictEqual(await withD1(restoredStatePath, readTables), source)) {
+  const kept = { ...source, ...Object.fromEntries(temporaryTables.map((table) => [table, []])) };
+  if (!isDeepStrictEqual(await withD1(restoredStatePath, readTables), kept)) {
     throw new Error('D1 differs after restoring the export');
   }
   console.log('Restored in D1');

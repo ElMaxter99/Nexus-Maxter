@@ -112,9 +112,7 @@ export class Repository {
   }
 
   async deploy() {
-    const previous = this.lastDeployment()?.id;
-    gh(['workflow', 'run', WORKFLOW, '--ref', BRANCH, '--repo', this.name]);
-    const started = await this.waitForDeployment(previous);
+    const started = await this.startDeployment();
     const args = ['run', 'watch', String(started.id), '--exit-status', '--compact'];
     if (spawnSync('gh', [...args, '--repo', this.name], { stdio: 'inherit' }).status !== 0) {
       throw new SetupError(
@@ -123,7 +121,15 @@ export class Repository {
     }
   }
 
-  private lastDeployment(): { id: number; html_url: string } | undefined {
+  /** A deployment left running by an interrupted setup is followed, not launched again. */
+  private async startDeployment() {
+    const last = this.lastDeployment();
+    if (last && last.status !== 'completed') return last;
+    gh(['workflow', 'run', WORKFLOW, '--ref', BRANCH, '--repo', this.name]);
+    return this.waitForDeployment(last?.id);
+  }
+
+  private lastDeployment(): { id: number; html_url: string; status: string } | undefined {
     const query = 'event=workflow_dispatch&per_page=1';
     return read(`${this.api}/actions/workflows/${WORKFLOW}/runs?${query}`).workflow_runs[0];
   }
