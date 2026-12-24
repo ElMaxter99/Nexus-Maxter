@@ -207,9 +207,9 @@ beforeEach(async () => {
     [`GET ${REPO}/commits/v1.30.0`]: change(NEW, 'feat: avisos (#5)'),
     [`GET ${REPO}/commits/${NEW}`]: change(NEW, 'feat: avisos (#5)'),
     [`GET ${REPO}/commits/${OLDER}`]: change(OLDER, 'feat: mapa (#3)'),
-    [`GET ${REPO}/git/ref/tags/v1.30.0`]: {},
-    [`GET ${REPO}/git/ref/tags/v1.0.0`]: {},
-    [`GET ${REPO}/git/ref/tags/${NEW}`]: () => failure(404),
+    [`GET ${REPO}/commits/tags%2Fv1.30.0`]: change(NEW, 'feat: avisos (#5)'),
+    [`GET ${REPO}/commits/tags%2Fv1.0.0`]: change(OLDER, 'feat: mapa (#3)'),
+    [`GET ${REPO}/commits/tags%2F${NEW}`]: () => failure(422),
     [`GET ${REPO}/actions/runs`]: {
       workflow_runs: [
         greenCi,
@@ -303,6 +303,28 @@ describe('a plan', () => {
       status: 409,
       body: { code: 'checksFailed' },
     });
+    expect(calls.some(({ url }) => url.endsWith('/dispatches'))).toBe(false);
+  });
+
+  it('takes the commit of the tag when a branch has the same name', async () => {
+    await addComponent('server');
+    await addDeployments('pre', [NEW]);
+    replies[`GET ${REPO}/commits/v1.30.0`] = change(OLDER, 'feat: mapa (#3)');
+
+    const { body } = await browser.post('/components/api/deployments/plan', {
+      environment: 'pro',
+      ref: 'v1.30.0',
+    });
+
+    expect(body).toMatchObject({ candidate: { commit: NEW, version: 'v1.30.0' }, ready: true });
+  });
+
+  it('does not go back to a version whose tag now has another commit', async () => {
+    await addComponent('server');
+    await addDeployments('pro', [OLDER, OLD]);
+    replies[`GET ${REPO}/commits/tags%2Fv1.0.0`] = change(NEW, 'feat: avisos (#5)');
+
+    expect(await goBack('pro_1')).toMatchObject({ status: 409, body: { code: 'checksFailed' } });
     expect(calls.some(({ url }) => url.endsWith('/dispatches'))).toBe(false);
   });
 
