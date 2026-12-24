@@ -54,7 +54,7 @@ Si lanzas a mano un workflow desde GitHub, GitHub no dice qué versión elegiste
 | Render | Ver qué hay en PRO, desplegar un commit y volver atrás | En Hobby conserva 5 versiones; en servicios gratuitos caducan a los 7 días |
 | npm | Leer versiones públicas, sin credencial | Publicar desde Nexus queda para el final |
 
-Render solo envía avisos automáticos en su plan Pro, así que Nexus consultará su API: cada pocos segundos durante un despliegue y cada cinco minutos el resto del tiempo. En Vercel, volver atrás pausa el despliegue automático. En Render no se pausa al hacerlo por su API, así que Nexus lo apaga justo antes; si no puede apagarlo, no vuelve atrás, y si la vuelta falla, lo deja como estaba. En ambos casos, Nexus mostrará la pausa con un botón para reanudarlo. Consultar la API de Render no despierta un servicio gratuito dormido; abrir su URL sí.
+Render solo envía avisos automáticos en su plan Pro, así que Nexus consultará su API: cada pocos segundos durante un despliegue y, el resto del tiempo, dos componentes por minuto, sin repetir ninguno antes de cinco minutos. En Vercel, volver atrás pausa el despliegue automático. En Render no se pausa al hacerlo por su API, así que Nexus lo apaga justo antes; si no puede apagarlo, no vuelve atrás, y si la vuelta falla, lo deja como estaba. En ambos casos, Nexus mostrará la pausa con un botón para reanudarlo. Consultar la API de Render no despierta un servicio gratuito dormido; abrir su URL sí.
 
 ### Cómo se identifica cada versión
 
@@ -86,7 +86,7 @@ El plan gratuito da 100.000 peticiones al día, pero solo 10 ms de CPU por petic
 | 2 | Alguna operación necesita más de 10 ms de CPU o se agota un cupo diario | Plan de pago de Cloudflare, sin cambiar código | Desde 5 USD al mes |
 | 3 | Quieres salir de Cloudflare | Raspberry Pi 3 de 1 GB | Luz y mantenimiento |
 
-Los cupos gratuitos que importan son 100.000 peticiones al día, 5 millones de filas leídas y 100.000 escritas al día, y 500 MB por base de datos. Con unos 30 componentes consultados cada cinco minutos salen unas 8.600 consultas externas al día. El registro completo de cada ejecución se queda en GitHub, así que la base crece despacio.
+Los cupos gratuitos que importan son 100.000 peticiones al día, 5 millones de filas leídas y 100.000 escritas al día, y 500 MB por base de datos. Con dos componentes por minuto salen unas 2.900 comprobaciones al día, y 30 componentes se repasan enteros cada cuarto de hora. El registro completo de cada ejecución se queda en GitHub, así que la base crece despacio.
 
 ### Pasar a la Raspberry
 

@@ -1,8 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
 import { saveConnection } from '../src/connections/connections';
-import { autoDeployPauses, deployments, environments, integrations } from '../src/db/schema';
+import {
+  autoDeployPauses,
+  components,
+  deployments,
+  environments,
+  integrations,
+  operations,
+} from '../src/db/schema';
 import { recordDeployments } from '../src/projects/deployments';
+import { refreshOldest } from '../src/projects/refresh-oldest';
 import type { Services } from '../src/services';
 import { answerCalls, type Call, failure, pem, type Reply } from './network';
 import { type Browser, createTestServices, signIn } from './support';
@@ -13,6 +21,7 @@ const API = `${GITHUB}/repos/ana/api`;
 const LIBRARY = `${GITHUB}/repos/ana/parser`;
 
 let services: Services;
+let clock: { now: Date };
 let ana: Browser;
 let calls: Call[];
 let replies: Record<string, Reply>;
@@ -63,7 +72,7 @@ async function add(projectId: string, component: object) {
 const refresh = async (id: string) => (await ana.post(`/components/${id}/refresh`)).body;
 
 beforeEach(async () => {
-  ({ services } = await createTestServices(await createTestDatabase()));
+  ({ services, clock } = await createTestServices(await createTestDatabase()));
   ana = await signIn(services, 'ana');
   const app = {
     appId: '1',
@@ -605,5 +614,81 @@ describe('libraries', () => {
     const request = { target: 'npm', packages: ['left-pad'] };
     const response = await ana.post(`/projects/${await newProject()}/components`, request);
     expect(response.status).toBe(400);
+  });
+
+  describe('the background check', () => {
+    const library = (name: string) => ({ target: 'npm', packages: [`@ana/${name}`] });
+    const wait = (minutes: number) => {
+      clock.now = new Date(clock.now.getTime() + minutes * 60_000);
+    };
+
+    async function round() {
+      calls.length = 0;
+      await refreshOldest(services);
+      return new Set(
+        calls.map(({ url }) => url).filter((url) => url.includes('registry.npmjs.org')),
+      ).size;
+    }
+
+    it('waits five minutes between checks of a component', async () => {
+      const id = await add(await newProject(), library('parser'));
+      await refresh(id);
+      wait(4);
+      expect(await round()).toBe(0);
+      wait(1);
+      expect(await round()).toBe(1);
+      expect(await round()).toBe(0);
+    });
+
+    it('reaches every component even when all of them fail', async () => {
+      const project = await newProject();
+      const id = await add(project, library('parser'));
+      const copies = ['uno', 'dos', 'tres', 'cuatro'].map((name) => ({
+        id: name,
+        userId: 'ana-id',
+        projectId: project,
+        name,
+        repository: 'ana/parser',
+        target: 'npm' as const,
+        externalId: `@ana/${name}`,
+        createdAt: clock.now,
+      }));
+      await services.database.insert(components).values(copies);
+      await services.database
+        .insert(environments)
+        .values(
+          copies.map((copy) => ({ userId: 'ana-id', componentId: copy.id, name: 'pro' as const })),
+        );
+      await services.database.update(environments).set({ checkedAt: null });
+      vi.stubGlobal('fetch', async () => new Response('', { status: 503 }));
+      for (let minute = 0; minute < 3; minute += 1) {
+        await refreshOldest(services);
+        wait(1);
+      }
+      const checked = await services.database.select().from(environments);
+      expect(checked).toHaveLength(5);
+      expect(checked.every(({ checkFailure }) => checkFailure !== null)).toBe(true);
+      expect(checked.some(({ componentId }) => componentId === id)).toBe(true);
+    });
+
+    it('gives way to a running deployment', async () => {
+      const id = await add(await newProject(), library('parser'));
+      wait(10);
+      await services.database.insert(operations).values({
+        id: 'op-1',
+        userId: 'ana-id',
+        componentId: id,
+        environment: 'pro',
+        kind: 'deploy',
+        method: 'workflow',
+        trigger: 'manual',
+        commit: 'c1',
+        title: '',
+        status: 'running',
+        stages: [],
+        createdAt: clock.now,
+      });
+      expect(await round()).toBe(0);
+    });
   });
 });
