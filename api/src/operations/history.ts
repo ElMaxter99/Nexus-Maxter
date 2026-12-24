@@ -55,8 +55,10 @@ export async function readVersion(
   name: EnvironmentName,
   number: number,
 ) {
-  const { component, versions } = await readVersions(services, userId, componentId, name);
-  const version = versions.find((candidate) => candidate.number === number);
+  const { component, releases, versions } = await readVersions(services, userId, componentId, name);
+  // Going back to a version deploys it again with a newer number, but its old address still leads to it.
+  const release = releases.find((candidate) => candidate.number === number);
+  const version = versions.find(({ commit }) => commit === release?.commit);
   if (!version) throw new Problem('notFound');
   const { notes, failure } = await collectNotes(services, component, [version]);
   const { repository } = component;
@@ -86,7 +88,7 @@ async function readVersions(
     environment.deployedCommit,
     services.now(),
   );
-  return { component, environment, versions };
+  return { component, environment, releases, versions };
 }
 
 async function collectNotes(services: Services, component: Component, versions: Version[]) {

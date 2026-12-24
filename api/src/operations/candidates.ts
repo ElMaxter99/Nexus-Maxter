@@ -14,7 +14,12 @@ export async function listCandidates(
   componentId: string,
   name: EnvironmentName,
 ): Promise<Candidate[]> {
-  const { component, environment } = await getEnvironment(services, userId, componentId, name);
+  const { component, environment, environments } = await getEnvironment(
+    services,
+    userId,
+    componentId,
+    name,
+  );
   const token = await readToken(services, component);
   const tags = (await listVersionTags(token, component.repository)).sort((one, other) =>
     semver.rcompare(one.name, other.name),
@@ -24,8 +29,9 @@ export async function listCandidates(
       .slice(0, MAX_TAGS)
       .map(({ name: version, commit }) => ({ ref: version, version, commit, title: '' }));
   }
-  if (!environment.branch) return [];
-  const commits = await listBranchCommits(token, component.repository, environment.branch);
+  const branch = environment.branch ?? environments.find((other) => other.name === 'pro')?.branch;
+  if (!branch) return [];
+  const commits = await listBranchCommits(token, component.repository, branch);
   return commits.map(({ commit, title }) => {
     const version = tags.find((tag) => tag.commit === commit)?.name ?? null;
     return { ref: version ?? commit, version, commit, title };

@@ -264,7 +264,7 @@ export class ComponentPage {
     const pro = environments.find(({ name }) => name === 'pro');
     const pre = environments.find(({ name }) => name === 'pre');
     if (pro?.state.kind !== 'pending' && pro?.state.kind !== 'diverged') return undefined;
-    const source = pre ? (pre.branch ?? 'PRE') : pro.branch;
+    const source = pre?.deployed ? (pre.branch ?? 'PRE') : pro.branch;
     const changes = plural(pro.state.commits, 'cambio', 'cambios');
     return `${source} va ${changes} por delante de PRO`;
   });
@@ -287,7 +287,6 @@ export class ComponentPage {
   protected settle() {
     this.release.set(undefined);
     void this.activity.load();
-    void this.versions.load();
     void this.refresh();
   }
 
@@ -295,6 +294,7 @@ export class ComponentPage {
     return this.refresher.refresh([this.id()], (component) => {
       this.component.set(component);
       void this.pending.load();
+      void this.versions.load();
     });
   }
 
@@ -310,7 +310,10 @@ export class ComponentPage {
     if (promotes !== (name === 'pre')) return undefined;
     const next = promotes ? deployed : available;
     const ref = next?.version ?? next?.commit;
-    if (!next || !ref || state.kind === 'running') return undefined;
+    const busy = this.activity
+      .value()
+      ?.operations.some(({ status, environment }) => status === 'running' && environment === 'pro');
+    if (!next || !ref || busy || state.kind === 'running') return undefined;
     return {
       label: promotes ? 'Pasar a PRO' : `Desplegar ${next.version ?? shortCommit(ref)}`,
       purpose: promotes ? ('promote' as const) : ('deploy' as const),

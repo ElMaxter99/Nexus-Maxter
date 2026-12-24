@@ -18,15 +18,20 @@ import {
 import { saveMailSettings } from '../../api/src/mail/settings';
 import { serveWeb } from '../../api/src/runtime/node-assets';
 import { openDatabase } from '../../api/src/runtime/node-database';
+import { runScheduledWork } from '../../api/src/scheduled-work';
 import { authenticatorCode } from '../../api/src/security/authenticator';
 import { createServices } from '../../api/src/services';
 import { answerProviders } from './providers';
 import { configureIntegrations, openShop } from './shop';
+import { Simulator } from './simulator';
 
 const port = Number(process.env['PORT'] ?? 4310);
 const outbox = new Map<string, string>();
 
-answerProviders((address, text) => outbox.set(address, /\b\d{6}\b/.exec(text)?.[0] ?? ''));
+const simulator = process.env['PROVIDERS'] === 'simulator' ? new Simulator() : undefined;
+
+if (simulator) globalThis.fetch = simulator.answer;
+else answerProviders((address, text) => outbox.set(address, codeIn(text)));
 
 const services = await createServices(
   {
@@ -158,13 +163,42 @@ app.patch('/test/schedules/:userId', async (context) => {
 app.get('/test/authenticator/:secret', async (context) =>
   context.text(await currentCode(context.req.param('secret'))),
 );
-app.get('/test/mail/:address', (context) =>
-  context.text(outbox.get(context.req.param('address')) ?? ''),
+app.get('/test/mail/:address', (context) => {
+  const address = context.req.param('address');
+  const [last] = simulator?.mailsTo(address).slice(-1) ?? [];
+  return context.text(last ? codeIn(last.text) : (outbox.get(address) ?? ''));
+});
+app.get('/test/mails/:address', (context) =>
+  context.json(simulator?.mailsTo(context.req.param('address')) ?? []),
 );
+app.patch('/test/shops/:owner', async (context) => {
+  Object.assign(
+    simulator?.shop(context.req.param('owner')).settings ?? {},
+    await context.req.json(),
+  );
+  return context.body(null, 204);
+});
+app.post('/test/shops/:owner/previews', (context) => {
+  simulator?.shop(context.req.param('owner')).pushPreview();
+  return context.body(null, 204);
+});
+app.post('/test/schedules/:userId/due', async (context) => {
+  const due = services.now();
+  await services.database
+    .update(schedules)
+    .set({ nextRunAt: due, attemptAt: due })
+    .where(eq(schedules.userId, context.req.param('userId')));
+  await runScheduledWork(services);
+  return context.body(null, 204);
+});
 app.all('*', (context) => web.fetch(context.req.raw, context.env));
 
 const web = serveWeb(createApp(services));
 serve({ fetch: app.fetch, port });
+
+function codeIn(text: string) {
+  return /\b\d{6}\b/.exec(text)?.[0] ?? '';
+}
 
 function currentCode(secret: string) {
   return authenticatorCode(secret, Math.floor(Date.now() / 30_000));

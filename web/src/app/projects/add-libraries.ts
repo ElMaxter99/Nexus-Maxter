@@ -1,7 +1,8 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import type { Connection } from '../connections/providers';
-import { Api } from '../core/api';
+import { Api, ApiProblem } from '../core/api';
+import { SessionStore } from '../core/session';
 import { plural, problemText } from '../core/text';
 import { Toasts } from '../core/toasts';
 import { Page } from '../shell/page';
@@ -129,11 +130,13 @@ export class AddLibraries {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
+  private readonly session = inject(SessionStore);
   readonly projectId = input.required<string>();
   protected readonly chosen = signal<ReadonlySet<string>>(new Set());
   protected readonly statuses = signal<Record<string, Status> | undefined>(undefined);
   protected readonly problems = signal<Record<string, string>>({});
   protected readonly adding = signal(false);
+  private left = false;
   private readonly projectName = signal('Proyecto');
   protected readonly back = computed(() => ({
     path: `/projects/${this.projectId()}`,
@@ -152,7 +155,7 @@ export class AddLibraries {
       project.components.filter(({ target }) => target === 'npm').map(({ name }) => name),
     );
     const packages = await this.api.get<string[]>('/connections/npm/packages');
-    const missing = packages.filter((name) => !present.has(name));
+    const missing = packages.filter((name) => !present.has(name.replace(`@${account}/`, '')));
     this.chosen.set(new Set(missing));
     return { account, packages: missing };
   });
@@ -163,6 +166,12 @@ export class AddLibraries {
   protected readonly done = computed(
     () => Object.values(this.statuses() ?? {}).filter((status) => status === 'ok').length,
   );
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.left = true;
+    });
+  }
 
   protected toggle(name: string) {
     const chosen = new Set(this.chosen());
@@ -179,7 +188,10 @@ export class AddLibraries {
     if (this.adding() || !this.chosen().size) return;
     this.statuses.set({});
     this.adding.set(true);
-    for (const name of this.names()) await this.addOne(name);
+    for (const name of this.names()) {
+      if (this.left) return;
+      await this.addOne(name);
+    }
     this.adding.set(false);
     await this.leaveWhenComplete();
   }
@@ -198,6 +210,7 @@ export class AddLibraries {
       await this.api.post(`${this.back().path}/components`, { target: 'npm', packages: [name] });
       this.mark(name, 'ok');
     } catch (error) {
+      if (error instanceof ApiProblem && error.code === 'signedOut') return this.session.forget();
       this.mark(name, 'bad');
       this.problems.update((problems) => ({ ...problems, [name]: problemText(error, 'npm') }));
     }
@@ -208,7 +221,7 @@ export class AddLibraries {
   }
 
   private async leaveWhenComplete() {
-    if (this.done() < this.chosen().size) return;
+    if (this.left || this.done() < this.chosen().size) return;
     this.toasts.show(plural(this.done(), 'librería añadida', 'librerías añadidas'));
     await this.router.navigateByUrl(this.back().path);
   }

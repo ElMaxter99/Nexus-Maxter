@@ -5,6 +5,7 @@ import { type AppSecret, Authenticator } from '../access/authenticator';
 import { RecoveryCodes } from '../access/recovery-codes';
 import { Api } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
+import { focusPage } from '../core/focus';
 import { Page } from '../shell/page';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
@@ -75,7 +76,9 @@ export class ChangeApp {
           code: this.code(),
         }),
       );
-      if (result !== cancelled) this.recoveryCodes.set(result.recoveryCodes);
+      if (result === cancelled) return;
+      this.recoveryCodes.set(result.recoveryCodes);
+      focusPage();
     });
   }
 

@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { Router, RouterLink } from '@angular/router';
 import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
+import { SessionStore } from '../core/session';
 import { Toasts } from '../core/toasts';
 import { Page } from '../shell/page';
 import { Field } from '../ui/field';
@@ -193,6 +194,7 @@ export class DeployPage {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
+  private readonly session = inject(SessionStore);
   private readonly confirmation = inject(Confirmation);
 
   readonly id = input.required<string>();
@@ -375,7 +377,7 @@ export class DeployPage {
       if (newest) await this.check();
       else this.checking.set(false);
     } catch (error) {
-      if (request === this.request) this.fail(error);
+      if (request === this.request) await this.fail(error);
     }
   }
 
@@ -407,11 +409,12 @@ export class DeployPage {
       this.checking.set(false);
       this.watch();
     } catch (error) {
-      if (request === this.request) this.fail(error);
+      if (request === this.request) await this.fail(error);
     }
   }
 
-  private fail(error: unknown) {
+  private async fail(error: unknown) {
+    if (error instanceof ApiProblem && error.code === 'signedOut') return this.session.forget();
     this.plan.set(undefined);
     this.failure.set(error);
     this.checking.set(false);

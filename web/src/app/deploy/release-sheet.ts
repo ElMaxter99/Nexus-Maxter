@@ -43,7 +43,7 @@ const actions = {
   selector: 'nx-release-sheet',
   imports: [Badge, Checks, Dialog, Dot, EnvironmentTag, Field, Icon, Note],
   template: `
-    <nx-dialog [label]="heading()" (closed)="closed.emit()">
+    <nx-dialog [label]="heading()" (closed)="closed.emit(followed())">
       <form (submit)="$event.preventDefault(); launch()">
         <div class="identity-row">
           <h2 class="lines">{{ heading() }}</h2>
@@ -67,7 +67,7 @@ const actions = {
             <strong class="mono">{{ current() }}</strong>
           </p>
           <div class="actions">
-            <button class="button" type="button" (click)="closed.emit()">Cancelar</button>
+            <button class="button" type="button" (click)="closed.emit(undefined)">Cancelar</button>
             <button class="button primary grow" type="button" (click)="compile()">
               Compilar y desplegar
             </button>
@@ -153,7 +153,7 @@ const actions = {
             <span class="skeleton half-block" aria-label="Cargando"></span>
           }
           <div class="actions">
-            <button class="button" type="button" (click)="closed.emit()">Cancelar</button>
+            <button class="button" type="button" (click)="closed.emit(undefined)">Cancelar</button>
             @if (problem() || (plan() && !plan()!.ready)) {
               <button class="button primary grow" type="button" (click)="prepare()">
                 <nx-icon name="retry" [size]="18" />
@@ -184,7 +184,8 @@ export class ReleaseSheet {
 
   readonly component = input.required<ComponentDetails>();
   readonly release = input.required<Release>();
-  readonly closed = output<void>();
+  /** With the operation it was following, for its page to do it from then on. */
+  readonly closed = output<string | undefined>();
   readonly finished = output<void>();
 
   private readonly rebuild = signal(false);
@@ -241,6 +242,9 @@ export class ReleaseSheet {
   );
   protected readonly allowed = computed(
     () => this.plan()?.ready && (this.environment() === 'pre' || this.typed().trim() === 'PRO'),
+  );
+  protected readonly followed = computed(() =>
+    this.operation()?.status === 'running' ? this.operation()?.id : undefined,
   );
   protected readonly stages = computed(() => this.operation()?.stages ?? []);
   protected readonly stagesDone = computed(
