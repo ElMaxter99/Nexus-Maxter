@@ -1,5 +1,6 @@
 import { and, eq, gt, lte } from 'drizzle-orm';
 import { type codePurposes, oneTimeCodes, users } from '../db/schema';
+import { Problem } from '../http/problem';
 import { codeMessage, invitationMessage, type Message } from '../mail/messages';
 import { sendMail } from '../mail/settings';
 import { randomDigits } from '../security/random';
@@ -40,6 +41,7 @@ export async function mailCode(
   purpose: CodePurpose,
   client: { device: string; place: string | null },
 ) {
+  if (!user.email) return;
   const [current] = await services.database
     .select()
     .from(oneTimeCodes)
@@ -97,6 +99,7 @@ async function deliver(
   minutes: number,
   message: (code: string, expiresAt: Date) => Message,
 ) {
+  if (!user.email) throw new Problem('forbidden');
   await sendMail(services, user.email, async () => {
     const { code, expiresAt } = await createCode(services, user.id, purpose, {
       minutes,

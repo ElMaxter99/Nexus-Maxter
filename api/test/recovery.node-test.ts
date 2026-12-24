@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import BetterSqlite from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createCode } from '../src/auth/codes';
 import { openSession } from '../src/auth/sessions';
@@ -24,6 +25,46 @@ beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'nexus-recovery-'));
 });
 afterEach(() => rmSync(directory, { recursive: true, force: true }));
+
+function createAccounts(path: string, ...accounts: string[]) {
+  return execFileSync(
+    join(apiDirectory, '../node_modules/.bin/tsx'),
+    [join(apiDirectory, 'scripts/create-accounts.ts'), ...accounts, '--sqlite', path],
+    { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, ACCESS_KEY: btoa('a'.repeat(32)) } },
+  );
+}
+
+describe('the first accounts', () => {
+  it('leave the superadmin without email, and can be repeated', async () => {
+    const path = join(directory, 'nexus.sqlite');
+    createAccounts(path, '--superadmin', 'root', '--user', 'ana=ana@example.com');
+    const output = createAccounts(path, '--superadmin', 'root', '--reset');
+
+    const database = openDatabase(path);
+    const accounts = await database
+      .select({ username: users.username, email: users.email, role: users.role })
+      .from(users)
+      .orderBy(users.username);
+    expect(accounts).toEqual([
+      { username: 'ana', email: 'ana@example.com', role: 'user' },
+      { username: 'root', email: null, role: 'superadmin' },
+    ]);
+    const { services, clock } = await createTestServices(database);
+    clock.now = new Date();
+    const code = /Code: (\d{6})/.exec(output)?.[1];
+    const login = await new Browser(services).post('/auth/code/login', {
+      identifier: 'root',
+      code,
+    });
+    expect(login.body).toEqual({ stage: 'setup' });
+    database.close();
+  });
+
+  it('need an email for a user', () => {
+    const path = join(directory, 'nexus.sqlite');
+    expect(() => createAccounts(path, '--superadmin', 'root', '--user', 'ana')).toThrow();
+  });
+});
 
 describe('a superadmin without second factor', () => {
   it('gets back in with a new code, and only that account changes', async () => {
@@ -59,14 +100,7 @@ describe('a superadmin without second factor', () => {
       });
     }
 
-    const output = execFileSync(
-      join(apiDirectory, '../node_modules/.bin/tsx'),
-      [
-        join(apiDirectory, 'scripts/create-accounts.ts'),
-        ...['--superadmin', 'root=root@example.com', '--reset', '--sqlite', path],
-      ],
-      { encoding: 'utf8', env: { ...process.env, ACCESS_KEY: btoa('a'.repeat(32)) } },
-    );
+    const output = createAccounts(path, '--superadmin', 'root=root@example.com', '--reset');
 
     for (const table of [passwords, authenticatorApps, passkeys, sessions]) {
       const rows = await database.select({ userId: table.userId }).from(table);
@@ -95,6 +129,31 @@ describe('a superadmin without second factor', () => {
     });
     database.close();
   });
+});
+
+it('keeps accounts and what hangs from them when the email becomes optional', () => {
+  const client = new BetterSqlite(':memory:');
+  client.pragma('foreign_keys = ON');
+  const migrations = readdirSync(join(apiDirectory, 'migrations')).filter((name) =>
+    name.endsWith('.sql'),
+  );
+  const apply = (name: string) =>
+    client.exec(readFileSync(join(apiDirectory, 'migrations', name), 'utf8'));
+  const position = migrations.indexOf('0010_optional_email.sql');
+  migrations.slice(0, position).forEach(apply);
+  client.exec(`insert into users (id, username, email, role, status, created_at)
+      values ('ana-id', 'ana', 'ana@example.com', 'user', 'active', 1);
+    insert into projects (user_id, id, name, created_at) values ('ana-id', 'p', 'Tienda', 1);`);
+  apply('0010_optional_email.sql');
+
+  expect(client.prepare('select username, email from users').all()).toEqual([
+    { username: 'ana', email: 'ana@example.com' },
+  ]);
+  expect(client.prepare('select name from projects').all()).toEqual([{ name: 'Tienda' }]);
+  const repeated = `insert into users (id, username, email, role, status, created_at)
+    values ('eva-id', 'eva', 'ana@example.com', 'user', 'active', 1)`;
+  expect(() => client.exec(repeated)).toThrow('UNIQUE');
+  client.close();
 });
 
 it('sorts an export so that every table goes after the ones it refers to', () => {

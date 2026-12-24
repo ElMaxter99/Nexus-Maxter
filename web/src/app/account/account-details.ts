@@ -2,7 +2,7 @@ import type { FactorMethod, Role } from '../core/session';
 
 export type AccountDetails = {
   username: string;
-  email: string;
+  email: string | null;
   role: Role;
   secondFactor: 'app' | 'email' | null;
   passwordChangedAt: string | null;

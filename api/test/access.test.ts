@@ -130,6 +130,37 @@ describe('first access', () => {
     expect((await browser.post('/auth/setup/email')).body).toEqual({ code: 'forbidden' });
   });
 
+  it('works without email for a superadmin, who is never offered a mailed code', async () => {
+    await configureMail(services);
+    const id = await addUser(services, 'root', { role: 'superadmin', email: null });
+    const { code } = await createCode(services, id, 'access', { minutes: 60, provesEmail: false });
+    await browser.post('/auth/code/login', { identifier: 'root', code });
+    await browser.put('/auth/password', PASSWORD);
+
+    const login = { identifier: 'root', proof: PROOF };
+    expect((await browser.post('/auth/password/login', login)).body).toEqual({ stage: 'setup' });
+    const { body } = await browser.post('/auth/setup/app');
+    const activation = await browser.post('/auth/setup/app/activate', {
+      code: await appCode(body.secret),
+    });
+    expect(activation.body.stage).toBe('active');
+    expect((await browser.get('/account')).body).toMatchObject({
+      email: null,
+      confirmationMethods: ['app', 'recovery'],
+    });
+
+    expect((await browser.post('/auth/password/login', login)).body).toEqual({
+      stage: 'secondFactor',
+    });
+    expect((await browser.get('/auth/session')).body.methods).toEqual(['app', 'recovery']);
+    expect((await browser.post('/auth/second-factor/email')).status).toBe(403);
+    expect((await requestCode('root')).status).toBe(202);
+    expect(outbox).toEqual([]);
+
+    await removeSecondFactor(services.database, id);
+    expect((await browser.post('/auth/password/login', login)).body).toEqual({ stage: 'setup' });
+  });
+
   it('keeps the printed code when mail is not ready', async () => {
     const { services: unconfigured, settled: done } = await createTestServices(
       await createTestDatabase(),

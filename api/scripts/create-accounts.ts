@@ -7,7 +7,7 @@ import { Hasher } from '../src/security/hashing';
 import { randomDigits } from '../src/security/random';
 import { d1Executor, type Execute, quote } from './wrangler';
 
-type Account = { username: string; email: string; role: 'superadmin' | 'user' };
+type Account = { username: string; email: string | null; role: 'superadmin' | 'user' };
 
 const { values } = parseArgs({
   options: {
@@ -21,7 +21,7 @@ const { values } = parseArgs({
 const accessKey = process.env['ACCESS_KEY'];
 if (!values.superadmin || !accessKey) {
   console.error(
-    'ACCESS_KEY=… npm run accounts:create -w api -- --superadmin name=email [--user name=email] [--reset] [--sqlite path | --remote]',
+    'ACCESS_KEY=… npm run accounts:create -w api -- --superadmin name[=email] [--user name=email] [--reset] [--sqlite path | --remote]',
   );
   process.exit(1);
 }
@@ -44,17 +44,22 @@ for (const account of accounts) {
 
 function parseAccount(value: string, role: Account['role']): Account {
   const [username, email] = value.split(/=(.*)/);
-  return { username: accountName.parse(username), email: accountEmail.parse(email), role };
+  const withoutEmail = role === 'superadmin' && !email;
+  return {
+    username: accountName.parse(username),
+    email: withoutEmail ? null : accountEmail.parse(email),
+    role,
+  };
 }
 
 function createAccount(execute: Execute, { username, email, role }: Account): string {
   execute(
     `insert into users (id, username, email, role, status, created_at)
-     values (${quote(crypto.randomUUID())}, ${quote(username)}, ${quote(email)}, ${quote(role)}, 'invited', ${Date.now()})
+     values (${quote(crypto.randomUUID())}, ${quote(username)}, ${email ? quote(email) : 'null'}, ${quote(role)}, 'invited', ${Date.now()})
      on conflict do nothing`,
   );
   const [user] = execute(
-    `select id from users where username = ${quote(username)} and email = ${quote(email)}
+    `select id from users where username = ${quote(username)} ${email ? `and email = ${quote(email)}` : ''}
      and role = ${quote(role)} and status <> 'disabled'`,
   );
   if (!user) throw new Error(`Another account already uses the name or email of ${username}`);

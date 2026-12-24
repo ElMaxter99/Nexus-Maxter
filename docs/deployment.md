@@ -51,13 +51,13 @@ Después, *Actions → Desplegar Nexus → Run workflow*. Al terminar, el resume
 
 ### 4. Primeras cuentas
 
-En la terminal del paso 2, con dos correos distintos:
+En la terminal del paso 2:
 
 ```bash
-npm run accounts:create -- --superadmin <nombre>=<correo> --user <nombre>=<correo> --remote
+npm run accounts:create -- --superadmin <nombre> --user <nombre>=<correo> --remote
 ```
 
-Los correos van directos a la base de datos y no pasan por el repositorio ni por GitHub. El comando muestra el código del superadmin, que vale 24 horas y un solo uso.
+El superadmin puede llevar correo, con `<nombre>=<correo>`, distinto del correo del usuario. Sin él no recibe códigos: si olvida la contraseña, se recupera repitiendo el comando con `--reset`. Los correos van directos a la base de datos y no pasan por el repositorio ni por GitHub. El comando muestra el código del superadmin, que vale 24 horas y un solo uso.
 
 Abre `https://nexus.<subdominio>.workers.dev/code?user=<nombre>`, con el nombre del superadmin, escribe ese código, define la contraseña y configura la app de autenticación. Si lo dejas a medias, repite el comando y entra con el código nuevo.
 
@@ -76,9 +76,9 @@ Como superadmin, en *Correo*:
 
 Sin dominio, Resend solo envía a la dirección de tu propia cuenta de Resend, así que no sirve para el usuario. El puerto 25 no funciona: Cloudflare lo bloquea.
 
-1. Pulsa *Enviar prueba*. Llega al correo del superadmin.
+1. Pulsa *Enviar prueba*. Llega al correo del superadmin o, si no tiene, al remitente.
 2. Si llega, pulsa *Guardar*.
-3. Cierra la sesión y pide un código para el usuario. Al recibirlo y entrar, quedan probados los dos correos.
+3. Cierra la sesión y pide un código para el usuario. Al recibirlo y entrar, queda probado también el correo del usuario.
 
 ## Comprobar la tarea de cada minuto
 
@@ -152,6 +152,7 @@ Los proyectos que despliega Nexus siguen funcionando aunque Nexus esté caído.
 | Qué se pierde | Qué hacer |
 | --- | --- |
 | El segundo factor de un usuario | Como superadmin, en *Usuarios*, restablecerlo |
+| La contraseña del superadmin sin correo | Repetir el comando del paso 4 con `--reset`, como en la fila siguiente |
 | El segundo factor del superadmin | Entrar con un código de recuperación. Si tampoco quedan, repetir el comando del paso 4 con `--reset`, que borra su contraseña, su segundo factor, sus passkeys y sus sesiones, y da un código nuevo |
 | `CREDENTIALS_KEY` | Guardar otra con `wrangler secret put`. El superadmin entra con un código de recuperación y vuelve a configurar su app, el correo y las integraciones. Quien use la app necesita también un código de recuperación, o que el superadmin le restablezca el segundo factor. Después, cada usuario vuelve a conectar sus cuentas. Los proyectos y el historial se conservan |
 | `ACCESS_KEY` | Guardar otra y repetir el comando del paso 4 con la clave nueva y `--reset`. Los demás usuarios entran con un código por correo y restablecen su contraseña |
