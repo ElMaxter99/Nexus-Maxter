@@ -155,6 +155,7 @@ export function accountRoutes(services: Services) {
     const { code } = await readBody(context, z.object({ code: digits }));
     const recoveryCodes = await activateApp(services, session.userId, code);
     if (!recoveryCodes) throw new Problem('invalidCode');
+    await closeSessions(services, session.userId, session.id);
     return context.json({ recoveryCodes });
   });
 
@@ -162,6 +163,7 @@ export function accountRoutes(services: Services) {
     const session = context.get('session');
     requireRecent(services, session);
     await useEmail(services, session.user);
+    await closeSessions(services, session.userId, session.id);
     return context.body(null, 204);
   });
 
