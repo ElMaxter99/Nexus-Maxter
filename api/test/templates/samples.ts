@@ -50,40 +50,40 @@ export const samples = {
   },
 } satisfies Record<string, { repository: RepositorySnapshot; settings: unknown }>;
 
-export const currentPre = `name: "🚀 Deploy PRE (staging → test)"
+export const currentPre = `name: Deploy to staging
 on:
   push:
-    branches: [staging]
+    branches: [develop]
   workflow_dispatch:
     inputs:
       ref:
-        description: 'Tag, branch or commit to deploy to PRE'
+        description: 'Version to deploy'
         required: true
-        default: staging
+        default: develop
         type: string
 jobs:
   deploy:
-    runs-on: [self-hosted, pi, pre]
+    runs-on: [self-hosted, pre]
     steps:
       - run: echo "\${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io --password-stdin
       - run: ./cleanup.sh
         env:
-          GH_TOKEN: \${{ secrets.GHCR_CLEANUP_TOKEN }}
+          GH_TOKEN: \${{ secrets.REGISTRY_TOKEN }}
 `;
 
-export const currentPro = `name: "🟢 Deploy PROD (tag → producción)"
+export const currentPro = `name: Deploy to production
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing tag to deploy (vX.Y.Z)'
+        description: 'Tag to deploy'
         required: true
         type: string
 jobs:
   deploy:
-    runs-on: [self-hosted, pi, prod]
+    runs-on: [self-hosted, prod]
     steps:
       - run: ./deploy.sh
 `;
@@ -96,7 +96,7 @@ on:
         required: true
         default: prod
         type: choice
-        options: [prod, pre, both]
+        options: [prod, all]
 jobs:
   release:
     runs-on: ubuntu-latest

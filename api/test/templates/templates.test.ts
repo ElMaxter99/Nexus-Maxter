@@ -172,7 +172,7 @@ describe('proposal', () => {
       pre: { file: 'deploy-pre.yml', input: 'ref', accepts: 'ref' },
       pro: { file: 'deploy-prod.yml', input: 'tag', accepts: 'tag' },
     });
-    expect(proposal.secrets).toEqual([{ name: 'GHCR_CLEANUP_TOKEN', environment: null }]);
+    expect(proposal.secrets).toEqual([{ name: 'REGISTRY_TOKEN', environment: null }]);
   });
 
   it('leaves an environment without workflow when the kept one cannot be launched', async () => {

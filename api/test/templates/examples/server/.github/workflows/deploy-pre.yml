@@ -1,4 +1,4 @@
-# Nexus · server@1 · 76bd89b988c8f66e
+# Nexus · server@1 · 3d2a90327d1aefcf
 name: Desplegar PRE
 on:
   push:
@@ -75,7 +75,6 @@ jobs:
     needs: build
     runs-on:
       - self-hosted
-      - pi
       - pre
     timeout-minutes: 20
     permissions:
