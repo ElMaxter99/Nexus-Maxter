@@ -60,6 +60,7 @@ export const routes: Routes = [
       },
       {
         path: 'second-factor',
+        canActivate: [inStage('setup', 'user')],
         title: 'Segundo factor',
         loadComponent: () => import('./access/setup-factor').then((file) => file.SetupFactor),
       },

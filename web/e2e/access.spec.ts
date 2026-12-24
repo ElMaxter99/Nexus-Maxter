@@ -136,6 +136,22 @@ test('an invited person sets a password and the authenticator', async ({ nexus, 
   await expect(page.getByRole('heading', { name: 'Tu cuenta' })).toBeVisible();
 });
 
+test('an invited superadmin goes straight to the authenticator', async ({ nexus, page }) => {
+  const { username } = await nexus.account({ username: 'admin', role: 'superadmin' });
+  await page.goto(`/code?user=${username}`);
+  await page.getByLabel('Código').fill(await nexus.mailed(username));
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByText('1 de 2')).toBeVisible();
+  await page.getByLabel('Contraseña nueva', { exact: true }).fill(PASSWORD);
+  await page.getByLabel('Repetir contraseña', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Siguiente' }).click();
+
+  await expect(page.getByRole('heading', { name: 'App de autenticación' })).toBeVisible();
+  await expect(page.getByText('2 de 2')).toBeVisible();
+  await page.goto('/setup/second-factor');
+  await expect(page).toHaveURL(/\/setup\/app$/);
+});
+
 test('says when too many attempts block the account', async ({ nexus, page }) => {
   await page.route('**/api/auth/password/login', (route) =>
     route.fulfill({ status: 429, json: { code: 'tooManyAttempts', retryAfterSeconds: 872 } }),

@@ -116,7 +116,7 @@ Lo que se pierde al salir es la recuperación de la base a cualquier momento de 
 ## Acceso y permisos
 
 - **Entrada:** cuenta propia de Nexus, con usuario o correo y contraseña, o con un código de un solo uso enviado al correo. No hay registro público. Desplegar en PRO pide de nuevo el código si han pasado más de 12 horas desde la entrada.
-- **Segundo factor:** app de autenticación o código por correo, con códigos de recuperación.
+- **Segundo factor:** app de autenticación o código por correo, con códigos de recuperación. Un superadmin configura siempre la app, para poder entrar aunque falle el correo.
 - **Contraseña:** el navegador hace el cálculo pesado que la protege y el servidor guarda solo un resumen con clave. Así cabe en los 10 ms del plan gratuito, y una copia robada de la base no la revela.
 - **Intentos:** cinco fallos seguidos bloquean la entrada 15 minutos desde esa conexión. Las respuestas son iguales exista o no la cuenta, y los códigos se usan una sola vez.
 - **Superadmin:** gestiona usuarios, integraciones y correo. No ve los proyectos ni las credenciales de los demás.

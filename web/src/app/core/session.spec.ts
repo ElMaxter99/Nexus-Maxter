@@ -37,6 +37,15 @@ describe('homeOf', () => {
       }),
       '/setup/app',
     ],
+    [
+      session({
+        stage: 'setup',
+        user: superadmin,
+        missing: { password: false, secondFactor: true },
+        emailVerified: true,
+      }),
+      '/setup/app',
+    ],
   ])('sends %j to %s', (current, path) => {
     expect(homeOf(current)).toBe(path);
   });

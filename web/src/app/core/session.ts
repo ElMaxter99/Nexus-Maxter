@@ -75,7 +75,9 @@ export function homeOf(session: Session | null) {
       return '/new-password';
     case 'setup':
       if (session.missing?.password) return '/setup/password';
-      return session.emailVerified ? '/setup/second-factor' : '/setup/app';
+      return session.emailVerified && session.user.role === 'user'
+        ? '/setup/second-factor'
+        : '/setup/app';
     case 'active':
       return session.user.role === 'superadmin' ? '/users' : '/account';
     default:

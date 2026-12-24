@@ -85,6 +85,7 @@ export async function activateApp(services: Services, userId: string, code: stri
 }
 
 export async function useEmail({ database }: Services, user: User) {
+  if (user.role === 'superadmin') throw new Problem('forbidden');
   if (!user.emailVerifiedAt) throw new Problem('emailNotVerified');
   await removeSecondFactor(database, user.id);
   await database.update(users).set({ secondFactor: 'email' }).where(eq(users.id, user.id));
