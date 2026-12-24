@@ -1,5 +1,6 @@
 import { computed, inject, signal } from '@angular/core';
 import { Api, ApiProblem } from '../core/api';
+import { Confirmation, cancelled } from '../core/confirmation';
 import { SessionStore } from '../core/session';
 import type { EnvironmentWorkflows, PullRequest, SetupRequest } from './setup';
 
@@ -10,6 +11,7 @@ type Result = { pullRequest: PullRequest | null; environments: EnvironmentWorkfl
 export class PullRequestTask {
   private readonly api = inject(Api);
   private readonly session = inject(SessionStore);
+  private readonly confirmation = inject(Confirmation);
 
   readonly phase = signal<Phase>('idle');
   readonly failure = signal<unknown>(undefined);
@@ -32,9 +34,9 @@ export class PullRequestTask {
 
   async run(request: SetupRequest, finish?: (workflows: EnvironmentWorkflows) => Promise<unknown>) {
     this.failure.set(undefined);
-    this.phase.set('branch');
     try {
-      await this.api.post('/setup/branch', request);
+      const branch = await this.confirmation.guard(() => this.createBranch(request));
+      if (branch === cancelled) return;
       this.phase.set('pullRequest');
       const result = await this.api.post<Result>('/setup/pull-request', request);
       this.pullRequest.set(result.pullRequest);
@@ -44,6 +46,17 @@ export class PullRequestTask {
     } catch (error) {
       if (error instanceof ApiProblem && error.code === 'signedOut') await this.session.forget();
       else this.failure.set(error);
+    }
+  }
+
+  private async createBranch(request: SetupRequest) {
+    this.phase.set('branch');
+    try {
+      await this.api.post('/setup/branch', request);
+    } catch (error) {
+      const unconfirmed = error instanceof ApiProblem && error.code === 'confirmationRequired';
+      if (unconfirmed) this.phase.set('idle');
+      throw error;
     }
   }
 }

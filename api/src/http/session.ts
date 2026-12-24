@@ -6,6 +6,7 @@ import {
   closeSession,
   type FirstFactor,
   findSession,
+  isRecent,
   openSession,
   type Session,
   type Stage,
@@ -34,6 +35,12 @@ export const requireStage = (services: Services, ...stages: Stage[]) =>
 export const requireRole = (role: Session['user']['role']) =>
   createMiddleware<SessionVariables>(async (context, next) => {
     if (context.get('session').user.role !== role) throw new Problem('forbidden');
+    await next();
+  });
+
+export const requireRecentIdentity = (services: Services) =>
+  createMiddleware<SessionVariables>(async (context, next) => {
+    if (!isRecent(services, context.get('session'))) throw new Problem('confirmationRequired');
     await next();
   });
 

@@ -3,6 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { FirstSteps } from '../connections/first-steps';
 import type { Connection } from '../connections/providers';
 import { Api, ApiProblem } from '../core/api';
+import { Confirmation, cancelled } from '../core/confirmation';
 import { SessionStore } from '../core/session';
 import { plural, problemText } from '../core/text';
 import { Toasts } from '../core/toasts';
@@ -135,6 +136,7 @@ export class AddLibraries {
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
   private readonly session = inject(SessionStore);
+  private readonly confirmation = inject(Confirmation);
   readonly projectId = input.required<string>();
   protected readonly chosen = signal<ReadonlySet<string>>(new Set());
   protected readonly statuses = signal<Record<string, Status> | undefined>(undefined);
@@ -195,6 +197,7 @@ export class AddLibraries {
     for (const name of this.names()) {
       if (this.left) return;
       await this.addOne(name);
+      if (!this.statuses()) break;
     }
     this.adding.set(false);
     await this.leaveWhenComplete();
@@ -211,7 +214,10 @@ export class AddLibraries {
     this.mark(name, 'run');
     this.problems.update(({ [name]: _, ...others }) => others);
     try {
-      await this.api.post(`${this.back().path}/components`, { target: 'npm', packages: [name] });
+      const outcome = await this.confirmation.guard(() =>
+        this.api.post(`${this.back().path}/components`, { target: 'npm', packages: [name] }),
+      );
+      if (outcome === cancelled) return this.statuses.set(undefined);
       this.mark(name, 'ok');
     } catch (error) {
       if (error instanceof ApiProblem && error.code === 'signedOut') return this.session.forget();
