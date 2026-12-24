@@ -2,6 +2,7 @@ import { Component, computed, inject, input, linkedSignal, signal } from '@angul
 import { Router } from '@angular/router';
 import { Attempt } from '../access/attempt';
 import { Api, ApiProblem } from '../core/api';
+import { Confirmation, cancelled } from '../core/confirmation';
 import { Toasts } from '../core/toasts';
 import { EnvironmentTag } from '../ui/environment-tag';
 import { Field } from '../ui/field';
@@ -172,6 +173,7 @@ export class ChooseProvider {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
+  private readonly confirmation = inject(Confirmation);
   protected readonly draft = inject(Draft);
   readonly provider = input.required<'vercel' | 'render'>();
   protected readonly text = computed(() => texts[this.provider()]);
@@ -242,26 +244,30 @@ export class ChooseProvider {
     const name = this.name().trim();
     if (!resource || !name || this.nameError()) return;
     this.failure.set(undefined);
+    let confirmed = true;
     const added = await this.attempt.run(async () => {
       try {
-        await this.api.post(`/projects/${this.draft.projectId}/components`, {
-          target: this.provider(),
-          name,
-          externalId: resource.id,
-          ...(this.provider() === 'vercel' && {
-            environments: [
-              { name: 'pro', branch: this.production() },
-              { name: 'pre', branch: this.previews() || null },
-            ],
+        const outcome = await this.confirmation.guard(() =>
+          this.api.post(`/projects/${this.draft.projectId}/components`, {
+            target: this.provider(),
+            name,
+            externalId: resource.id,
+            ...(this.provider() === 'vercel' && {
+              environments: [
+                { name: 'pro', branch: this.production() },
+                { name: 'pre', branch: this.previews() || null },
+              ],
+            }),
           }),
-        });
+        );
+        confirmed = outcome !== cancelled;
       } catch (error) {
         if (error instanceof ApiProblem && error.code === 'nameTaken') this.takenName.set(name);
         else this.failure.set(providerText(error, this.text().name));
         throw error;
       }
     });
-    if (!added) return;
+    if (!added || !confirmed) return;
     await this.router.navigateByUrl(`/projects/${this.draft.projectId}`);
     this.toasts.show(`${name} añadido`);
   }

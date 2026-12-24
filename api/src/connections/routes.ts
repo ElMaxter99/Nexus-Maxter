@@ -3,7 +3,12 @@ import { z } from 'zod';
 import { providers } from '../db/schema';
 import { Problem } from '../http/problem';
 import { readBody } from '../http/request';
-import { requireRole, requireStage, type SessionVariables } from '../http/session';
+import {
+  requireRecentIdentity,
+  requireRole,
+  requireStage,
+  type SessionVariables,
+} from '../http/session';
 import { requireIntegration } from '../integrations/settings';
 import * as github from '../providers/github';
 import { listPackages } from '../providers/npm';
@@ -43,6 +48,7 @@ const npmAccount = z.object({
 
 export function connectionRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
+  const recent = requireRecentIdentity(services);
   routes.use(requireStage(services, 'active'), requireRole('user'));
 
   routes.get('/', async (context) =>
@@ -82,12 +88,12 @@ export function connectionRoutes(services: Services) {
     ),
   );
 
-  routes.delete('/:provider', async (context) => {
+  routes.delete('/:provider', recent, async (context) => {
     await removeConnection(services, context.get('session').userId, providerOf(context));
     return context.body(null, 204);
   });
 
-  routes.post('/github/authorization', async (context) => {
+  routes.post('/github/authorization', recent, async (context) => {
     const app = await requireIntegration(services, 'github');
     const state = await createState(services, context.get('session'), 'github');
     const challenge = await codeChallenge(await codeVerifier(services, state));
@@ -122,7 +128,7 @@ export function connectionRoutes(services: Services) {
     }
   });
 
-  routes.post('/vercel/authorization', async (context) => {
+  routes.post('/vercel/authorization', recent, async (context) => {
     const integration = await requireIntegration(services, 'vercel');
     const state = await createState(services, context.get('session'), 'vercel');
     return context.json({ url: vercel.installationUrl(integration, state) });
@@ -144,21 +150,21 @@ export function connectionRoutes(services: Services) {
     return context.json({ connected: true });
   });
 
-  routes.put('/vercel/token', async (context) => {
+  routes.put('/vercel/token', recent, async (context) => {
     const body = await readBody(context, z.object({ token }));
     const { account, credential } = await vercel.describeToken(body.token);
     await saveConnection(services, context.get('session').userId, 'vercel', account, credential);
     return context.json({ connected: true });
   });
 
-  routes.put('/render', async (context) => {
+  routes.put('/render', recent, async (context) => {
     const body = await readBody(context, z.object({ token }));
     const account = await render.accountName(body.token);
     await saveConnection(services, context.get('session').userId, 'render', account, body);
     return context.json({ connected: true });
   });
 
-  routes.put('/npm', async (context) => {
+  routes.put('/npm', recent, async (context) => {
     const { account } = await readBody(context, npmAccount);
     await connectNpm(services, context.get('session').userId, account);
     return context.json({ connected: true });

@@ -2,7 +2,12 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { repositoryName } from '../connections/access';
 import { readBody } from '../http/request';
-import { requireRole, requireStage, type SessionVariables } from '../http/session';
+import {
+  requireRecentIdentity,
+  requireRole,
+  requireStage,
+  type SessionVariables,
+} from '../http/session';
 import type { Services } from '../services';
 import {
   createSetupBranch,
@@ -19,6 +24,7 @@ import {
 
 export function setupRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
+  const recent = requireRecentIdentity(services);
   routes.use(requireStage(services, 'active'), requireRole('user'));
 
   routes.post('/inspection', async (context) => {
@@ -37,12 +43,12 @@ export function setupRoutes(services: Services) {
     ),
   );
 
-  routes.post('/branch', async (context) => {
+  routes.post('/branch', recent, async (context) => {
     const request = await readBody(context, setupRequest);
     return context.json(await createSetupBranch(services, context.get('session').userId, request));
   });
 
-  routes.post('/pull-request', async (context) => {
+  routes.post('/pull-request', recent, async (context) => {
     const request = await readBody(context, setupRequest);
     return context.json(await openSetup(services, context.get('session').userId, request));
   });
@@ -52,7 +58,7 @@ export function setupRoutes(services: Services) {
     return context.json(await secretsKey(services, context.get('session').userId, repository));
   });
 
-  routes.put('/secrets', async (context) => {
+  routes.put('/secrets', recent, async (context) => {
     const request = await readBody(context, secretValue);
     await storeSecret(services, context.get('session').userId, request);
     return context.body(null, 204);
