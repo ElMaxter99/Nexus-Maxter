@@ -57,3 +57,47 @@ export function publicationState(versions: PackageVersions): PublicationState {
   if (versions.commitsSincePublished === 0) return { kind: 'upToDate' };
   return { kind: 'needsNewVersion', commits: versions.commitsSincePublished };
 }
+
+export type EnvironmentSnapshot = {
+  deployedAt: Date | null;
+  deployedCommit: string | null;
+  deployedVersion: string | null;
+  availableVersion: string | null;
+  comparison: CommitComparison['status'] | null;
+  pendingCommits: number | null;
+  lastStatus: 'running' | 'succeeded' | 'failed' | 'cancelled' | null;
+  checkFailure: string | null;
+};
+
+export type ComponentState =
+  DeploymentState | PublicationState | { kind: 'running' } | { kind: 'failed' };
+
+export function environmentState(environment: EnvironmentSnapshot): DeploymentState {
+  const { deployedAt, deployedCommit, comparison, pendingCommits } = environment;
+  if (deployedAt && !deployedCommit) return { kind: 'unknown' };
+  return deploymentState(
+    deployedCommit,
+    comparison && { status: comparison, aheadBy: pendingCommits ?? 0 },
+  );
+}
+
+export function componentState(
+  target: string,
+  environments: (EnvironmentSnapshot & { name: 'pre' | 'pro' })[],
+): ComponentState {
+  const production = environments.find(({ name }) => name === 'pro') ?? environments[0];
+  if (!production || environments.some(({ checkFailure }) => checkFailure)) {
+    return { kind: 'unknown' };
+  }
+  if (target === 'npm') {
+    return publicationState({
+      repository: production.availableVersion,
+      published: production.deployedVersion,
+      commitsSincePublished: production.pendingCommits,
+    });
+  }
+  const statuses = environments.map(({ lastStatus }) => lastStatus);
+  if (statuses.includes('running')) return { kind: 'running' };
+  if (statuses.includes('failed')) return { kind: 'failed' };
+  return environmentState(production);
+}

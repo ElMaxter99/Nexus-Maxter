@@ -1,4 +1,5 @@
 import { createApp } from '../src/app';
+import { openSession } from '../src/auth/sessions';
 import type { Database } from '../src/db/database';
 import { users } from '../src/db/schema';
 import { saveMailSettings } from '../src/mail/settings';
@@ -108,4 +109,19 @@ export class Browser {
     other.cookie = this.cookie;
     return other;
   }
+}
+
+export async function signIn(
+  services: Services,
+  username: string,
+  role: 'user' | 'superadmin' = 'user',
+) {
+  const id = await addUser(services, username, { role, status: 'active', secondFactor: 'app' });
+  const { token } = await openSession(services, id, 'active', 'password', {
+    device: 'Mac, Chrome',
+    place: null,
+  });
+  const browser = new Browser(services);
+  browser.useToken(token);
+  return browser;
 }

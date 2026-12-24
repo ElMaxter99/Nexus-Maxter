@@ -92,23 +92,96 @@ export async function accountName(token: string, teamId: string | null): Promise
   return (await read(await get('/v2/user', token, null), user)).user.username;
 }
 
-export async function countProjects(token: string, teamId: string | null): Promise<number> {
+export type VercelProject = {
+  id: string;
+  name: string;
+  repository: string | null;
+  productionBranch: string | null;
+};
+
+const project = z.object({
+  id: z.string(),
+  name: z.string(),
+  link: z
+    .object({
+      type: z.string().optional(),
+      org: z.string().optional(),
+      repo: z.string().optional(),
+      productionBranch: z.string().optional(),
+    })
+    .nullish(),
+});
+
+function describeProject({ id, name, link }: z.infer<typeof project>): VercelProject {
+  return {
+    id,
+    name,
+    repository: link?.type?.startsWith('github') ? `${link.org}/${link.repo}` : null,
+    productionBranch: link?.productionBranch ?? null,
+  };
+}
+
+export async function listProjects(token: string, teamId: string | null) {
   const page = z.object({
-    projects: z.array(z.unknown()),
+    projects: z.array(project),
     pagination: z.object({ next: z.union([z.string(), z.number()]).nullish() }),
   });
-  let count = 0;
+  const found: VercelProject[] = [];
   let from = '';
   for (let visited = 0; visited < MAX_PAGES; visited++) {
     const { projects, pagination } = await read(
       await get(`/v10/projects?limit=100${from}`, token, teamId),
       page,
     );
-    count += projects.length;
+    found.push(...projects.map(describeProject));
     if (!pagination.next) break;
     from = `&from=${encodeURIComponent(pagination.next)}`;
   }
-  return count;
+  return found;
+}
+
+export async function readProject(token: string, teamId: string | null, id: string) {
+  const found = await read(
+    await get(`/v9/projects/${encodeURIComponent(id)}`, token, teamId),
+    project.extend({
+      targets: z
+        .object({
+          production: z.object({ id: z.string(), alias: z.array(z.string()).nullish() }).nullish(),
+        })
+        .nullish(),
+    }),
+  );
+  const production = found.targets?.production;
+  return {
+    ...describeProject(found),
+    production: production ? { id: production.id, domain: shortest(production.alias ?? []) } : null,
+  };
+}
+
+const shortest = (domains: string[]) =>
+  domains.toSorted((a, b) => a.length - b.length || a.localeCompare(b))[0] ?? null;
+
+export async function listDeployments(token: string, teamId: string | null, projectId: string) {
+  const { deployments } = await read(
+    await get(
+      `/v7/deployments?limit=100&projectId=${encodeURIComponent(projectId)}`,
+      token,
+      teamId,
+    ),
+    z.object({
+      deployments: z.array(
+        z.object({
+          uid: z.string(),
+          url: z.string().nullable(),
+          created: z.number(),
+          state: z.string(),
+          target: z.string().nullish(),
+          meta: z.record(z.string(), z.unknown()).nullish(),
+        }),
+      ),
+    }),
+  );
+  return deployments;
 }
 
 export async function uninstall(token: string, installationId: string, teamId: string | null) {

@@ -1,0 +1,86 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { readBody } from '../http/request';
+import { requireRole, requireStage, type SessionVariables } from '../http/session';
+import type { Services } from '../services';
+import {
+  addComponents,
+  createProject,
+  describeComponent,
+  describeProject,
+  listLibraries,
+  listPendingCommits,
+  newComponent,
+  projectName,
+  summarizeProjects,
+} from './projects';
+import { refreshComponent } from './refresh';
+
+export function projectRoutes(services: Services) {
+  const routes = userRoutes(services);
+
+  routes.get('/', async (context) =>
+    context.json(await summarizeProjects(services, context.get('session').userId)),
+  );
+
+  routes.post('/', async (context) => {
+    const { name } = await readBody(context, z.object({ name: projectName }));
+    return context.json(await createProject(services, context.get('session').userId, name), 201);
+  });
+
+  routes.get('/:id', async (context) =>
+    context.json(
+      await describeProject(services, context.get('session').userId, context.req.param('id')),
+    ),
+  );
+
+  routes.post('/:id/components', async (context) => {
+    const request = await readBody(context, newComponent);
+    const { userId } = context.get('session');
+    return context.json(
+      await addComponents(services, userId, context.req.param('id'), request),
+      201,
+    );
+  });
+
+  return routes;
+}
+
+export function componentRoutes(services: Services) {
+  const routes = userRoutes(services);
+
+  routes.get('/:id', async (context) =>
+    context.json(
+      await describeComponent(services, context.get('session').userId, context.req.param('id')),
+    ),
+  );
+
+  routes.post('/:id/refresh', async (context) => {
+    const { userId } = context.get('session');
+    const id = context.req.param('id');
+    await refreshComponent(services, userId, id);
+    return context.json(await describeComponent(services, userId, id));
+  });
+
+  routes.get('/:id/pending', async (context) =>
+    context.json(
+      await listPendingCommits(services, context.get('session').userId, context.req.param('id')),
+    ),
+  );
+
+  return routes;
+}
+
+export function libraryRoutes(services: Services) {
+  const routes = userRoutes(services);
+  routes.get('/', async (context) =>
+    context.json(await listLibraries(services, context.get('session').userId)),
+  );
+  return routes;
+}
+
+function userRoutes(services: Services) {
+  const routes = new Hono<SessionVariables>();
+  routes.use(requireStage(services, 'active'), requireRole('user'));
+  return routes;
+}

@@ -1,0 +1,157 @@
+import { and, eq } from 'drizzle-orm';
+import { renderAccess, repositoryToken, vercelAccess } from '../connections/access';
+import { findComponent } from '../db/projects';
+import { environments } from '../db/schema';
+import { Problem } from '../http/problem';
+import {
+  branchHead,
+  compareCommits,
+  listVersionTags,
+  readPackageVersion,
+  readRepository,
+} from '../providers/github';
+import { readLatest } from '../providers/npm';
+import type { Services } from '../services';
+import { type EnvironmentKey, findDeployment, recordDeployments } from './deployments';
+import { type Observation, observeRender, observeVercel, observeWorkflows } from './observations';
+
+type Component = NonNullable<Awaited<ReturnType<typeof findComponent>>>;
+type EnvironmentName = EnvironmentKey['environment'];
+type Changes = Partial<typeof environments.$inferInsert>;
+
+export async function refreshComponent(services: Services, userId: string, componentId: string) {
+  const component = await findComponent(services.database, userId, componentId);
+  if (!component) throw new Problem('notFound');
+  try {
+    if (component.target === 'npm') await refreshLibrary(services, component);
+    else await refreshDeployments(services, component);
+  } catch (error) {
+    if (!(error instanceof Problem)) throw error;
+    const checkFailure = error.details.reason ?? error.code;
+    await services.database
+      .update(environments)
+      .set({ checkFailure })
+      .where(and(eq(environments.userId, userId), eq(environments.componentId, componentId)));
+  }
+}
+
+async function refreshDeployments(services: Services, component: Component) {
+  const { userId, id: componentId, repository } = component;
+  const token = await repositoryToken(services, userId, repository, {
+    contents: 'read',
+    actions: 'read',
+  });
+  const [observations, tags] = await Promise.all([
+    observe(services, component, token),
+    listVersionTags(token, repository),
+  ]);
+  const versionOf = (commit: string | null) =>
+    tags.find((tag) => tag.commit === commit)?.name ?? null;
+
+  let candidate: string | null = null;
+  for (const name of ['pre', 'pro'] as const) {
+    const environment = component.environments.find((found) => found.name === name);
+    if (!environment) continue;
+    const key = { userId, componentId, environment: name };
+    const observation = observations.get(name) ?? { records: [] };
+    await recordDeployments(
+      services,
+      key,
+      observation.records.map((record) => ({
+        ...record,
+        version: record.version ?? versionOf(record.commit),
+      })),
+    );
+    const { currentId } = observation;
+    const current = currentId === null ? undefined : await findDeployment(services, key, currentId);
+    const deployed = current?.commit ?? null;
+    const available: string | null =
+      candidate ??
+      (environment.branch ? await branchHead(token, repository, environment.branch) : deployed);
+    const comparison =
+      deployed && available ? await compareCommits(token, repository, deployed, available) : null;
+    await save(services, key, {
+      deployedId: current?.externalId ?? currentId ?? null,
+      deployedCommit: deployed,
+      deployedVersion: current?.version ?? versionOf(deployed),
+      deployedAt: current?.createdAt ?? null,
+      availableCommit: available,
+      availableVersion: versionOf(available),
+      comparison: comparison?.status ?? null,
+      pendingCommits: comparison?.aheadBy ?? null,
+      lastStatus: lastStatus(observation),
+      ...(observation.url && { url: observation.url }),
+    });
+    candidate = deployed;
+  }
+}
+
+async function observe(
+  services: Services,
+  { target, userId, externalId, repository, environments }: Component,
+  token: string,
+): Promise<Map<EnvironmentName, Observation>> {
+  if (target === 'vercel') {
+    return observeVercel(await vercelAccess(services, userId), externalId ?? '', environments);
+  }
+  if (target === 'render') {
+    const access = await renderAccess(services, userId);
+    return new Map([['pro', await observeRender(access.token, externalId ?? '')]]);
+  }
+  return observeWorkflows(token, repository, environments);
+}
+
+async function refreshLibrary(services: Services, component: Component) {
+  const { userId, id: componentId, externalId } = component;
+  const published = await readLatest(externalId ?? '');
+  const repository = published.repository ?? component.repository;
+  if (!repository) throw new Problem('providerRejected', { reason: 'repository' });
+  const token = await repositoryToken(services, userId, repository, { contents: 'read' });
+  const { defaultBranch } = await readRepository(token, repository);
+  const [head, version, tags] = await Promise.all([
+    branchHead(token, repository, defaultBranch),
+    readPackageVersion(token, repository, published.directory, defaultBranch),
+    published.commit ? [] : listVersionTags(token, repository),
+  ]);
+  const commit =
+    published.commit ??
+    tags.find(({ name }) => name.replace(/^v/, '') === published.version)?.commit ??
+    null;
+  const comparison = commit && head ? await compareCommits(token, repository, commit, head) : null;
+  await save(
+    services,
+    { userId, componentId, environment: 'pro' },
+    {
+      deployedCommit: commit,
+      deployedVersion: published.version,
+      availableCommit: head,
+      availableVersion: version,
+      comparison: comparison?.status ?? null,
+      pendingCommits: comparison?.aheadBy ?? null,
+    },
+  );
+}
+
+async function save(
+  { database, now }: Services,
+  { userId, componentId, environment }: EnvironmentKey,
+  changes: Changes,
+) {
+  await database
+    .update(environments)
+    .set({ ...changes, checkedAt: now(), checkFailure: null })
+    .where(
+      and(
+        eq(environments.userId, userId),
+        eq(environments.componentId, componentId),
+        eq(environments.name, environment),
+      ),
+    );
+}
+
+function lastStatus({ records }: Observation) {
+  const [last] = records
+    .filter(({ status }) => status !== 'cancelled')
+    .toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  return last?.status ?? null;
+}

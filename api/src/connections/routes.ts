@@ -1,19 +1,27 @@
 import { type Context, Hono } from 'hono';
-import { createMiddleware } from 'hono/factory';
 import { z } from 'zod';
 import { providers } from '../db/schema';
 import { Problem } from '../http/problem';
 import { readBody } from '../http/request';
-import { requireStage, type SessionVariables } from '../http/session';
+import { requireRole, requireStage, type SessionVariables } from '../http/session';
 import { requireIntegration } from '../integrations/settings';
 import * as github from '../providers/github';
+import { listPackages } from '../providers/npm';
 import * as render from '../providers/render';
 import * as vercel from '../providers/vercel';
 import type { Services } from '../services';
+import {
+  describeRepository,
+  listRepositories,
+  renderAccess,
+  repositoryName,
+  vercelAccess,
+} from './access';
 import { checkState, codeChallenge, codeVerifier, createState, redirectUri } from './authorization';
 import {
   connectNpm,
   describeConnection,
+  getConnection,
   listConnections,
   removeConnection,
   saveConnection,
@@ -35,17 +43,38 @@ const npmAccount = z.object({
 
 export function connectionRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
-  routes.use(requireStage(services, 'active'));
-  routes.use(
-    createMiddleware<SessionVariables>(async (context, next) => {
-      if (context.get('session').user.role !== 'user') throw new Problem('forbidden');
-      await next();
-    }),
-  );
+  routes.use(requireStage(services, 'active'), requireRole('user'));
 
   routes.get('/', async (context) =>
     context.json(await listConnections(services, context.get('session').userId)),
   );
+
+  routes.get('/github/repositories', async (context) =>
+    context.json(await listRepositories(services, context.get('session').userId)),
+  );
+
+  routes.get('/github/repositories/:owner/:name', async (context) => {
+    const repository = `${context.req.param('owner')}/${context.req.param('name')}`;
+    if (!repositoryName.safeParse(repository).success) throw new Problem('notFound');
+    return context.json(
+      await describeRepository(services, context.get('session').userId, repository),
+    );
+  });
+
+  routes.get('/vercel/projects', async (context) => {
+    const { token, teamId } = await vercelAccess(services, context.get('session').userId);
+    return context.json(await vercel.listProjects(token, teamId));
+  });
+
+  routes.get('/render/services', async (context) => {
+    const { token } = await renderAccess(services, context.get('session').userId);
+    return context.json(await render.listServices(token));
+  });
+
+  routes.get('/npm/packages', async (context) => {
+    const { account } = await getConnection(services, context.get('session').userId, 'npm');
+    return context.json(await listPackages(account));
+  });
 
   routes.get('/:provider', async (context) =>
     context.json(

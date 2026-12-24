@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   foreignKey,
   index,
@@ -6,7 +7,10 @@ import {
   sqliteTable,
   text,
   unique,
+  uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
+import type { ReleaseNotes } from '../domain/release-notes';
+import type { Stage } from '../domain/stages';
 
 export const userRoles = ['user', 'superadmin'] as const;
 export const userStatuses = ['invited', 'active', 'disabled'] as const;
@@ -19,6 +23,20 @@ export const sessionStages = ['secondFactor', 'setup', 'newPassword', 'active'] 
 export const codePurposes = ['access', 'secondFactor', 'recovery'] as const;
 export const mailProviders = ['resend', 'smtp'] as const;
 export const environmentNames = ['pre', 'pro'] as const;
+export const branchComparisons = ['identical', 'ahead', 'behind', 'diverged'] as const;
+export const deploymentStatuses = ['running', 'succeeded', 'failed', 'cancelled'] as const;
+export const workflowRefs = ['ref', 'tag'] as const;
+export const operationKinds = ['deploy', 'rollback'] as const;
+export const operationMethods = ['workflow', 'promote', 'build', 'instant'] as const;
+export const operationTriggers = ['manual', 'schedule'] as const;
+export const operationStatuses = [
+  'waiting',
+  'running',
+  'succeeded',
+  'failed',
+  'cancelled',
+  'rejected',
+] as const;
 
 const createdAt = () => integer('created_at', { mode: 'timestamp_ms' }).notNull();
 
@@ -190,14 +208,134 @@ export const environments = sqliteTable(
     userId: text('user_id').notNull(),
     componentId: text('component_id').notNull(),
     name: text('name', { enum: environmentNames }).notNull(),
-    branch: text('branch').notNull(),
+    branch: text('branch'),
+    workflow: text('workflow'),
+    workflowInput: text('workflow_input'),
+    workflowAccepts: text('workflow_accepts', { enum: workflowRefs }),
     url: text('url'),
+    deployedId: text('deployed_id'),
     deployedCommit: text('deployed_commit'),
     deployedVersion: text('deployed_version'),
+    deployedAt: integer('deployed_at', { mode: 'timestamp_ms' }),
+    lastStatus: text('last_status', { enum: deploymentStatuses }),
+    availableCommit: text('available_commit'),
+    availableVersion: text('available_version'),
+    comparison: text('comparison', { enum: branchComparisons }),
+    pendingCommits: integer('pending_commits'),
     checkedAt: integer('checked_at', { mode: 'timestamp_ms' }),
+    checkFailure: text('check_failure'),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.componentId, table.name] }),
+    foreignKey({
+      columns: [table.userId, table.componentId],
+      foreignColumns: [components.userId, components.id],
+    }).onDelete('cascade'),
+  ],
+);
+
+export const deployments = sqliteTable(
+  'deployments',
+  {
+    userId: text('user_id').notNull(),
+    componentId: text('component_id').notNull(),
+    environment: text('environment', { enum: environmentNames }).notNull(),
+    externalId: text('external_id').notNull(),
+    number: integer('number'),
+    version: text('version'),
+    commit: text('commit_sha'),
+    branch: text('branch'),
+    title: text('title').notNull(),
+    status: text('status', { enum: deploymentStatuses }).notNull(),
+    url: text('url'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.userId, table.componentId, table.environment, table.externalId],
+    }),
+    unique().on(table.userId, table.componentId, table.environment, table.number),
+    foreignKey({
+      columns: [table.userId, table.componentId, table.environment],
+      foreignColumns: [environments.userId, environments.componentId, environments.name],
+    }).onDelete('cascade'),
+  ],
+);
+
+export const operations = sqliteTable(
+  'operations',
+  {
+    userId: text('user_id').notNull(),
+    id: text('id').notNull(),
+    componentId: text('component_id').notNull(),
+    environment: text('environment', { enum: environmentNames }).notNull(),
+    kind: text('kind', { enum: operationKinds }).notNull(),
+    method: text('method', { enum: operationMethods }).notNull(),
+    trigger: text('trigger', { enum: operationTriggers }).notNull(),
+    idempotencyKey: text('idempotency_key'),
+    sourceId: text('source_id'),
+    commit: text('commit_sha').notNull(),
+    version: text('version'),
+    title: text('title').notNull(),
+    replacedCommit: text('replaced_commit'),
+    replacedVersion: text('replaced_version'),
+    targetId: text('target_id'),
+    externalId: text('external_id'),
+    attempt: integer('attempt').notNull().default(1),
+    status: text('status', { enum: operationStatuses }).notNull(),
+    stages: text('stages', { mode: 'json' }).$type<Stage[]>().notNull(),
+    switchRequested: integer('switch_requested', { mode: 'boolean' }).notNull().default(false),
+    url: text('url'),
+    failure: text('failure'),
+    createdAt: createdAt(),
+    checkedAt: integer('checked_at', { mode: 'timestamp_ms' }),
+    finishedAt: integer('finished_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.id] }),
+    foreignKey({
+      columns: [table.userId, table.componentId, table.environment],
+      foreignColumns: [environments.userId, environments.componentId, environments.name],
+    }).onDelete('cascade'),
+    uniqueIndex('operations_running')
+      .on(table.userId, table.componentId, table.environment)
+      .where(sql`status = 'running'`),
+    uniqueIndex('operations_idempotency').on(table.userId, table.idempotencyKey),
+    index('operations_component').on(table.userId, table.componentId, table.createdAt),
+  ],
+);
+
+export const releaseNotes = sqliteTable(
+  'release_notes',
+  {
+    userId: text('user_id').notNull(),
+    componentId: text('component_id').notNull(),
+    baseCommit: text('base_commit').notNull(),
+    headCommit: text('head_commit').notNull(),
+    notes: text('notes', { mode: 'json' }).$type<ReleaseNotes>().notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.userId, table.componentId, table.baseCommit, table.headCommit],
+    }),
+    foreignKey({
+      columns: [table.userId, table.componentId],
+      foreignColumns: [components.userId, components.id],
+    }).onDelete('cascade'),
+  ],
+);
+
+export const autoDeployPauses = sqliteTable(
+  'auto_deploy_pauses',
+  {
+    userId: text('user_id').notNull(),
+    componentId: text('component_id').notNull(),
+    operationId: text('operation_id').notNull(),
+    previousTrigger: text('previous_trigger'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.componentId] }),
     foreignKey({
       columns: [table.userId, table.componentId],
       foreignColumns: [components.userId, components.id],

@@ -36,11 +36,13 @@ Cada fila de la base de datos lleva su usuario desde el primer día. Un segundo 
 
 ### ¿Está desplegado lo último?
 
-Nexus guarda el commit desplegado en cada entorno y lo compara con la rama que alimenta ese entorno.
+Nexus guarda el commit desplegado en cada entorno. PRE se compara con el último commit de su rama. PRO se compara con lo que hay en PRE y, si el componente no tiene PRE, con su rama.
+
+Si lanzas a mano un workflow desde GitHub, GitHub no dice qué versión elegiste. En ese caso Nexus muestra «Sin datos» hasta el siguiente despliegue por tag, por rama o desde Nexus.
 
 | Destino | Qué se compara | Aviso |
 | --- | --- | --- |
-| Servidor propio, Vercel y Render | Commit desplegado y último commit de la rama | «4 por desplegar» |
+| Servidor propio, Vercel y Render | Commit desplegado y commit más nuevo | «4 por desplegar» |
 | npm | Versión en npm y versión del repositorio, más los cambios posteriores | «Por publicar» |
 
 ### Qué permite cada conexión
@@ -132,10 +134,12 @@ Si se pierde un webhook, una revisión cada cinco minutos corrige el estado.
 
 ## Despliegue, aprobación y rollback
 
-1. Nexus revisa las condiciones: CI en verde, versión existente, secretos presentes y ningún despliegue en curso.
+1. Nexus revisa las condiciones: CI en verde, versión existente, servidor conectado y ningún despliegue en curso. Para PRO, además, que ese mismo commit haya funcionado en PRE. Si el repositorio no tiene CI, no bloquea.
 2. Lanza el workflow de PRE y sigue la ejecución por su identificador.
 3. Con PRE correcto, espera tu aprobación en Nexus.
 4. Lanza PRO tras la confirmación escrita.
+
+Cada paso queda en la tabla `operations`, y la base de datos impide dos despliegues a la vez en el mismo entorno. Aprobar o confirmar vuelve a pasar las comprobaciones. Mientras alguien mira la pantalla, Nexus pregunta al proveedor como mucho cada dos segundos.
 
 «Volver a esta versión» cambia según el destino:
 
