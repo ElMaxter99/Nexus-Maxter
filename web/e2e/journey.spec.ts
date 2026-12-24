@@ -154,14 +154,18 @@ test('a superadmin invites somebody, who connects everything and adds a componen
   await button(page, 'Crear primer proyecto').click();
   await expect(page.getByLabel('Nombre')).toBeFocused();
   await page.keyboard.type('Tienda');
+  await expect(page.getByLabel('Nombre')).toHaveValue('Tienda');
+  await expect(button(page, 'Crear')).toBeEnabled();
+  const created = page.waitForResponse('/api/projects');
   await page.keyboard.press('Enter');
+  expect((await created).status()).toBe(201);
   await expect(heading(page, 'Tienda')).toBeVisible();
   await link(page, 'Añadir componente').click();
   await link(page, /Servidor con Docker/).click();
   await page.getByRole('radio', { name: /^api/ }).check();
   for (const step of [2, 3, 4]) {
     await button(page, 'Siguiente').click();
-    await expect(page).toHaveURL(new RegExp(`step=${step}`));
+    await expect(page.getByText(`${step} de 4`)).toBeAttached();
   }
   await button(page, 'Añadir').click();
   await expect(link(page, /^api GitHub Actions/)).toBeVisible();
@@ -239,6 +243,10 @@ test('Vercel and Render go to PRO and back', async ({ nexus, page }) => {
   await page.goto(payments);
   const deploy = button(page, /^Desplegar \w{7}$/);
   await deploy.click();
+  await page.route('**/deployments', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.continue();
+  });
   await confirmPro(page, 'Desplegar');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();

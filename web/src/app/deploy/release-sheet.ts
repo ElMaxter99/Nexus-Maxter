@@ -43,7 +43,7 @@ const actions = {
   selector: 'nx-release-sheet',
   imports: [Badge, Checks, Dialog, Dot, EnvironmentTag, Field, Icon, Note],
   template: `
-    <nx-dialog [label]="heading()" (closed)="closed.emit(followed())">
+    <nx-dialog [label]="heading()" (closed)="leave()">
       <form (submit)="$event.preventDefault(); launch()">
         <div class="identity-row">
           <h2 class="lines">{{ heading() }}</h2>
@@ -67,7 +67,7 @@ const actions = {
             <strong class="mono">{{ current() }}</strong>
           </p>
           <div class="actions">
-            <button class="button" type="button" (click)="closed.emit(undefined)">Cancelar</button>
+            <button class="button" type="button" (click)="leave()">Cancelar</button>
             <button class="button primary grow" type="button" (click)="compile()">
               Compilar y desplegar
             </button>
@@ -153,7 +153,7 @@ const actions = {
             <span class="skeleton half-block" aria-label="Cargando"></span>
           }
           <div class="actions">
-            <button class="button" type="button" (click)="closed.emit(undefined)">Cancelar</button>
+            <button class="button" type="button" (click)="leave()">Cancelar</button>
             @if (problem() || (plan() && !plan()!.ready)) {
               <button class="button primary grow" type="button" (click)="prepare()">
                 <nx-icon name="retry" [size]="18" />
@@ -295,12 +295,20 @@ export class ReleaseSheet {
       if (started === cancelled) return;
       this.operation.set(await this.api.get<Operation>(`/operations/${started.operationId}`));
       this.settle();
+      if (this.leaving) this.leave();
     } catch (error) {
       if (error instanceof ApiProblem && error.details.reason === 'plan') this.refused.set(true);
       else await this.report(error);
     } finally {
       this.launching.set(false);
+      this.leaving = false;
     }
+  }
+
+  /** While it is being launched there is nothing to follow yet, so the sheet waits for it. */
+  protected leave() {
+    if (this.launching() && !this.operation()) this.leaving = true;
+    else this.closed.emit(this.followed());
   }
 
   protected compile() {
@@ -315,6 +323,7 @@ export class ReleaseSheet {
     if (operation) void this.router.navigate(['/operations', operation.id]);
   }
 
+  private leaving = false;
   private readonly path = () => `/components/${this.component().id}/deployments`;
 
   private request(): DeploymentRequest {
