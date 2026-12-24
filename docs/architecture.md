@@ -159,6 +159,18 @@ Si se pierde un webhook, una revisión cada cinco minutos corrige el estado.
 
 Ningún rollback deshace cambios en la base de datos.
 
+## Programados, reglas y avisos
+
+Una sola tarea se ejecuta cada minuto y hace todo el trabajo periódico (`api/src/scheduled-work.ts`). En Cloudflare la lanza un cron y en Node, un temporizador.
+
+- **Horas:** se guardan en hora de Madrid, así que un despliegue a las 03:00 sigue a las 03:00 tras el cambio de hora.
+- **Condiciones:** cada programado tiene las suyas y se suman las reglas activas de sus proyectos. Se comprueban al llegar la hora, no al programar.
+- **Esperas:** si la CI sigue en marcha, hay otro despliegue o no responde un proveedor, Nexus lo intenta cada minuto durante 30 minutos. Después lo marca como bloqueado; si se repite, espera a la siguiente fecha.
+- **Retrasos:** si Nexus estaba caído y han pasado más de 30 minutos, no despliega fuera de hora.
+- **Sin duplicados:** cada ejecución lleva una clave propia, y un reintento reconoce el despliegue que ya se lanzó.
+- **PRO:** programar, editar o reanudar un despliegue en PRO pide identidad reciente, como desplegar.
+- **Correos de fallo:** uno por despliegue, con hasta cinco reintentos si el envío falla. El registro incluido se borra de la base al terminar.
+
 ## Plantillas
 
 Cada plantilla es una carpeta con sus campos, secretos, comprobaciones y workflows. Añadir una nueva no obliga a tocar el resto de Nexus. Los archivos generados llevan la versión de la plantilla, y Nexus propone una PR cuando hay una más nueva.

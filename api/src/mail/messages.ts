@@ -1,17 +1,34 @@
+import { localDate, TIME_ZONE } from '../domain/calendar';
+import type { EnvironmentName } from '../domain/rules';
+
 export type Message = { subject: string; text: string; html: string };
 
-type Row = { label: string; value: string };
+export type LogLine = { text: string; failed: boolean };
+export type FailureContent = {
+  component: string;
+  environment: EnvironmentName;
+  version: string;
+  stage: string;
+  failedAt: string;
+  activeVersion: string | null;
+  log: LogLine[];
+  path: `/${string}`;
+};
+
+type Row = { label: string; value: string; monospace?: boolean };
 type Content = {
   title: string;
+  environment?: EnvironmentName;
   code?: string;
   rows?: Row[];
+  log?: LogLine[];
   button?: { label: string; url: string };
   footnote?: string;
 };
 
-const TIME_ZONE = 'Europe/Madrid';
 const FONT = "'Instrument Sans',system-ui,-apple-system,'Segoe UI',sans-serif";
 const MONOSPACE = "'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace";
+const BRAND = '<p style="margin:0;font-size:16px;font-weight:700">Nexus</p>';
 
 export function codeMessage({
   code,
@@ -58,20 +75,52 @@ export function invitationMessage({
   });
 }
 
+export function failureMessage(
+  { component, environment, version, stage, failedAt, activeVersion, log, path }: FailureContent,
+  { origin, now }: { origin: string; now: Date },
+): Message {
+  return compose({
+    title: `Ha fallado ${component}`,
+    environment,
+    rows: [
+      { label: 'Versión', value: version, monospace: true },
+      { label: 'Etapa', value: stage },
+      { label: 'Hora', value: dayAndTime(new Date(failedAt), now) },
+      ...(activeVersion ? [{ label: 'Activa', value: activeVersion, monospace: true }] : []),
+    ],
+    log,
+    button: { label: 'Ver el fallo', url: `${origin}${path}` },
+  });
+}
+
 export function testMessage(): Message {
   return compose({ title: 'Correo de prueba' });
 }
 
-function compose({ title, code, rows = [], button, footnote }: Content): Message {
+function compose({
+  title,
+  environment,
+  code,
+  rows = [],
+  log = [],
+  button,
+  footnote,
+}: Content): Message {
+  const label = environment?.toUpperCase();
   const details = rows.map(({ label, value }) => `${label}: ${value}`).join('\n');
-  const text = [title, code, details, button?.url, footnote].filter(Boolean).join('\n\n');
+  const plainLog = log.map((line) => line.text).join('\n');
+  const text = [label, title, code, details, plainLog, button?.url, footnote]
+    .filter(Boolean)
+    .join('\n\n');
   const blocks = [
-    `<p style="margin:0;font-size:16px;font-weight:700">Nexus</p>`,
+    environment ? headerWithBadge(environment) : BRAND,
     `<h1 style="margin:0;font-size:26px;line-height:1.25;font-weight:600;letter-spacing:-0.02em">${escapeHtml(title)}</h1>`,
     code &&
       `<p style="margin:0;padding:20px;border-radius:12px;background:#F5E9EF;text-align:center;font-family:${MONOSPACE};font-size:34px;line-height:1.25;font-weight:600;letter-spacing:.2em">${escapeHtml(code)}</p>`,
     rows.length > 0 &&
       `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${rows.map(row).join('')}</table>`,
+    log.length > 0 &&
+      `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:separate;border-spacing:0;padding:14px 0;border-radius:14px;background:#1C1816;font-family:${MONOSPACE};font-size:13px;line-height:22px">${log.map(logLine).join('')}</table>`,
     button &&
       `<a href="${escapeHtml(button.url)}" style="display:block;padding:13px 18px;border-radius:10px;background:#7B3F61;color:#FFFFFF;font-size:15px;font-weight:600;text-align:center;text-decoration:none">${escapeHtml(button.label)}</a>`,
     footnote && `<p style="margin:0;font-size:14px;color:#655B54">${escapeHtml(footnote)}</p>`,
@@ -85,11 +134,25 @@ ${blocks.map((block) => `<div style="padding:11px 0">${block}</div>`).join('\n')
 </td></tr></table>
 </body>
 </html>`;
-  return { subject: title, text, html };
+  return { subject: label ? `${label} · ${title}` : title, text, html };
 }
 
-function row({ label, value }: Row) {
-  return `<tr><td style="width:108px;padding:6px 0;font-size:14px;font-weight:500;color:#655B54">${escapeHtml(label)}</td><td style="padding:6px 0;font-size:15px;font-weight:600">${escapeHtml(value)}</td></tr>`;
+function headerWithBadge(environment: EnvironmentName) {
+  const colors =
+    environment === 'pro' ? 'background:#2A2420;color:#FAF7F4' : 'background:#FFFFFF;color:#2A2420';
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%"><tr><td>${BRAND}</td><td align="right"><span style="display:inline-block;padding:3px 8px;border:1.5px solid #2A2420;border-radius:6px;${colors};font-size:12px;line-height:15px;font-weight:700;letter-spacing:.04em">${environment.toUpperCase()}</span></td></tr></table>`;
+}
+
+function logLine({ text, failed }: LogLine, index: number) {
+  const colors = failed ? 'background:#47231F;color:#F5A095' : 'color:#F4EEE9';
+  return `<tr><td style="width:18px;padding:0 0 0 16px;text-align:right;vertical-align:top;color:#BDB1A9${failed ? ';background:#47231F' : ''}">${index + 1}</td><td style="padding:0 16px 0 14px;word-break:break-word;${colors}">${escapeHtml(text)}</td></tr>`;
+}
+
+function row({ label, value, monospace }: Row) {
+  const font = monospace
+    ? `font-family:${MONOSPACE};font-size:14px;font-weight:500`
+    : 'font-size:15px;font-weight:600';
+  return `<tr><td style="width:108px;padding:6px 0;font-size:14px;font-weight:500;color:#655B54">${escapeHtml(label)}</td><td style="padding:6px 0;${font}">${escapeHtml(value)}</td></tr>`;
 }
 
 function time(moment: Date) {
@@ -98,6 +161,16 @@ function time(moment: Date) {
     minute: '2-digit',
     timeZone: TIME_ZONE,
   });
+}
+
+function dayAndTime(moment: Date, now: Date) {
+  if (localDate(moment) === localDate(now)) return `Hoy, ${time(moment)}`;
+  const day = moment.toLocaleDateString('es-ES', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: TIME_ZONE,
+  });
+  return `${day}, ${time(moment)}`;
 }
 
 function escapeHtml(value: string) {

@@ -1,0 +1,75 @@
+import type { environmentNames } from '../db/schema';
+import { isWeekend } from './calendar';
+
+export const ruleKinds = ['ciPassed', 'proAfterPre', 'noProOnWeekends'] as const;
+export const blockers = [
+  'ciFailed',
+  'ciMissing',
+  'ciRunning',
+  'preNotDeployed',
+  'deploymentInProgress',
+  'weekend',
+  'missed',
+  'unavailable',
+] as const;
+
+export type RuleKind = (typeof ruleKinds)[number];
+export type Blocker = (typeof blockers)[number];
+export type EnvironmentName = (typeof environmentNames)[number];
+
+export type Conditions = {
+  requireCi: boolean;
+  requirePre: boolean;
+  requireIdle: boolean;
+  avoidWeekends: boolean;
+};
+
+export type DeploymentFacts = {
+  ci: 'passed' | 'failed' | 'running' | 'none' | 'unknown';
+  succeededInPre: boolean;
+  inProgress: boolean;
+};
+
+export type Verdict =
+  | { kind: 'allowed' }
+  | { kind: 'waiting'; blockers: Blocker[] }
+  | { kind: 'blocked'; blockers: Blocker[] };
+
+const temporary = new Set<Blocker>(['ciRunning', 'deploymentInProgress', 'unavailable']);
+
+export function withRules(
+  conditions: Omit<Conditions, 'avoidWeekends'>,
+  kinds: Iterable<RuleKind>,
+): Conditions {
+  const active = new Set(kinds);
+  return {
+    requireCi: conditions.requireCi || active.has('ciPassed'),
+    requirePre: conditions.requirePre || active.has('proAfterPre'),
+    requireIdle: conditions.requireIdle,
+    avoidWeekends: active.has('noProOnWeekends'),
+  };
+}
+
+export function evaluate(
+  environment: EnvironmentName,
+  conditions: Conditions,
+  facts: DeploymentFacts,
+  moment: Date,
+): Verdict {
+  const found: Blocker[] = [];
+  if (conditions.requireCi) {
+    if (facts.ci === 'failed') found.push('ciFailed');
+    if (facts.ci === 'none') found.push('ciMissing');
+    if (facts.ci === 'running') found.push('ciRunning');
+    if (facts.ci === 'unknown') found.push('unavailable');
+  }
+  if (environment === 'pro') {
+    if (conditions.requirePre && !facts.succeededInPre) found.push('preNotDeployed');
+    if (conditions.avoidWeekends && isWeekend(moment)) found.push('weekend');
+  }
+  if (conditions.requireIdle && facts.inProgress) found.push('deploymentInProgress');
+
+  if (found.length === 0) return { kind: 'allowed' };
+  const kind = found.every((blocker) => temporary.has(blocker)) ? 'waiting' : 'blocked';
+  return { kind, blockers: found };
+}

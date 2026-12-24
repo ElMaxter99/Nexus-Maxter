@@ -3,9 +3,11 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { accountRoutes } from './account/routes';
 import { adminRoutes } from './admin/routes';
+import { alertRoutes } from './alerts/routes';
 import { authRoutes } from './auth/routes';
 import { connectionRoutes } from './connections/routes';
 import { Problem } from './http/problem';
+import { ruleRoutes, scheduleRoutes } from './schedules/routes';
 import type { Services } from './services';
 
 const MAX_BODY_BYTES = 32_000;
@@ -35,6 +37,9 @@ export function createApp(services: Services) {
   app.route('/api/auth', authRoutes(services));
   app.route('/api/account', accountRoutes(services));
   app.route('/api/connections', connectionRoutes(services));
+  app.route('/api/schedules', scheduleRoutes(services));
+  app.route('/api/rules', ruleRoutes(services));
+  app.route('/api/alerts', alertRoutes(services));
   app.route('/api/admin', adminRoutes(services));
 
   app.notFound((context) => context.json({ code: 'notFound' }, 404));

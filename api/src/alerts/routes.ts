@@ -1,0 +1,32 @@
+import { Hono } from 'hono';
+import { countAttempt, limits } from '../auth/attempts';
+import { readBody } from '../http/request';
+import { requireStage, type SessionVariables } from '../http/session';
+import { testMessage } from '../mail/messages';
+import { sendMail } from '../mail/settings';
+import type { Services } from '../services';
+import { preferencesRequest, readPreferences, savePreferences } from './preferences';
+
+export function alertRoutes(services: Services) {
+  const routes = new Hono<SessionVariables>();
+  routes.use(requireStage(services, 'active'));
+
+  routes.get('/', async (context) =>
+    context.json(await readPreferences(services, context.get('session').userId)),
+  );
+
+  routes.put('/', async (context) => {
+    const preferences = await readBody(context, preferencesRequest);
+    await savePreferences(services, context.get('session').userId, preferences);
+    return context.json(preferences);
+  });
+
+  routes.post('/test', async (context) => {
+    const { user } = context.get('session');
+    await countAttempt(services, `alert-test:${user.id}`, limits.mail);
+    await sendMail(services, user.email, async () => testMessage());
+    return context.body(null, 204);
+  });
+
+  return routes;
+}
