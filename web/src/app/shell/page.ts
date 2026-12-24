@@ -9,7 +9,7 @@ export type BackLink = { path: string; label: string; query?: Record<string, str
   selector: 'nx-page',
   imports: [Icon, RouterLink],
   template: `
-    <div class="page" [class.form]="form()">
+    <div class="page" [class.form]="form()" [class.open]="form() === 'open'">
       <header class="page-header" [class.with-back]="back()">
         @if (back(); as link) {
           <a class="icon-button back" [routerLink]="link.path" [queryParams]="link.query" aria-label="Volver">
@@ -32,7 +32,8 @@ export type BackLink = { path: string; label: string; query?: Record<string, str
 export class Page {
   readonly heading = input.required<string>();
   readonly back = input<BackLink>();
-  readonly form = input(false);
+  /** An open form lays its cards on the page instead of being a card itself. */
+  readonly form = input<boolean | 'open'>(false);
   readonly task = input(false);
 
   constructor() {

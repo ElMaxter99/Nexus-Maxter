@@ -1,12 +1,11 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { RecoveryCodes } from '../access/recovery-codes';
-import { MailAlerts } from '../alerts/mail-alerts';
 import { Api } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { SessionStore } from '../core/session';
 import { displayName, problemText, relativeDay, relativeTime } from '../core/text';
-import { type Theme, ThemeStore } from '../core/theme';
+import { ThemeStore, themes } from '../core/theme';
 import { Toasts } from '../core/toasts';
 import { Page } from '../shell/page';
 import { Badge } from '../ui/badge';
@@ -17,14 +16,8 @@ import { createLoader } from '../ui/loader';
 import { Segments } from '../ui/segments';
 import type { AccountDetails, OpenSession } from './account-details';
 
-const themes: { value: Theme; label: string }[] = [
-  { value: 'light', label: 'Claro' },
-  { value: 'dark', label: 'Oscuro' },
-  { value: 'system', label: 'Sistema' },
-];
-
 @Component({
-  imports: [Badge, Dialog, Icon, LoadError, MailAlerts, Page, RecoveryCodes, RouterLink, Segments],
+  imports: [Badge, Dialog, Icon, LoadError, Page, RecoveryCodes, RouterLink, Segments],
   template: `
     @if (recoveryCodes(); as codes) {
       <nx-page heading="Códigos de recuperación" [form]="true" [task]="true">
@@ -34,7 +27,7 @@ const themes: { value: Theme; label: string }[] = [
         </button>
       </nx-page>
     } @else {
-    <nx-page [heading]="admin ? 'Cuenta' : 'Tu cuenta'">
+    <nx-page [heading]="admin ? 'Cuenta' : 'Tu cuenta'" [back]="admin ? undefined : settings">
       @if (data.value(); as account) {
         <div class="card">
           <div class="identity-row">
@@ -121,9 +114,7 @@ const themes: { value: Theme; label: string }[] = [
                 Salir
               </button>
             </section>
-            @if (!admin) {
-              <nx-mail-alerts />
-            } @else {
+            @if (admin) {
               <section class="column">
                 <h2>Tema</h2>
                 <nx-segments
@@ -172,6 +163,7 @@ export class Account {
   private readonly toasts = inject(Toasts);
   protected readonly theme = inject(ThemeStore);
   protected readonly themes = themes;
+  protected readonly settings = { path: '/settings', label: 'Ajustes' };
   protected readonly displayName = displayName;
   protected readonly admin = this.session.current()?.user.role === 'superadmin';
   protected readonly closing = signal<string | null>(null);

@@ -2,15 +2,17 @@ import { Injectable, InjectionToken, inject } from '@angular/core';
 
 export type ProblemCode =
   | 'alreadyDone'
+  | 'authorizationExpired'
   | 'checksFailed'
   | 'confirmationRequired'
+  | 'connectionInUse'
   | 'deploymentInProgress'
   | 'emailNotVerified'
   | 'emailTaken'
   | 'forbidden'
+  | 'integrationNotConfigured'
   | 'invalidCode'
   | 'invalidCredentials'
-  | 'integrationNotConfigured'
   | 'invalidRequest'
   | 'mailNotConfigured'
   | 'mailRejected'

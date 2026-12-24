@@ -49,12 +49,18 @@ export async function listConnections(services: Services, userId: string) {
 }
 
 export async function describeConnection(services: Services, userId: string, provider: Provider) {
-  const [{ account }, inUse, details] = await Promise.all([
-    getConnection(services, userId, provider),
+  const { account } = await getConnection(services, userId, provider);
+  const [inUse, details] = await Promise.all([
     listUses(services, userId, provider),
-    describe[provider](services, userId),
+    describe[provider](services, userId).catch(lostAccess),
   ]);
   return { provider, account, inUse, ...details };
+}
+
+function lostAccess(error: unknown) {
+  const { reason } = error instanceof Problem ? error.details : {};
+  if (reason === 'credentials' || reason === 'permissions') return { lostAccess: true };
+  throw error;
 }
 
 const describe: Record<Provider, (services: Services, userId: string) => Promise<object>> = {
@@ -68,8 +74,10 @@ const describe: Record<Provider, (services: Services, userId: string) => Promise
         repositories: await github.countRepositories(app, installation, services.now()),
       })),
     );
+    const reachable = accounts.filter(({ repositories }) => repositories !== null);
+    if (reachable.length === 0) throw new Problem('providerRejected', { reason: 'permissions' });
     return {
-      accounts: accounts.filter(({ repositories }) => repositories !== null),
+      accounts: reachable,
       manageUrl: github.installationUrl(app),
     };
   },

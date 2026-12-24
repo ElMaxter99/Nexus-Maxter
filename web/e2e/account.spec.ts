@@ -4,9 +4,8 @@ test('chooses the alerts that arrive by email', async ({ nexus, page }) => {
   await nexus.signIn(
     await nexus.account({ username: 'marta', password: PASSWORD, secondFactor: 'app' }),
   );
-  await page.goto('/account');
+  await page.goto('/settings');
   const success = page.getByRole('switch', { name: 'Despliegue correcto' });
-  await expect(page.getByRole('switch', { name: 'Fallos en PRO' })).toBeChecked();
   await expect(success).not.toBeChecked();
   await nexus.expectAccessible();
   const saved = page.waitForResponse('**/api/alerts');
@@ -25,6 +24,7 @@ test('changes the password and leaves', async ({ nexus, page }) => {
     secondFactor: 'app',
   });
   await nexus.signIn(account);
+  await page.goto('/account');
   await expect(page.getByText('Cambiada hoy')).toBeVisible();
   await expect(page.getByText('Málaga · ahora')).toBeVisible();
   await nexus.expectAccessible();
@@ -69,6 +69,7 @@ test('closes another session', async ({ nexus, page }) => {
   await nexus.signIn(
     await nexus.account({ username: 'maxter', password: PASSWORD, secondFactor: 'email' }),
   );
+  await page.goto('/account');
   await expect(page.getByText(/Málaga · ayer, \d\d:\d\d/)).toBeVisible();
   await page.getByRole('button', { name: 'Cerrar Mac, Chrome' }).click();
   await expect(page.getByText('Sesión de Mac cerrada')).toBeVisible();
@@ -82,6 +83,7 @@ test('renews the recovery codes after confirming who you are', async ({ nexus, p
     secondFactor: 'app',
   });
   await nexus.signIn(account);
+  await page.goto('/account');
   await page.route(
     '**/api/account/recovery-codes',
     (route) => route.fulfill({ status: 403, json: { code: 'confirmationRequired' } }),
@@ -115,8 +117,9 @@ test('offers to retry when the account does not load', async ({ nexus, page }) =
     password: PASSWORD,
     secondFactor: 'email',
   });
-  await page.route('**/api/account', (route) => route.abort(), { times: 1 });
   await nexus.signIn(account);
+  await page.route('**/api/account', (route) => route.abort(), { times: 1 });
+  await page.goto('/account');
   await expect(page.getByRole('heading', { name: 'No se ha podido cargar' })).toBeVisible();
   await nexus.expectAccessible();
   await page.getByRole('button', { name: 'Reintentar' }).click();

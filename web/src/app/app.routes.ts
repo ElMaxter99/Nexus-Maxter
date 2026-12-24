@@ -1,5 +1,8 @@
-import type { Routes } from '@angular/router';
+import type { Routes, UrlSegment } from '@angular/router';
+import { isProvider } from './connections/providers';
 import { goHome, inStage, signedOut } from './core/guards';
+
+const knownProvider = (_: unknown, [, provider]: UrlSegment[]) => isProvider(provider?.path ?? '');
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', canActivate: [goHome], children: [] },
@@ -70,6 +73,14 @@ export const routes: Routes = [
         loadComponent: () => import('./access/setup-app').then((file) => file.SetupApp),
       },
     ],
+  },
+  {
+    path: 'connections',
+    pathMatch: 'full',
+    title: 'Conexiones',
+    canActivate: [inStage('active', 'user')],
+    loadComponent: () =>
+      import('./connections/first-connections').then((file) => file.FirstConnections),
   },
   {
     path: '',
@@ -149,6 +160,18 @@ export const routes: Routes = [
         canActivate: [inStage('active', 'user')],
         children: [
           {
+            path: '',
+            pathMatch: 'full',
+            title: 'Componente',
+            loadComponent: () => import('./projects/component').then((file) => file.ComponentPage),
+          },
+          {
+            path: 'settings',
+            title: 'Ajustes del componente',
+            loadComponent: () =>
+              import('./projects/component-settings').then((file) => file.ComponentSettings),
+          },
+          {
             path: 'deploy',
             title: 'Desplegar',
             loadComponent: () => import('./deploy/deploy-page').then((file) => file.DeployPage),
@@ -197,6 +220,90 @@ export const routes: Routes = [
         title: 'Correo',
         canActivate: [inStage('active', 'superadmin')],
         loadComponent: () => import('./admin/mail').then((file) => file.Mail),
+      },
+      {
+        path: 'integrations',
+        canActivate: [inStage('active', 'superadmin')],
+        children: [
+          {
+            path: '',
+            title: 'Integraciones',
+            loadComponent: () => import('./admin/integrations').then((file) => file.Integrations),
+          },
+          ...['github', 'vercel'].map((provider) => ({
+            path: provider,
+            title: 'Integración',
+            data: { provider },
+            loadComponent: () => import('./admin/integration').then((file) => file.Integration),
+          })),
+        ],
+      },
+      {
+        path: '',
+        canActivate: [inStage('active', 'user')],
+        children: [
+          {
+            path: 'settings',
+            title: 'Ajustes',
+            loadComponent: () => import('./connections/settings').then((file) => file.Settings),
+          },
+          {
+            path: 'connections/:provider',
+            title: 'Conexión',
+            canMatch: [knownProvider],
+            loadComponent: () =>
+              import('./connections/connection').then((file) => file.ConnectionPage),
+          },
+          {
+            path: 'connections/:provider/connect',
+            title: 'Conectar',
+            canMatch: [knownProvider],
+            loadComponent: () => import('./connections/connect').then((file) => file.Connect),
+          },
+          {
+            path: 'connect/:provider',
+            title: 'Conectar',
+            canMatch: [knownProvider],
+            loadComponent: () => import('./connections/connecting').then((file) => file.Connecting),
+          },
+          {
+            path: 'projects',
+            title: 'Proyectos',
+            loadComponent: () => import('./projects/projects').then((file) => file.Projects),
+          },
+          {
+            path: 'projects/new',
+            title: 'Nuevo proyecto',
+            loadComponent: () => import('./projects/new-project').then((file) => file.NewProject),
+          },
+          {
+            path: 'projects/:projectId',
+            title: 'Proyecto',
+            loadComponent: () => import('./projects/project').then((file) => file.ProjectPage),
+          },
+          {
+            path: 'projects/:projectId/settings',
+            title: 'Ajustes del proyecto',
+            loadComponent: () =>
+              import('./projects/project-settings').then((file) => file.ProjectSettings),
+          },
+          {
+            path: 'projects/:projectId/libraries/new',
+            title: 'Añadir componente',
+            loadComponent: () =>
+              import('./projects/add-libraries').then((file) => file.AddLibraries),
+          },
+          {
+            path: 'libraries',
+            title: 'Librerías',
+            loadComponent: () => import('./libraries/libraries').then((file) => file.Libraries),
+          },
+          {
+            path: 'libraries/:libraryId',
+            title: 'Librería',
+            loadComponent: () => import('./libraries/library').then((file) => file.Library),
+          },
+        ],
       },
     ],
   },

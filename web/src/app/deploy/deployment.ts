@@ -6,7 +6,7 @@ export type ComponentDetails = {
   id: string;
   name: string;
   target: Target;
-  repository: string;
+  repository: string | null;
   environments: {
     name: EnvironmentName;
     url: string | null;
@@ -64,6 +64,9 @@ export type OperationSummary = {
   status: OperationStatus;
   commit: string;
   version: string | null;
+  stages: Stage[];
+  createdAt: string;
+  finishedAt: string | null;
 };
 
 export type Operation = OperationSummary & {
@@ -71,11 +74,8 @@ export type Operation = OperationSummary & {
   externalId: string | null;
   replacedCommit: string | null;
   replacedVersion: string | null;
-  stages: Stage[];
   url: string | null;
-  createdAt: string;
   checkedAt: string | null;
-  finishedAt: string | null;
   staleReason: string | null;
   component: Pick<ComponentDetails, 'id' | 'name' | 'target' | 'repository'>;
   siteUrl: string | null;

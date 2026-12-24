@@ -315,12 +315,17 @@ export async function listVersionTags(token: string, repository: string) {
     .map(({ name, commit }) => ({ name, commit: commit.sha }));
 }
 
-export async function readPackageVersion(
+const packageFile = z.object({
+  version: z.string().optional(),
+  dependencies: z.record(z.string(), z.string()).optional(),
+});
+
+export async function readPackage(
   token: string,
   repository: string,
   directory: string,
   ref: string,
-): Promise<string | null> {
+): Promise<z.infer<typeof packageFile> | null> {
   const path = [...directory.split('/').filter(Boolean), 'package.json']
     .map(encodeURIComponent)
     .join('/');
@@ -329,7 +334,7 @@ export async function readPackageVersion(
     { headers: { ...HEADERS, ...bearer(token), accept: 'application/vnd.github.raw+json' } },
   );
   if (response.status === 404) return null;
-  return (await read(response, z.object({ version: z.string().optional() }))).version ?? null;
+  return read(response, packageFile);
 }
 
 export async function listRuns(token: string, repository: string, workflow: string) {

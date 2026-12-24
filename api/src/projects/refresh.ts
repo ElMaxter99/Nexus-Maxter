@@ -7,7 +7,7 @@ import {
   branchHead,
   compareCommits,
   listVersionTags,
-  readPackageVersion,
+  readPackage,
   readRepository,
 } from '../providers/github';
 import { readLatest } from '../providers/npm';
@@ -108,9 +108,9 @@ async function refreshLibrary(services: Services, component: Component) {
   if (!repository) throw new Problem('providerRejected', { reason: 'repository' });
   const token = await repositoryToken(services, userId, repository, { contents: 'read' });
   const { defaultBranch } = await readRepository(token, repository);
-  const [head, version, tags] = await Promise.all([
+  const [head, file, tags] = await Promise.all([
     branchHead(token, repository, defaultBranch),
-    readPackageVersion(token, repository, published.directory, defaultBranch),
+    readPackage(token, repository, published.directory, defaultBranch),
     published.commit ? [] : listVersionTags(token, repository),
   ]);
   const commit =
@@ -125,7 +125,7 @@ async function refreshLibrary(services: Services, component: Component) {
       deployedCommit: commit,
       deployedVersion: published.version,
       availableCommit: head,
-      availableVersion: version,
+      availableVersion: file?.version ?? null,
       comparison: comparison?.status ?? null,
       pendingCommits: comparison?.aheadBy ?? null,
     },

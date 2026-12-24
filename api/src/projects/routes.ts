@@ -1,17 +1,22 @@
 import { Hono } from 'hono';
-import { z } from 'zod';
 import { readBody } from '../http/request';
 import { requireRole, requireStage, type SessionVariables } from '../http/session';
 import type { Services } from '../services';
+import { listDependents } from './dependents';
 import {
   addComponents,
+  changeComponent,
+  changeProject,
+  componentChanges,
   createProject,
   describeComponent,
   describeProject,
   listLibraries,
   listPendingCommits,
   newComponent,
-  projectName,
+  projectChanges,
+  removeComponent,
+  removeProject,
   summarizeProjects,
 } from './projects';
 import { refreshComponent } from './refresh';
@@ -24,7 +29,7 @@ export function projectRoutes(services: Services) {
   );
 
   routes.post('/', async (context) => {
-    const { name } = await readBody(context, z.object({ name: projectName }));
+    const { name } = await readBody(context, projectChanges);
     return context.json(await createProject(services, context.get('session').userId, name), 201);
   });
 
@@ -33,6 +38,18 @@ export function projectRoutes(services: Services) {
       await describeProject(services, context.get('session').userId, context.req.param('id')),
     ),
   );
+
+  routes.put('/:id', async (context) => {
+    const { userId } = context.get('session');
+    const changes = await readBody(context, projectChanges);
+    await changeProject(services, userId, context.req.param('id'), changes);
+    return context.body(null, 204);
+  });
+
+  routes.delete('/:id', async (context) => {
+    await removeProject(services, context.get('session').userId, context.req.param('id'));
+    return context.body(null, 204);
+  });
 
   routes.post('/:id/components', async (context) => {
     const request = await readBody(context, newComponent);
@@ -55,12 +72,32 @@ export function componentRoutes(services: Services) {
     ),
   );
 
+  routes.put('/:id', async (context) => {
+    const { userId } = context.get('session');
+    const id = context.req.param('id');
+    const changes = await readBody(context, componentChanges);
+    const { branchChanged } = await changeComponent(services, userId, id, changes);
+    if (branchChanged) await refreshComponent(services, userId, id);
+    return context.body(null, 204);
+  });
+
+  routes.delete('/:id', async (context) => {
+    await removeComponent(services, context.get('session').userId, context.req.param('id'));
+    return context.body(null, 204);
+  });
+
   routes.post('/:id/refresh', async (context) => {
     const { userId } = context.get('session');
     const id = context.req.param('id');
     await refreshComponent(services, userId, id);
     return context.json(await describeComponent(services, userId, id));
   });
+
+  routes.get('/:id/dependents', async (context) =>
+    context.json(
+      await listDependents(services, context.get('session').userId, context.req.param('id')),
+    ),
+  );
 
   routes.get('/:id/pending', async (context) =>
     context.json(

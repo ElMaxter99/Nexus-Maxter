@@ -1,5 +1,7 @@
 import { Component, computed, inject } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { filter, map } from 'rxjs';
 import { Confirmation } from '../core/confirmation';
 import { SessionStore } from '../core/session';
 import { Icon } from '../ui/icon';
@@ -7,22 +9,30 @@ import type { IconName } from '../ui/icons';
 import { Chrome } from './chrome';
 import { ConfirmIdentity } from './confirm-identity';
 
-type Destination = { path: string; label: string; icon: IconName };
+type Destination = { path: string; label: string; icon: IconName; sections?: string[] };
 
 const destinations: Record<'user' | 'superadmin', Destination[]> = {
   user: [
+    { path: '/projects', label: 'Proyectos', icon: 'package', sections: ['/components'] },
     { path: '/schedules', label: 'Programados', icon: 'clock' },
-    { path: '/account', label: 'Ajustes', icon: 'gear' },
+    { path: '/libraries', label: 'Librerías', icon: 'books' },
+    {
+      path: '/settings',
+      label: 'Ajustes',
+      icon: 'gear',
+      sections: ['/account', '/connect'],
+    },
   ],
   superadmin: [
     { path: '/users', label: 'Usuarios', icon: 'users' },
+    { path: '/integrations', label: 'Integraciones', icon: 'external' },
     { path: '/mail', label: 'Correo', icon: 'mail' },
     { path: '/account', label: 'Cuenta', icon: 'user' },
   ],
 };
 
 @Component({
-  imports: [ConfirmIdentity, Icon, RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [ConfirmIdentity, Icon, RouterLink, RouterOutlet],
   template: `
     <div class="shell">
       <nav class="nav" [class.focused-task]="chrome.focusedTask()" aria-label="Principal">
@@ -31,7 +41,7 @@ const destinations: Record<'user' | 'superadmin', Destination[]> = {
           Nexus
         </span>
         @for (destination of destinations(); track destination.path) {
-          <a [routerLink]="destination.path" routerLinkActive ariaCurrentWhenActive="page">
+          <a [routerLink]="destination.path" [attr.aria-current]="isCurrent(destination) ? 'page' : null">
             <nx-icon [name]="destination.icon" [size]="21" />
             {{ destination.label }}
           </a>
@@ -51,4 +61,17 @@ export class Shell {
   protected readonly destinations = computed(
     () => destinations[this.session.current()?.user.role ?? 'user'],
   );
+
+  private readonly router = inject(Router);
+  private readonly url = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects),
+    ),
+    { initialValue: this.router.url },
+  );
+
+  protected isCurrent({ path, sections = [] }: Destination) {
+    return [path, ...sections].some((section) => this.url().startsWith(section));
+  }
 }

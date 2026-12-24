@@ -20,19 +20,13 @@ import { serveWeb } from '../../api/src/runtime/node-assets';
 import { openDatabase } from '../../api/src/runtime/node-database';
 import { authenticatorCode } from '../../api/src/security/authenticator';
 import { createServices } from '../../api/src/services';
+import { answerProviders } from './providers';
+import { configureIntegrations, openShop } from './shop';
 
 const port = Number(process.env['PORT'] ?? 4310);
 const outbox = new Map<string, string>();
 
-globalThis.fetch = async (_, init) => {
-  const { to, text } = JSON.parse(String(init?.body));
-  const token = new Headers(init?.headers).get('authorization');
-  if (token === 'Bearer re_unverified') {
-    return Response.json({ name: 'validation_error' }, { status: 403 });
-  }
-  outbox.set(to[0], /\b\d{6}\b/.exec(text)?.[0] ?? '');
-  return Response.json({ id: 'demo' });
-};
+answerProviders((address, text) => outbox.set(address, /\b\d{6}\b/.exec(text)?.[0] ?? ''));
 
 const services = await createServices(
   {
@@ -55,6 +49,7 @@ await saveMailSettings(services, {
   sender: 'nexus@example.com',
   token: 're_demo',
 });
+await configureIntegrations(services);
 
 export type TestAccount = {
   username: string;
@@ -108,6 +103,9 @@ app.post('/test/accounts', async (context) => {
     .where(eq(authenticatorApps.userId, user.id));
   return context.json({ id: user.id, secret, recoveryCodes });
 });
+app.post('/test/shop/:userId', async (context) =>
+  context.text(await openShop(services, context.req.param('userId'))),
+);
 app.post('/test/projects/:userId', async (context) => {
   const userId = context.req.param('userId');
   const { database, now } = services;

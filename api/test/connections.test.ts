@@ -364,6 +364,13 @@ describe('connections', () => {
       services: 2,
       inUse: [{ component: 'Web', project: 'Tienda' }],
     });
+    replies['GET https://api.render.com/v1/services'] = () => failure(401);
+    expect((await ana.get('/connections/render')).body).toEqual({
+      provider: 'render',
+      account: 'Ana',
+      inUse: [{ component: 'Web', project: 'Tienda' }],
+      lostAccess: true,
+    });
     const inUse = { status: 409, body: { code: 'connectionInUse' } };
     expect(await ana.delete('/connections/render')).toMatchObject(inUse);
     expect((await ana.put('/connections/render', { token: 'rnd_nueva' })).status).toBe(200);

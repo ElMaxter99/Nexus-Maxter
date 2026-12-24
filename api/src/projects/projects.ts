@@ -1,3 +1,4 @@
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { renderAccess, repositoryName, repositoryToken, vercelAccess } from '../connections/access';
 import { getConnection } from '../connections/connections';
@@ -7,11 +8,20 @@ import {
   findProject,
   lastActivity,
   listComponents,
+  listDeployments,
   listProjects,
 } from '../db/projects';
-import { components, environmentNames, environments, projects, workflowRefs } from '../db/schema';
+import {
+  autoDeployPauses,
+  components,
+  environmentNames,
+  environments,
+  projects,
+  workflowRefs,
+} from '../db/schema';
 import { componentState, environmentState } from '../domain/pending';
 import { Problem } from '../http/problem';
+import { resumeAutoDeploy } from '../operations/auto-deploy';
 import { listCommits, readRepository } from '../providers/github';
 import { listPackages, readLatest } from '../providers/npm';
 import { readService } from '../providers/render';
@@ -23,6 +33,7 @@ import { address } from '../templates/settings';
 
 const LIBRARIES_PER_REQUEST = 25;
 const COMPONENTS_PER_INSERT = 10;
+const RECENT_DEPLOYMENTS = 5;
 
 export const projectName = z.string().trim().min(1).max(60);
 const branch = z.string().trim().min(1).max(250);
@@ -77,6 +88,14 @@ export const newComponent = z.discriminatedUnion('target', [
   }),
 ]);
 
+export const projectChanges = z.object({ name: projectName });
+export const componentChanges = z.object({
+  name: projectName,
+  environments: environmentList(
+    z.object({ name: z.enum(environmentNames), branch: branch.nullable() }),
+  ).optional(),
+});
+
 type NewComponent = z.infer<typeof newComponent>;
 type ComponentValues = Pick<
   typeof components.$inferInsert,
@@ -106,9 +125,16 @@ export async function summarizeProjects({ database }: Services, userId: string) 
     return {
       id,
       name,
-      components: own.length,
       lastActivityAt: dates.length > 0 ? new Date(Math.max(...dates)) : null,
-      states: own.map((component) => componentState(component.target, component.environments)),
+      components: own.map((component) => ({
+        id: component.id,
+        name: component.name,
+        target: component.target,
+        state: stateOf(component),
+        approval: component.approval,
+        checkFailure:
+          component.environments.find(({ checkFailure }) => checkFailure)?.checkFailure ?? null,
+      })),
     };
   });
 }
@@ -126,7 +152,24 @@ export async function describeProject({ database }: Services, userId: string, pr
 export async function describeComponent({ database }: Services, userId: string, id: string) {
   const component = await findComponent(database, userId, id);
   if (!component) throw new Problem('notFound');
-  return publicComponent(component);
+  const [[project], recent] = await Promise.all([
+    database
+      .select({ id: projects.id, name: projects.name })
+      .from(projects)
+      .where(and(eq(projects.userId, userId), eq(projects.id, component.projectId))),
+    listDeployments(database, component, RECENT_DEPLOYMENTS),
+  ]);
+  return {
+    ...publicComponent(component),
+    project,
+    deployments: recent.map(({ userId: _, componentId: __, externalId, ...deployment }) => ({
+      ...deployment,
+      id: externalId,
+      active: component.environments.some(
+        ({ name, deployedId }) => name === deployment.environment && deployedId === externalId,
+      ),
+    })),
+  };
 }
 
 export async function listLibraries({ database }: Services, userId: string) {
@@ -141,6 +184,81 @@ export async function createProject(services: Services, userId: string, name: st
   const id = randomToken();
   await database.insert(projects).values({ userId, id, name, createdAt: now() });
   return { id, name };
+}
+
+export async function changeProject(
+  { database }: Services,
+  userId: string,
+  id: string,
+  { name }: z.infer<typeof projectChanges>,
+) {
+  const all = await listProjects(database, userId);
+  if (!all.some((project) => project.id === id)) throw new Problem('notFound');
+  if (all.some((project) => project.id !== id && sameName(project.name, name))) {
+    throw new Problem('nameTaken');
+  }
+  await database
+    .update(projects)
+    .set({ name })
+    .where(and(eq(projects.userId, userId), eq(projects.id, id)));
+}
+
+export async function removeProject(services: Services, userId: string, id: string) {
+  const project = await findProject(services.database, userId, id);
+  if (!project) throw new Problem('notFound');
+  await resumeAutoDeploys(services, userId, project.components);
+  await services.database
+    .delete(projects)
+    .where(and(eq(projects.userId, userId), eq(projects.id, id)));
+}
+
+export async function changeComponent(
+  { database }: Services,
+  userId: string,
+  id: string,
+  changes: z.infer<typeof componentChanges>,
+) {
+  const component = await findComponent(database, userId, id);
+  if (!component) throw new Problem('notFound');
+  const siblings = await findProject(database, userId, component.projectId);
+  const taken = siblings?.components.some(
+    (other) => other.id !== id && sameName(other.name, changes.name),
+  );
+  if (taken) throw new Problem('nameTaken');
+  const moved = (changes.environments ?? []).filter(({ name, branch }) => {
+    const current = component.environments.find((environment) => environment.name === name);
+    if (!current) throw new Problem('invalidRequest');
+    if (current.branch === branch) return false;
+    if (!canChooseBranch(component.target, name, branch)) throw new Problem('invalidRequest');
+    return true;
+  });
+
+  await database
+    .update(components)
+    .set({ name: changes.name })
+    .where(and(eq(components.userId, userId), eq(components.id, id)));
+  for (const { name, branch } of moved) {
+    await database
+      .update(environments)
+      .set({ branch, availableCommit: null, availableVersion: null, comparison: null })
+      .where(
+        and(
+          eq(environments.userId, userId),
+          eq(environments.componentId, id),
+          eq(environments.name, name),
+        ),
+      );
+  }
+  return { branchChanged: moved.length > 0 };
+}
+
+export async function removeComponent(services: Services, userId: string, id: string) {
+  const component = await findComponent(services.database, userId, id);
+  if (!component) throw new Problem('notFound');
+  await resumeAutoDeploys(services, userId, [component]);
+  await services.database
+    .delete(components)
+    .where(and(eq(components.userId, userId), eq(components.id, id)));
 }
 
 export async function addComponents(
@@ -277,14 +395,44 @@ async function describeLibraries(
   );
 }
 
-const publicComponent = ({ environments, ...component }: ComponentTree) => ({
+function canChooseBranch(
+  target: ComponentTree['target'],
+  name: 'pre' | 'pro',
+  branch: string | null,
+) {
+  if (target === 'vercel') return name === 'pre';
+  return (target === 'server' || target === 'mobile') && branch !== null;
+}
+
+// Nobody else would resume what Nexus paused, so only a provider that no longer gives access lets it go.
+async function resumeAutoDeploys(services: Services, userId: string, removed: ComponentTree[]) {
+  const paused = await services.database
+    .select({ id: autoDeployPauses.componentId })
+    .from(autoDeployPauses)
+    .where(eq(autoDeployPauses.userId, userId));
+  const affected = removed.filter((component) => paused.some(({ id }) => id === component.id));
+  await Promise.all(
+    affected.map((component) =>
+      resumeAutoDeploy({ services, component }).catch((error) => {
+        const { reason } = error instanceof Problem ? error.details : { reason: 'unreachable' };
+        if (reason === 'unreachable' || reason === 'quota') throw error;
+      }),
+    ),
+  );
+}
+
+const stateOf = ({ target, environments, approval }: ComponentTree) =>
+  approval ? ({ kind: 'awaitingApproval' } as const) : componentState(target, environments);
+
+const publicComponent = ({ environments, approval, ...component }: ComponentTree) => ({
   id: component.id,
   projectId: component.projectId,
   name: component.name,
   target: component.target,
   repository: component.repository,
   usesTemplate: component.templateSettings !== null,
-  state: componentState(component.target, environments),
+  state: stateOf({ ...component, environments, approval }),
+  approval,
   environments: environments.map((environment) => ({
     name: environment.name,
     branch: environment.branch,

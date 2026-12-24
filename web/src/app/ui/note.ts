@@ -1,7 +1,7 @@
 import { Component, input } from '@angular/core';
 import { Icon } from './icon';
 
-const noteIcons = { bad: 'warning', run: 'spinner', wait: 'clock' } as const;
+const noteIcons = { ok: 'check', bad: 'warning', run: 'spinner', wait: 'clock' } as const;
 
 @Component({
   selector: 'nx-note',
