@@ -78,7 +78,7 @@ const describe: Record<Provider, (services: Services, userId: string) => Promise
     const { credential } = await getConnection(services, userId, 'vercel');
     const token = await vercel.accessToken(await readIntegration(services, 'vercel'), credential);
     return {
-      projects: await vercel.countProjects(token, credential.teamId),
+      projects: (await vercel.listProjects(token, credential.teamId)).length,
       manageUrl:
         credential.method === 'token'
           ? VERCEL_TOKENS
@@ -88,7 +88,7 @@ const describe: Record<Provider, (services: Services, userId: string) => Promise
 
   async render(services, userId) {
     const { credential } = await getConnection(services, userId, 'render');
-    return { services: await render.countServices(credential.token) };
+    return { services: (await render.listServices(credential.token)).length };
   },
 
   async npm(services, userId) {
@@ -149,7 +149,7 @@ export async function connectNpm(services: Services, userId: string, account: st
   await saveConnection(services, userId, 'npm', account, {});
 }
 
-async function getConnection<Name extends Provider>(
+export async function getConnection<Name extends Provider>(
   services: Services,
   userId: string,
   provider: Name,

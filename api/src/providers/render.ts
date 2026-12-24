@@ -16,20 +16,75 @@ export async function accountName(token: string): Promise<string> {
   return first.owner.name;
 }
 
-export async function countServices(token: string): Promise<number> {
-  let count = 0;
+const service = z.object({
+  id: z.string(),
+  name: z.string(),
+  type: z.string(),
+  repo: z.string().optional(),
+  branch: z.string().optional(),
+  serviceDetails: z.object({ url: z.string().optional() }).optional(),
+});
+
+export type RenderService = {
+  id: string;
+  name: string;
+  repository: string | null;
+  branch: string | null;
+  url: string | null;
+};
+
+function describeService(found: z.infer<typeof service>): RenderService {
+  const [, repository] =
+    /^https:\/\/github\.com\/([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(found.repo ?? '') ?? [];
+  return {
+    id: found.id,
+    name: found.name,
+    repository: repository ?? null,
+    branch: found.branch ?? null,
+    url: found.serviceDetails?.url ?? null,
+  };
+}
+
+export async function listServices(token: string): Promise<RenderService[]> {
+  const found: RenderService[] = [];
   let cursor = '';
   for (let visited = 0; visited < MAX_PAGES; visited++) {
-    const services = await read(
+    const page = await read(
       await call(`${API}/services?limit=${PAGE_SIZE}&includePreviews=false${cursor}`, {
         headers: bearer(token),
       }),
-      z.array(z.object({ cursor: z.string() })),
+      z.array(z.object({ cursor: z.string(), service })),
     );
-    count += services.length;
-    const last = services.at(-1);
-    if (!last || services.length < PAGE_SIZE) break;
+    found.push(...page.map((entry) => describeService(entry.service)));
+    const last = page.at(-1);
+    if (!last || page.length < PAGE_SIZE) break;
     cursor = `&cursor=${encodeURIComponent(last.cursor)}`;
   }
-  return count;
+  return found;
+}
+
+export async function readService(token: string, id: string): Promise<RenderService> {
+  const response = await call(`${API}/services/${encodeURIComponent(id)}`, {
+    headers: bearer(token),
+  });
+  return describeService(await read(response, service));
+}
+
+export async function listDeploys(token: string, serviceId: string) {
+  const page = await read(
+    await call(`${API}/services/${encodeURIComponent(serviceId)}/deploys?limit=30`, {
+      headers: bearer(token),
+    }),
+    z.array(
+      z.object({
+        deploy: z.object({
+          id: z.string(),
+          status: z.string(),
+          createdAt: z.string(),
+          commit: z.object({ id: z.string(), message: z.string().optional() }).nullish(),
+        }),
+      }),
+    ),
+  );
+  return page.map(({ deploy }) => deploy);
 }

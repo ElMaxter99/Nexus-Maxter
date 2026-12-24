@@ -1,4 +1,7 @@
+import semver from 'semver';
 import { z } from 'zod';
+import { branchComparisons } from '../db/schema';
+import type { CommitComparison } from '../domain/pending';
 import { Problem } from '../http/problem';
 import { signAppToken } from '../security/app-token';
 import { basic, bearer, call, read, rejection } from './request';
@@ -109,14 +112,28 @@ export async function revokeUserToken(app: GitHubApp, token: string) {
   });
 }
 
-export async function countRepositories(app: GitHubApp, { id }: Installation, now: Date) {
+export type Permissions = Record<string, 'read' | 'write'>;
+
+export async function installationToken(
+  app: GitHubApp,
+  { id }: Installation,
+  access: { permissions: Permissions; repositories?: string[] },
+  now: Date,
+): Promise<string | null> {
   const issued = await call(`${API}/app/installations/${id}/access_tokens`, {
     method: 'POST',
     headers: { ...HEADERS, ...bearer(await signAppToken(app.appId, app.privateKey, now)) },
-    body: JSON.stringify({ permissions: { metadata: 'read' } }),
+    body: JSON.stringify(access),
   });
   if (issued.status === 404) return null;
-  const { token } = await read(issued, z.object({ token: z.string() }));
+  if (issued.status === 422) throw new Problem('providerRejected', { reason: 'permissions' });
+  return (await read(issued, z.object({ token: z.string() }))).token;
+}
+
+export async function countRepositories(app: GitHubApp, installation: Installation, now: Date) {
+  const permissions: Permissions = { metadata: 'read' };
+  const token = await installationToken(app, installation, { permissions }, now);
+  if (!token) return null;
   const page = await read(
     await call(`${API}/installation/repositories?per_page=1`, {
       headers: { ...HEADERS, ...bearer(token) },
@@ -146,4 +163,142 @@ export async function verifyApp(app: Omit<GitHubApp, 'slug'>, now: Date): Promis
     throw new Problem('providerRejected', { reason: 'clientSecret' });
   }
   return slug;
+}
+
+export type Repository = { name: string; private: boolean; defaultBranch: string };
+
+const PAGE_SIZE = 100;
+const MAX_PAGES = 5;
+
+const get = (path: string, token: string) =>
+  call(`${API}${path}`, { headers: { ...HEADERS, ...bearer(token) } });
+
+export async function listRepositories(token: string): Promise<Repository[]> {
+  const found: Repository[] = [];
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const { repositories } = await read(
+      await get(`/installation/repositories?per_page=${PAGE_SIZE}&page=${page}`, token),
+      z.object({
+        repositories: z.array(
+          z.object({
+            full_name: z.string(),
+            private: z.boolean(),
+            default_branch: z.string(),
+            archived: z.boolean(),
+          }),
+        ),
+      }),
+    );
+    for (const { full_name, default_branch, archived, ...repository } of repositories) {
+      if (!archived) {
+        found.push({ name: full_name, private: repository.private, defaultBranch: default_branch });
+      }
+    }
+    if (repositories.length < PAGE_SIZE) break;
+  }
+  return found;
+}
+
+export async function readRepository(token: string, repository: string): Promise<Repository> {
+  const { full_name, default_branch, ...found } = await read(
+    await get(`/repos/${repository}`, token),
+    z.object({ full_name: z.string(), private: z.boolean(), default_branch: z.string() }),
+  );
+  return { name: full_name, private: found.private, defaultBranch: default_branch };
+}
+
+export async function listBranches(token: string, repository: string): Promise<string[]> {
+  const branches = await read(
+    await get(`/repos/${repository}/branches?per_page=${PAGE_SIZE}`, token),
+    z.array(z.object({ name: z.string() })),
+  );
+  return branches.map(({ name }) => name);
+}
+
+export async function listWorkflows(token: string, repository: string) {
+  const { workflows } = await read(
+    await get(`/repos/${repository}/actions/workflows?per_page=${PAGE_SIZE}`, token),
+    z.object({
+      workflows: z.array(z.object({ name: z.string(), path: z.string(), state: z.string() })),
+    }),
+  );
+  return workflows
+    .filter(({ path, state }) => state === 'active' && path.startsWith('.github/workflows/'))
+    .map(({ name, path }) => ({ name, file: path.replace('.github/workflows/', '') }));
+}
+
+export async function branchHead(token: string, repository: string, branch: string) {
+  const response = await get(`/repos/${repository}/branches/${encodeURIComponent(branch)}`, token);
+  if (response.status === 404) return null;
+  const { commit } = await read(response, z.object({ commit: z.object({ sha: z.string() }) }));
+  return commit.sha;
+}
+
+export async function compareCommits(
+  token: string,
+  repository: string,
+  base: string,
+  head: string,
+): Promise<CommitComparison | null> {
+  if (base === head) return { status: 'identical', aheadBy: 0 };
+  const range = `${encodeURIComponent(base)}...${encodeURIComponent(head)}`;
+  const response = await get(`/repos/${repository}/compare/${range}?per_page=1`, token);
+  if (response.status === 404) return null;
+  const { status, ahead_by } = await read(
+    response,
+    z.object({ status: z.enum(branchComparisons), ahead_by: z.number() }),
+  );
+  return { status, aheadBy: ahead_by };
+}
+
+export async function listVersionTags(token: string, repository: string) {
+  const tags = await read(
+    await get(`/repos/${repository}/tags?per_page=${PAGE_SIZE}`, token),
+    z.array(z.object({ name: z.string(), commit: z.object({ sha: z.string() }) })),
+  );
+  return tags
+    .filter(({ name }) => semver.valid(name))
+    .map(({ name, commit }) => ({ name, commit: commit.sha }));
+}
+
+export async function readPackageVersion(
+  token: string,
+  repository: string,
+  directory: string,
+  ref: string,
+): Promise<string | null> {
+  const path = [...directory.split('/').filter(Boolean), 'package.json']
+    .map(encodeURIComponent)
+    .join('/');
+  const response = await call(
+    `${API}/repos/${repository}/contents/${path}?ref=${encodeURIComponent(ref)}`,
+    { headers: { ...HEADERS, ...bearer(token), accept: 'application/vnd.github.raw+json' } },
+  );
+  if (response.status === 404) return null;
+  return (await read(response, z.object({ version: z.string().optional() }))).version ?? null;
+}
+
+export async function listRuns(token: string, repository: string, workflow: string) {
+  const { workflow_runs } = await read(
+    await get(
+      `/repos/${repository}/actions/workflows/${encodeURIComponent(workflow)}/runs?per_page=30&exclude_pull_requests=true`,
+      token,
+    ),
+    z.object({
+      workflow_runs: z.array(
+        z.object({
+          id: z.number(),
+          event: z.string(),
+          status: z.string().nullable(),
+          conclusion: z.string().nullable(),
+          head_branch: z.string().nullable(),
+          head_sha: z.string(),
+          display_title: z.string(),
+          html_url: z.string(),
+          created_at: z.string(),
+        }),
+      ),
+    }),
+  );
+  return workflow_runs;
 }

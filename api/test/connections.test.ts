@@ -18,6 +18,7 @@ let privateKey: string;
 
 const VERCEL_TOKEN = 'POST https://api.vercel.com/v2/oauth/access_token';
 const vercelSettings = { slug: 'nexus', clientId: 'oac_demo', clientSecret: 'secreto' };
+const aProject = (number: number) => ({ id: `prj_${number}`, name: `web-${number}` });
 const failure = (status: number, body: object = {}) => Response.json(body, { status });
 
 async function signedIn(username: string, role: 'user' | 'superadmin' = 'user') {
@@ -336,8 +337,8 @@ describe('connections', () => {
       'GET https://api.vercel.com/v2/teams/team_1': { id: 'team_1', slug: 'tienda' },
       'GET https://api.vercel.com/v10/projects': ({ url }: Call) =>
         url.includes('from=2')
-          ? { projects: [{}], pagination: { next: null } }
-          : { projects: [{}, {}, {}], pagination: { next: 2 } },
+          ? { projects: [aProject(4)], pagination: { next: null } }
+          : { projects: [aProject(1), aProject(2), aProject(3)], pagination: { next: 2 } },
       'DELETE https://api.vercel.com/v1/integrations/configuration/icfg_1': () =>
         new Response(null, { status: 204 }),
     });
@@ -394,7 +395,10 @@ describe('connections', () => {
     let owner = 'Ana';
     Object.assign(replies, {
       'GET https://api.render.com/v1/owners': () => [{ owner: { name: owner }, cursor: 'a' }],
-      'GET https://api.render.com/v1/services': [{ cursor: 'a' }, { cursor: 'b' }],
+      'GET https://api.render.com/v1/services': ['a', 'b'].map((id) => ({
+        cursor: id,
+        service: { id: `srv-${id}`, name: id, type: 'web_service' },
+      })),
     });
     const ana = await signedIn('ana');
     await ana.put('/connections/render', { token: 'rnd_demo' });

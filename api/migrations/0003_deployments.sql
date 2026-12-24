@@ -16,11 +16,29 @@ CREATE TABLE `deployments` (
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `deployments_user_id_component_id_environment_number_unique` ON `deployments` (`user_id`,`component_id`,`environment`,`number`);--> statement-breakpoint
-ALTER TABLE `environments` ADD `workflow` text;--> statement-breakpoint
-ALTER TABLE `environments` ADD `deployed_at` integer;--> statement-breakpoint
-ALTER TABLE `environments` ADD `last_status` text;--> statement-breakpoint
-ALTER TABLE `environments` ADD `available_commit` text;--> statement-breakpoint
-ALTER TABLE `environments` ADD `available_version` text;--> statement-breakpoint
-ALTER TABLE `environments` ADD `comparison` text;--> statement-breakpoint
-ALTER TABLE `environments` ADD `pending_commits` integer;--> statement-breakpoint
-ALTER TABLE `environments` ADD `check_failure` text;
+PRAGMA foreign_keys=OFF;--> statement-breakpoint
+CREATE TABLE `__new_environments` (
+	`user_id` text NOT NULL,
+	`component_id` text NOT NULL,
+	`name` text NOT NULL,
+	`branch` text,
+	`workflow` text,
+	`url` text,
+	`deployed_commit` text,
+	`deployed_version` text,
+	`deployed_at` integer,
+	`last_status` text,
+	`available_commit` text,
+	`available_version` text,
+	`comparison` text,
+	`pending_commits` integer,
+	`checked_at` integer,
+	`check_failure` text,
+	PRIMARY KEY(`user_id`, `component_id`, `name`),
+	FOREIGN KEY (`user_id`,`component_id`) REFERENCES `components`(`user_id`,`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+INSERT INTO `__new_environments`("user_id", "component_id", "name", "branch", "url", "deployed_commit", "deployed_version", "checked_at") SELECT "user_id", "component_id", "name", "branch", "url", "deployed_commit", "deployed_version", "checked_at" FROM `environments`;--> statement-breakpoint
+DROP TABLE `environments`;--> statement-breakpoint
+ALTER TABLE `__new_environments` RENAME TO `environments`;--> statement-breakpoint
+PRAGMA foreign_keys=ON;

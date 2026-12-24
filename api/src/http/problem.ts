@@ -15,6 +15,7 @@ const statuses = {
   emailTaken: 409,
   integrationNotConfigured: 409,
   mailNotConfigured: 409,
+  nameTaken: 409,
   usernameTaken: 409,
   tooManyAttempts: 429,
   mailRejected: 502,

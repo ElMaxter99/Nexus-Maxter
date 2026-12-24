@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2c6949de-a5b5-401a-88fe-20c657d66e68",
+  "id": "7e0eb143-f05c-4f76-83c3-3d906aa8892a",
   "prevId": "5117cc0b-18c3-4209-b478-c41507ae1330",
   "tables": {
     "attempts": {
@@ -471,7 +471,7 @@
           "name": "branch",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "workflow": {

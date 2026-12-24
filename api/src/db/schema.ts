@@ -192,7 +192,7 @@ export const environments = sqliteTable(
     userId: text('user_id').notNull(),
     componentId: text('component_id').notNull(),
     name: text('name', { enum: environmentNames }).notNull(),
-    branch: text('branch').notNull(),
+    branch: text('branch'),
     workflow: text('workflow'),
     url: text('url'),
     deployedCommit: text('deployed_commit'),
