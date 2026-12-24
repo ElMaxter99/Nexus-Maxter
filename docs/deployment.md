@@ -89,8 +89,9 @@ La primera vez puede tardar unos 15 minutos en empezar. En Cloudflare, *Workers 
 El plan gratuito da 10 ms de CPU por petición y por cada ejecución de la tarea. Esperar a la base de datos o al correo no cuenta.
 
 1. Entra con contraseña, abre *Usuarios*, envía un correo de prueba y pide un código. Repítelo unas diez veces, sin pasar de cinco códigos por hora y cuenta.
-2. En Cloudflare, *Workers & Pages → nexus → Observability*, mira `$workers.cpuTimeMs` de cada petición y de la tarea de cada minuto, de mayor a menor.
-3. En *Metrics → Errors by outcome*, busca *Exceeded CPU limit*.
+2. Con GitHub conectado y un proyecto creado, abre *Desplegar* en PRE y espera a que aparezcan las comprobaciones, unas diez veces y sin lanzar nada. Es lo que más CPU gasta.
+3. En Cloudflare, *Workers & Pages → nexus → Observability*, mira `$workers.cpuTimeMs` de cada petición y de la tarea de cada minuto, de mayor a menor.
+4. En *Metrics → Errors by outcome*, busca *Exceeded CPU limit*.
 
 | Resultado | Qué hacer |
 | --- | --- |

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { branchComparisons } from '../db/schema';
 import type { CommitComparison } from '../domain/pending';
 import { Problem } from '../http/problem';
-import { signAppToken } from '../security/app-token';
+import { appToken, signAppToken } from '../security/app-token';
 import { basic, bearer, call, read, rejection } from './request';
 
 const API = 'https://api.github.com';
@@ -122,7 +122,7 @@ export async function installationToken(
 ): Promise<string | null> {
   const issued = await call(`${API}/app/installations/${id}/access_tokens`, {
     method: 'POST',
-    headers: { ...HEADERS, ...bearer(await signAppToken(app.appId, app.privateKey, now)) },
+    headers: { ...HEADERS, ...bearer(await appToken(app.appId, app.privateKey, now)) },
     body: JSON.stringify(access),
   });
   if (issued.status === 404) return null;
@@ -144,11 +144,11 @@ export async function countRepositories(app: GitHubApp, installation: Installati
 }
 
 export async function verifyApp(app: Omit<GitHubApp, 'slug'>, now: Date): Promise<string> {
-  const appToken = await signAppToken(app.appId, app.privateKey, now).catch(() => {
+  const token = await signAppToken(app.appId, app.privateKey, now).catch(() => {
     throw new Problem('providerRejected', { reason: 'privateKey' });
   });
   const [response, exchange] = await Promise.all([
-    call(`${API}/app`, { headers: { ...HEADERS, ...bearer(appToken) } }),
+    call(`${API}/app`, { headers: { ...HEADERS, ...bearer(token) } }),
     exchangeCode(app, { code: 'nexus-check' }),
   ]);
   if (response.status === 401) throw new Problem('providerRejected', { reason: 'privateKey' });
