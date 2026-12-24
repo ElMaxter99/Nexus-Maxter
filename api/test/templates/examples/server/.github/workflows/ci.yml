@@ -1,0 +1,35 @@
+# Nexus · server@1 · 9200e40d639fe7ac
+name: CI
+on:
+  pull_request: null
+  push:
+    branches:
+      - main
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    name: Comprobar
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Preparar Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Lint
+        run: npm run lint --if-present
+      - name: Pruebas
+        run: npm test --if-present
+      - name: Compilar
+        run: npm run build --if-present

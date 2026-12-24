@@ -8,7 +8,7 @@ test('changes the password and leaves', async ({ nexus, page }) => {
   });
   await nexus.signIn(account);
   await expect(page.getByText('Cambiada hoy')).toBeVisible();
-  await expect(page.getByText('Castellón · ahora')).toBeVisible();
+  await expect(page.getByText('Málaga · ahora')).toBeVisible();
   await nexus.expectAccessible();
 
   await page.getByRole('link', { name: /Contraseña/ }).click();
@@ -39,7 +39,7 @@ test('closes another session', async ({ nexus, page }) => {
         {
           id: 'two',
           device: 'Mac, Chrome',
-          place: 'Castellón',
+          place: 'Málaga',
           lastSeenAt: new Date(Date.now() - 86_400_000),
           current: false,
         },
@@ -50,7 +50,7 @@ test('closes another session', async ({ nexus, page }) => {
   await nexus.signIn(
     await nexus.account({ username: 'maxter', password: PASSWORD, secondFactor: 'email' }),
   );
-  await expect(page.getByText(/Castellón · ayer, \d\d:\d\d/)).toBeVisible();
+  await expect(page.getByText(/Málaga · ayer, \d\d:\d\d/)).toBeVisible();
   await page.getByRole('button', { name: 'Cerrar Mac, Chrome' }).click();
   await expect(page.getByText('Sesión de Mac cerrada')).toBeVisible();
   await expect(page.getByText('Mac, Chrome')).toHaveCount(0);

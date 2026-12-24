@@ -28,6 +28,11 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - name: Lint generated workflows
+        run: >
+          docker run --rm --volume "$PWD/api/test/templates:/templates:ro" --workdir /templates
+          rhysd/actionlint:1.7.12 -config-file actionlint.yaml
+          $(cd api/test/templates && find examples -path '*/workflows/*.yml')
       - run: npm run rehearse:move
       - run: npm run db:check
       - run: npm run build
