@@ -38,11 +38,22 @@ import { libraryVersions } from './library-versions';
   ],
   template: `
     <nx-page [heading]="library.value()?.name ?? 'Librería'" [back]="back">
-      @if (changesUrl(); as url) {
-        <a action class="button wide-only" [href]="url" target="_blank" rel="noopener">
-          <nx-icon name="external" [size]="18" />
-          Ver cambios en GitHub
-        </a>
+      @if (library.value()) {
+        <ng-container action>
+          <a class="icon-button phone-only" routerLink="settings" aria-label="Ajustes">
+            <nx-icon name="gear" [size]="22" />
+          </a>
+          @if (changesUrl(); as url) {
+            <a class="button wide-only" [href]="url" target="_blank" rel="noopener">
+              <nx-icon name="external" [size]="18" />
+              Ver cambios en GitHub
+            </a>
+          }
+          <a class="button wide-only" routerLink="settings">
+            <nx-icon name="gear" [size]="18" />
+            Ajustes
+          </a>
+        </ng-container>
       }
       @if (library.value(); as current) {
         @if (failedCheck()) {

@@ -368,3 +368,24 @@ test('updates the workflows of a component', async ({ page, nexus }) => {
   await nexus.expectAccessible();
   await look(page, '26-npm');
 });
+
+test('offers the newer workflows in the settings of a component', async ({ page, nexus }) => {
+  await enter(nexus);
+  await SetupApi.start(page, {
+    'GET /components/c1': {
+      ...componentSetup.component,
+      target: 'server',
+      repository: 'acme/tienda-api',
+      usesTemplate: true,
+      environments: [{ name: 'pro', branch: 'main' }],
+    },
+  });
+  await page.goto('/components/c1/settings');
+  const workflows = page.getByRole('link', { name: /Servidor con Docker/ });
+  await expect(workflows).toContainText('Versión 1');
+  await expect(workflows).toContainText('Versión 2');
+  await nexus.expectAccessible();
+  await look(page, '27-ajustes');
+  await workflows.click();
+  await expect(page.getByRole('heading', { name: 'Actualizar workflows' })).toBeVisible();
+});

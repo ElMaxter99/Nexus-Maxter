@@ -290,7 +290,7 @@ describe('the setup of a component', () => {
     return added.body[0].id as string;
   }
 
-  it('says which files come from an older template', async () => {
+  it('says which version of the template the repository has', async () => {
     const id = await addComponent({ templateSettings: request.settings });
     const old = '# Nexus · server@0 · 0000000000000000\nname: Desplegar\n';
     replies[GRAPHQL] = repositoryWith({
@@ -302,8 +302,8 @@ describe('the setup of a component', () => {
       component: { id, name: 'tienda-api' },
       repository: request.repository,
       template: { id: 'server', version: 1 },
+      installed: 0,
       settings: request.settings,
-      outdated: ['.github/workflows/deploy-pre.yml'],
     });
   });
 

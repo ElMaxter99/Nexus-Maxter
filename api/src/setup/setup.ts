@@ -8,7 +8,7 @@ import type { Services } from '../services';
 import { findTemplate } from '../templates';
 import { findDeployments, matchEnvironments } from '../templates/existing';
 import { fingerprint } from '../templates/mark';
-import { outdatedFiles, type Proposal, propose } from '../templates/proposal';
+import { installedVersion, type Proposal, propose } from '../templates/proposal';
 import type { Template } from '../templates/template';
 import { WORKFLOWS_DIRECTORY } from '../templates/workflow';
 
@@ -90,11 +90,11 @@ export async function describeSetup(services: Services, userId: string, componen
     repository: component.repository,
     defaultBranch: snapshot.defaultBranch,
     template: { id: template.id, version: template.version },
+    installed: await installedVersion(template, snapshot.files),
     version: component.environments.find(({ name }) => name === 'pro')?.deployedVersion ?? null,
     settings: component.templateSettings ?? {
       approval: !publishesDirectly(snapshot.files[`${WORKFLOWS_DIRECTORY}/publish.yml`]),
     },
-    outdated: await outdatedFiles(template, snapshot.files),
   };
 }
 

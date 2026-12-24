@@ -72,9 +72,9 @@ export const componentSetup = {
   repository: 'acme/tienda-api',
   defaultBranch: 'main',
   template: { id: 'server', version: 2 },
+  installed: 1,
   version: 'v1.4.2',
   settings: { environments: { pro: {} } },
-  outdated: true,
 };
 
 export const keys = nacl.box.keyPair();
@@ -120,7 +120,7 @@ export class SetupApi {
   static async start(page: Page, changes: Record<string, Reply> = {}) {
     const api = new SetupApi();
     Object.assign(api.replies, changes);
-    await page.route(/\/api\/(projects|connections|setup)\b/, async (route) => {
+    await page.route(/\/api\/(projects|components|connections|setup)\b/, async (route) => {
       const request = route.request();
       const path = new URL(request.url()).pathname.replace('/api', '');
       const key = `${request.method()} ${path}`;
