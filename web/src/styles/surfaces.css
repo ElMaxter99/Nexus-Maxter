@@ -190,6 +190,21 @@
   color: var(--text-muted);
 }
 
+.plain {
+  background: var(--sunken);
+  color: var(--text-muted);
+}
+
+.row-actions {
+  margin-right: -10px;
+  display: flex;
+  color: var(--text-muted);
+}
+
+.row-actions .icon-button {
+  color: inherit;
+}
+
 .note {
   padding: 14px 16px;
   display: flex;

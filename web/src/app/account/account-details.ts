@@ -7,6 +7,7 @@ export type AccountDetails = {
   secondFactor: 'app' | 'email' | null;
   passwordChangedAt: string | null;
   recoveryCodesLeft: number;
+  passkeys: number;
   recentlyVerified: boolean;
   confirmationMethods: FactorMethod[];
 };

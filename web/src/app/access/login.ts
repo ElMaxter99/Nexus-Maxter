@@ -1,6 +1,7 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, ApiProblem } from '../core/api';
+import { Passkeys } from '../core/passkeys';
 import { Passwords } from '../core/password';
 import { SessionStore } from '../core/session';
 import { problemText } from '../core/text';
@@ -26,7 +27,7 @@ import { Gate } from './gate';
             name="username"
             autocomplete="username"
             [(value)]="identifier"
-            [disabled]="attempt.busy()"
+            [disabled]="attempt.busy() || passkeyAttempt.busy()"
           />
           <nx-field
             label="Contraseña"
@@ -34,14 +35,14 @@ import { Gate } from './gate';
             kind="password"
             autocomplete="current-password"
             [(value)]="password"
-            [disabled]="attempt.busy()"
+            [disabled]="attempt.busy() || passkeyAttempt.busy()"
           />
           <button
             nxSubmit
             class="wide"
             busyLabel="Entrando"
             [busy]="attempt.busy()"
-            [disabled]="attempt.locked()"
+            [disabled]="attempt.locked() || passkeyAttempt.busy()"
           >
             Entrar
           </button>
@@ -50,10 +51,29 @@ import { Gate } from './gate';
       </form>
       <div class="stack while-idle" [attr.inert]="attempt.busy() ? '' : null">
         <span class="divider">o</span>
-        <a class="button wide" routerLink="/login/code">
-          <nx-icon name="mail" [size]="18" />
-          Entrar con un código
-        </a>
+        <div class="stack tight">
+          @if (passkeys.supported) {
+            <button
+              class="button wide"
+              type="button"
+              [disabled]="passkeyAttempt.busy() || passkeyAttempt.locked()"
+              [attr.aria-busy]="passkeyAttempt.busy() || null"
+              (click)="usePasskey()"
+            >
+              @if (passkeyAttempt.busy()) {
+                <nx-icon name="spinner" [size]="18" />
+                Esperando a la passkey
+              } @else {
+                <nx-icon name="passkey" [size]="18" />
+                Entrar con passkey
+              }
+            </button>
+          }
+          <a class="button wide" routerLink="/login/code">
+            <nx-icon name="mail" [size]="18" />
+            Entrar con un código
+          </a>
+        </div>
       </div>
     </nx-gate>
   `,
@@ -62,18 +82,34 @@ export class Login {
   private readonly api = inject(Api);
   private readonly passwords = inject(Passwords);
   private readonly session = inject(SessionStore);
+  protected readonly passkeys = inject(Passkeys);
   protected readonly attempt = new Attempt();
+  protected readonly passkeyAttempt = new Attempt();
   protected readonly identifier = inject(AccessFlow).identifier;
   protected readonly password = signal('');
   protected readonly notice = computed(
     () =>
       this.attempt.notice() ??
+      this.passkeyAttempt.notice() ??
       (this.session.unreachable()
         ? { kind: 'bad' as const, text: problemText(new ApiProblem('offline')) }
         : undefined),
   );
 
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.passkeys.stopWaiting());
+  }
+
+  protected async usePasskey() {
+    this.attempt.clear();
+    await this.passkeyAttempt.run(async () => {
+      await this.passkeys.enter();
+      await this.session.enter();
+    });
+  }
+
   protected async signIn() {
+    this.passkeyAttempt.clear();
     const identifier = this.identifier().trim();
     const password = this.password();
     const signedIn = await this.attempt.run(async () => {

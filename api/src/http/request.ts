@@ -33,3 +33,39 @@ export const secondFactorAnswer = z.discriminatedUnion('method', [
       .transform((code) => code.toLowerCase().replace(/^(.{4})-?/, '$1-')),
   }),
 ]);
+
+const base64Url = (maximum: number) =>
+  z
+    .string()
+    .min(1)
+    .max(maximum)
+    .regex(/^[A-Za-z0-9_-]+$/);
+const credential = z.object({
+  id: base64Url(1400),
+  rawId: base64Url(1400),
+  type: z.literal('public-key'),
+  clientExtensionResults: z.object({}).default({}),
+  authenticatorAttachment: z.enum(['platform', 'cross-platform']).optional().catch(undefined),
+});
+const transports = z.enum(['ble', 'hybrid', 'internal', 'nfc', 'usb']);
+
+export const passkeyAnswer = credential.extend({
+  response: z.object({
+    clientDataJSON: base64Url(4000),
+    authenticatorData: base64Url(4000),
+    signature: base64Url(4000),
+    userHandle: base64Url(200).optional().catch(undefined),
+  }),
+});
+export const newPasskey = credential.extend({
+  response: z.object({
+    clientDataJSON: base64Url(4000),
+    attestationObject: base64Url(16_000),
+    transports: z
+      .array(z.string())
+      .max(10)
+      .default([])
+      .transform((values) => values.flatMap((value) => transports.safeParse(value).data ?? [])),
+  }),
+});
+export const passkeyName = z.string().trim().min(1).max(40);

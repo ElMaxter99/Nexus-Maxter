@@ -12,6 +12,9 @@ const messages: Partial<Record<string, string>> = {
   mailNotConfigured: 'Falta configurar el correo',
   nameTaken: 'Ya existe otro con ese nombre',
   notFound: 'Ya no existe',
+  passkeyDismissed: 'No se ha usado la passkey',
+  passkeyRejected: 'Esta passkey ya no sirve para entrar',
+  passkeyRepeated: 'Este dispositivo ya tiene una passkey',
   offline: 'Sin conexión con Nexus',
   usernameTaken: 'Ya hay un usuario con ese nombre',
 };

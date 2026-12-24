@@ -102,6 +102,11 @@ export const routes: Routes = [
               import('./account/change-password').then((file) => file.ChangePassword),
           },
           {
+            path: 'passkeys',
+            title: 'Passkeys',
+            loadComponent: () => import('./account/passkeys').then((file) => file.PasskeysPage),
+          },
+          {
             path: 'app',
             title: 'App de autenticación',
             loadComponent: () => import('./account/change-app').then((file) => file.ChangeApp),

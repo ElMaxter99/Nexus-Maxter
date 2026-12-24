@@ -28,7 +28,8 @@ export class Attempt {
       return { kind: 'wait' as const, text: `Demasiados intentos. Espera ${this.lock.text()}` };
     const failure = this.failure();
     if (!failure || this.codeError() || isLock(failure)) return undefined;
-    return { kind: 'bad' as const, text: problemText(failure, this.service) };
+    const kind = isDismissal(failure) ? ('plain' as const) : ('bad' as const);
+    return { kind, text: problemText(failure, this.service) };
   });
 
   clear() {
@@ -61,4 +62,8 @@ export class Attempt {
 
 function isLock(error: unknown): error is ApiProblem {
   return error instanceof ApiProblem && error.code === 'tooManyAttempts';
+}
+
+function isDismissal(error: unknown) {
+  return error instanceof ApiProblem && error.code === 'passkeyDismissed';
 }

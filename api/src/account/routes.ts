@@ -2,6 +2,16 @@ import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import { guess } from '../auth/attempts';
 import { mailCode } from '../auth/codes';
+import {
+  countPasskeys,
+  finishPasskeyConfirmation,
+  finishPasskeyRegistration,
+  listPasskeys,
+  removePasskey,
+  renamePasskey,
+  startPasskeyConfirmation,
+  startPasskeyRegistration,
+} from '../auth/passkeys';
 import { findPassword, matchesPassword, savePassword } from '../auth/passwords';
 import {
   activateApp,
@@ -21,7 +31,16 @@ import {
   type Session,
 } from '../auth/sessions';
 import { Problem } from '../http/problem';
-import { digits, newPassword, proof, readBody, secondFactorAnswer } from '../http/request';
+import {
+  digits,
+  newPasskey,
+  newPassword,
+  passkeyAnswer,
+  passkeyName,
+  proof,
+  readBody,
+  secondFactorAnswer,
+} from '../http/request';
 import { describeClient, requireStage, type SessionVariables } from '../http/session';
 import type { Services } from '../services';
 
@@ -32,9 +51,10 @@ export function accountRoutes(services: Services) {
 
   routes.get('/', async (context) => {
     const { user, ...session } = context.get('session');
-    const [password, recoveryCodesLeft] = await Promise.all([
+    const [password, recoveryCodesLeft, passkeys] = await Promise.all([
       findPassword(services, user.id),
       countRecoveryCodes(services, user.id),
+      countPasskeys(services, user.id),
     ]);
     return context.json({
       username: user.username,
@@ -43,6 +63,7 @@ export function accountRoutes(services: Services) {
       secondFactor: user.secondFactor,
       passwordChangedAt: password?.updatedAt ?? null,
       recoveryCodesLeft,
+      passkeys,
       recentlyVerified: isRecent(services, { user, ...session }),
       confirmationMethods: await availableMethods(services, { user, ...session }),
     });
@@ -103,6 +124,18 @@ export function accountRoutes(services: Services) {
     return context.body(null, 204);
   });
 
+  routes.post('/confirmation/passkey/options', async (context) =>
+    context.json(await startPasskeyConfirmation(services, context.get('session').userId)),
+  );
+
+  routes.post('/confirmation/passkey', async (context) => {
+    const session = context.get('session');
+    const answer = await readBody(context, passkeyAnswer);
+    await finishPasskeyConfirmation(services, session.userId, answer);
+    await markVerified(services, session);
+    return context.body(null, 204);
+  });
+
   routes.post('/recovery-codes', async (context) => {
     const session = context.get('session');
     requireRecent(services, session);
@@ -129,6 +162,40 @@ export function accountRoutes(services: Services) {
     const session = context.get('session');
     requireRecent(services, session);
     await useEmail(services, session.user);
+    return context.body(null, 204);
+  });
+
+  routes.get('/passkeys', async (context) =>
+    context.json(await listPasskeys(services, context.get('session').userId)),
+  );
+
+  routes.post('/passkeys/options', async (context) => {
+    const session = context.get('session');
+    requireRecent(services, session);
+    return context.json(await startPasskeyRegistration(services, session.user));
+  });
+
+  routes.post('/passkeys', async (context) => {
+    const session = context.get('session');
+    requireRecent(services, session);
+    const answer = await readBody(context, newPasskey);
+    const { device } = describeClient(services, context);
+    return context.json(
+      await finishPasskeyRegistration(services, session.userId, answer, device),
+      201,
+    );
+  });
+
+  routes.put('/passkeys/:id', async (context) => {
+    const { name } = await readBody(context, z.object({ name: passkeyName }));
+    await renamePasskey(services, context.get('session').userId, context.req.param('id'), name);
+    return context.body(null, 204);
+  });
+
+  routes.delete('/passkeys/:id', async (context) => {
+    const session = context.get('session');
+    requireRecent(services, session);
+    await removePasskey(services, session.userId, context.req.param('id'));
     return context.body(null, 204);
   });
 
