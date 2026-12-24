@@ -4,7 +4,7 @@ import { RecoveryCodes } from '../access/recovery-codes';
 import { Api } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { SessionStore } from '../core/session';
-import { displayName, problemText, relativeDay, relativeTime } from '../core/text';
+import { displayName, plural, problemText, relativeDay, relativeTime } from '../core/text';
 import { ThemeStore, themes } from '../core/theme';
 import { Toasts } from '../core/toasts';
 import { Page } from '../shell/page';
@@ -51,6 +51,18 @@ import type { AccountDetails, OpenSession } from './account-details';
                   <span class="lines">
                     <span class="label-main">Contraseña</span>
                     <span class="label-sub">{{ passwordAge(account) }}</span>
+                  </span>
+                  <nx-icon class="chevron" name="chevron" [size]="18" />
+                </a>
+              </li>
+              <li>
+                <a class="row" routerLink="/account/passkeys">
+                  <span class="tile"><nx-icon name="passkey" [size]="19" /></span>
+                  <span class="lines">
+                    <span class="label-main">Passkeys</span>
+                    <span class="label-sub">
+                      {{ account.passkeys ? plural(account.passkeys, 'guardada', 'guardadas') : 'Ninguna' }}
+                    </span>
                   </span>
                   <nx-icon class="chevron" name="chevron" [size]="18" />
                 </a>
@@ -165,6 +177,7 @@ export class Account {
   protected readonly themes = themes;
   protected readonly settings = { path: '/settings', label: 'Ajustes' };
   protected readonly displayName = displayName;
+  protected readonly plural = plural;
   protected readonly admin = this.session.current()?.user.role === 'superadmin';
   protected readonly closing = signal<string | null>(null);
   protected readonly leaving = signal(false);

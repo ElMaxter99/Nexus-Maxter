@@ -217,3 +217,38 @@ describe('entering with a passkey', () => {
     expect(await services.database.select().from(passkeyChallenges)).toEqual([]);
   });
 });
+
+describe('confirming with a passkey', () => {
+  const confirm = async (browser: Browser) => {
+    const { body } = await browser.post('/account/confirmation/passkey/options');
+    return browser.post('/account/confirmation/passkey', await device.sign(body.challenge));
+  };
+
+  it('renews the confirmation and offers only its own passkeys', async () => {
+    await register();
+    wait(13 * 60);
+    expect((await owner.get('/account')).body).toMatchObject({
+      passkeys: 1,
+      recentlyVerified: false,
+    });
+
+    const options = await owner.post('/account/confirmation/passkey/options');
+    expect(options.body.allowCredentials).toMatchObject([{ id: device.id }]);
+    expect((await confirm(owner)).status).toBe(204);
+    expect((await owner.get('/account')).body.recentlyVerified).toBe(true);
+  });
+
+  it('rejects the passkey of another account', async () => {
+    await register();
+    const other = await signIn(services, 'leo');
+
+    expect((await confirm(other)).body).toEqual({ code: 'passkeyRejected' });
+  });
+
+  it('rejects an answer meant for entering', async () => {
+    await register();
+    const answer = await device.sign(await challengeFor(owner));
+
+    expect((await owner.post('/account/confirmation/passkey', answer)).status).toBe(401);
+  });
+});
