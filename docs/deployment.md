@@ -84,6 +84,17 @@ Lanza los despliegues programados, sigue los que están en marcha y reintenta lo
 
 La primera vez puede tardar unos 15 minutos en empezar. En Cloudflare, *Workers & Pages → nexus → Settings → Triggers → Cron Events* muestra cada ejecución, hasta 30 minutos después de crear Nexus.
 
+## Activar el aviso de caída
+
+El workflow [Vigilar Nexus](../.github/workflows/monitor.yml) comprueba cada 15 minutos que Nexus y su base de datos responden. Si fallan cuatro intentos seguidos, abre un issue asignado al dueño del repositorio, y GitHub le avisa por correo. Lo cierra cuando Nexus vuelve a responder. GitHub puede retrasar las tareas programadas, así que el aviso puede tardar algo más.
+
+Solo funciona si existe la dirección. En *Settings → Secrets and variables → Actions → Variables*, crea `NEXUS_URL` con `https://nexus.<subdominio>.workers.dev`. Para probarlo:
+
+1. Cambia `NEXUS_URL` por una dirección que no exista y pulsa *Actions → Vigilar Nexus → Run workflow*. En unos dos minutos llega el aviso.
+2. Pon la dirección buena y vuelve a ejecutarlo. El aviso se cierra.
+
+No comprueba la tarea de cada minuto. Para pausarlo, borra `NEXUS_URL`.
+
 ## Comprobar el límite de CPU
 
 El plan gratuito da 10 ms de CPU por petición y por cada ejecución de la tarea. Esperar a la base de datos o al correo no cuenta.
@@ -122,6 +133,15 @@ npx wrangler d1 execute nexus --remote --file=restore.sql
 ```
 
 La CI ensaya la exportación y la restauración con una base local de Cloudflare.
+
+## Si Nexus no responde
+
+1. Mira en [Cloudflare Status](https://www.cloudflarestatus.com) si el fallo es suyo. En ese caso, solo queda esperar.
+2. Si empezó justo después de desplegar, [vuelve atrás](#volver-atrás).
+3. En *Workers & Pages → nexus → Observability*, busca los errores. `Database unavailable` indica que falla la base de datos.
+4. Si se ha agotado el cupo diario del plan gratuito, vuelve a las 00:00 UTC.
+
+Los proyectos que despliega Nexus siguen funcionando aunque Nexus esté caído.
 
 ## Si se pierde el acceso o una clave
 
