@@ -1,10 +1,14 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const port = 4310;
-export const SIMULATOR_PORT = 4311;
+const simulatorPort = 4311;
+const safari = process.env['SAFARI'] === 'true';
+const originOf = (port: number) => `${safari ? 'https' : 'http'}://localhost:${port}`;
+export const SIMULATOR_ORIGIN = originOf(simulatorPort);
 const server = {
   command: 'tsx e2e/server.ts',
   reuseExistingServer: !process.env['CI'],
+  ignoreHTTPSErrors: safari,
 };
 
 export default defineConfig({
@@ -14,21 +18,25 @@ export default defineConfig({
   retries: process.env['CI'] ? 1 : 0,
   reporter: process.env['CI'] ? [['list'], ['github']] : 'list',
   use: {
-    baseURL: `http://localhost:${port}`,
+    baseURL: originOf(port),
+    ignoreHTTPSErrors: safari,
     locale: 'es-ES',
     timezoneId: 'Europe/Madrid',
     trace: 'retain-on-failure',
   },
-  projects: [
-    { name: 'mobile', use: { ...devices['iPhone 14'], browserName: 'chromium' } },
-    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
-  ],
+  // The virtual passkeys are only in Chromium, and WebKit drops secure cookies without HTTPS.
+  projects: safari
+    ? [{ name: 'safari', use: devices['iPhone 14'], testIgnore: 'passkeys.spec.ts' }]
+    : [
+        { name: 'mobile', use: { ...devices['iPhone 14'], browserName: 'chromium' } },
+        { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
+      ],
   webServer: [
-    { ...server, port, env: { PORT: String(port) } },
+    { ...server, url: `${originOf(port)}/health`, env: { ORIGIN: originOf(port) } },
     {
       ...server,
-      port: SIMULATOR_PORT,
-      env: { PORT: String(SIMULATOR_PORT), PROVIDERS: 'simulator' },
+      url: `${SIMULATOR_ORIGIN}/health`,
+      env: { ORIGIN: SIMULATOR_ORIGIN, PROVIDERS: 'simulator' },
     },
   ],
 });

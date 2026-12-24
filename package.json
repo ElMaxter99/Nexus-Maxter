@@ -14,6 +14,7 @@
     "typecheck": "npm run typecheck -w api && npm run typecheck -w web",
     "test": "npm test -w api && npm test -w web",
     "e2e": "npm run e2e -w web",
+    "e2e:safari": "npm run e2e:safari -w web",
     "rehearse:move": "npm run rehearse:move -w api",
     "db:check": "npm run db:check -w api",
     "build": "npm run build -w web && npm run build -w api"

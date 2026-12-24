@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
-import { SIMULATOR_PORT } from '../playwright.config';
+import { SIMULATOR_ORIGIN } from '../playwright.config';
 import { expect, type Nexus, PASSWORD, test } from './fixtures';
 
-test.use({ baseURL: `http://localhost:${SIMULATOR_PORT}` });
+test.use({ baseURL: SIMULATOR_ORIGIN });
 test.describe.configure({ timeout: 90_000 });
 
 const RUN = { timeout: 15_000 };
@@ -29,9 +29,9 @@ async function openInvitation(nexus: Nexus, page: Page, username: string) {
 
 async function authorize(page: Page, provider: 'GitHub' | 'Vercel', shop: string) {
   await link(page, `Conectar ${provider}`).click();
-  const asked = page.waitForRequest(/https:\/\/(github|vercel)\.com\//);
   await button(page, `Continuar con ${provider}`).click();
-  const state = new URL((await asked).url()).searchParams.get('state');
+  await page.waitForURL(/^https:\/\/(github|vercel)\.com\//);
+  const state = new URL(page.url()).searchParams.get('state');
   await page.goto(`/connect/${provider.toLowerCase()}?code=valido-${shop}&state=${state}`);
   await expect(page.getByText(`${provider} conectado`)).toBeVisible();
 }

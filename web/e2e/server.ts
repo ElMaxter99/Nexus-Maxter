@@ -1,4 +1,9 @@
+import { execFileSync } from 'node:child_process';
 import { pbkdf2Sync, randomBytes } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:https';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
@@ -25,7 +30,7 @@ import { answerProviders } from './providers';
 import { configureIntegrations, openShop } from './shop';
 import { Simulator } from './simulator';
 
-const port = Number(process.env['PORT'] ?? 4310);
+const origin = process.env['ORIGIN'] ?? 'http://localhost:4310';
 const outbox = new Map<string, string>();
 
 const simulator = process.env['PROVIDERS'] === 'simulator' ? new Simulator() : undefined;
@@ -37,7 +42,7 @@ const services = await createServices(
   {
     credentialsKey: randomBytes(32).toString('base64'),
     accessKey: randomBytes(32).toString('base64'),
-    origin: `http://localhost:${port}`,
+    origin,
   },
   {
     database: openDatabase(':memory:'),
@@ -194,7 +199,30 @@ app.post('/test/schedules/:userId/due', async (context) => {
 app.all('*', (context) => web.fetch(context.req.raw, context.env));
 
 const web = serveWeb(createApp(services));
-serve({ fetch: app.fetch, port });
+serve({
+  fetch: app.fetch,
+  port: Number(new URL(origin).port),
+  ...(origin.startsWith('https:') && { createServer, serverOptions: createCertificate() }),
+});
+
+function createCertificate() {
+  const directory = mkdtempSync(join(tmpdir(), 'nexus-e2e-'));
+  const [keyPath, certPath] = [join(directory, 'key.pem'), join(directory, 'cert.pem')];
+  try {
+    execFileSync(
+      'openssl',
+      [
+        ...'req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1'.split(' '),
+        ...['-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost'],
+        ...['-keyout', keyPath, '-out', certPath],
+      ],
+      { stdio: 'ignore' },
+    );
+    return { key: readFileSync(keyPath), cert: readFileSync(certPath) };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
 
 function codeIn(text: string) {
   return /\b\d{6}\b/.exec(text)?.[0] ?? '';
