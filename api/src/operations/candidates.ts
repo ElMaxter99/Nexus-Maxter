@@ -1,8 +1,8 @@
 import semver from 'semver';
 import { listBranchCommits, listVersionTags } from '../providers/github';
 import type { Services } from '../services';
+import { readToken } from './checks';
 import { type EnvironmentName, getEnvironment } from './components';
-import { readToken } from './prepare';
 
 export type Candidate = { ref: string; version: string | null; commit: string; title: string };
 

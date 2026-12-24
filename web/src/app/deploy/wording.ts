@@ -36,6 +36,17 @@ const checkTexts: Record<CheckName, Partial<Record<CheckStatus, string>>> = {
     failed: 'Servidor sin conexión',
     unknown: 'Servidor sin comprobar',
   },
+  unpublished: {
+    passed: 'Versión libre en npm',
+    failed: 'Versión no disponible',
+    unknown: 'Versión sin comprobar',
+  },
+  workflow: { passed: 'Workflow al día', none: 'Workflow por actualizar' },
+  publisher: {
+    passed: 'Publicador de confianza',
+    none: 'Publicador sin estrenar',
+    unknown: 'Publicador sin estrenar',
+  },
 };
 
 export const checkText = (name: CheckName, status: CheckStatus) => checkTexts[name][status] ?? '';
@@ -43,6 +54,8 @@ export const checkText = (name: CheckName, status: CheckStatus) => checkTexts[na
 const stageNames: Partial<Record<string, string>> = {
   build: 'Compilar',
   domain: 'Cambiar dominio',
+  npmApproval: 'Aprobar en npm',
+  npmRelease: 'Comprobar en npm',
   start: 'Arrancar servicio',
   verify: 'Comprobar web',
 };
@@ -68,15 +81,19 @@ export function deploymentProblem(error: unknown, provider: string) {
 export function duration(from: string | null, to: string | null, now: number) {
   if (!from) return '';
   const seconds = secondsBetween(from, to, now);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  return `${hours ? `${hours}:${pad(minutes)}` : minutes}:${pad(seconds % 60)}`;
 }
 
 export function longDuration(from: string, to: string | null, now: number) {
   const seconds = secondsBetween(from, to, now);
   const minutes = Math.floor(seconds / 60);
-  const rest = String(seconds % 60).padStart(minutes ? 2 : 1, '0');
-  return minutes ? `${minutes} min ${rest} s` : `${rest} s`;
+  if (minutes >= 60) return `${Math.floor(minutes / 60)} h ${pad(minutes % 60)} min`;
+  return minutes ? `${minutes} min ${pad(seconds % 60)} s` : `${seconds} s`;
 }
+
+const pad = (value: number) => String(value).padStart(2, '0');
 
 const secondsBetween = (from: string, to: string | null, now: number) =>
   Math.max(0, Math.round(((to ? Date.parse(to) : now) - Date.parse(from)) / 1000));

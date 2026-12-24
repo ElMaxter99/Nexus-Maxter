@@ -114,6 +114,20 @@ describe('templates', () => {
   });
 });
 
+describe('npm publication', () => {
+  it('never runs code from the repository in the job that npm trusts', async () => {
+    const { settings, repository } = samples.npm;
+    const { files } = await propose(template('npm'), settings, repository);
+    const content = files.find(({ path }) => path.endsWith('publish.yml'))?.content ?? '';
+    const { build, publish } = parse(content).jobs;
+
+    expect(build.permissions).toEqual({ contents: 'read' });
+    expect(publish.permissions).toEqual({ 'id-token': 'write' });
+    expect(publish.needs).toBe('build');
+    expect(JSON.stringify(publish.steps)).not.toMatch(/checkout|npm ci|npm run|npm test/);
+  });
+});
+
 describe('proposal', () => {
   it('creates everything in an empty repository', async () => {
     const proposal = await proposeServer();

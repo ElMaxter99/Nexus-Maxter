@@ -196,7 +196,7 @@ const SHOWN_NOTES = 2;
       <nx-release-sheet
         [component]="component.value()!"
         [release]="chosen"
-        (closed)="leave()"
+        (closed)="leave($event)"
         (finished)="returned()"
       />
     }
@@ -314,9 +314,11 @@ export class HistoryPage {
     });
   }
 
-  protected leave() {
+  /** What was launched may have ended before anything could show it running. */
+  protected async leave(operationId: string | undefined) {
     this.release.set(undefined);
-    void this.activity.load();
+    await this.activity.load();
+    if (operationId && !this.running()) void this.component.load();
   }
 
   protected returned() {

@@ -6,6 +6,7 @@ import type { Permissions } from '../providers/github';
 import * as github from '../providers/github-setup';
 import type { Services } from '../services';
 import { findTemplate } from '../templates';
+import { PUBLISH_WORKFLOW, publishesDirectly } from '../templates/catalog/npm';
 import { findDeployments, matchEnvironments } from '../templates/existing';
 import { fingerprint } from '../templates/mark';
 import { installedVersion, type Proposal, propose } from '../templates/proposal';
@@ -93,7 +94,7 @@ export async function describeSetup(services: Services, userId: string, componen
     installed: await installedVersion(template, snapshot.files),
     version: component.environments.find(({ name }) => name === 'pro')?.deployedVersion ?? null,
     settings: component.templateSettings ?? {
-      approval: !publishesDirectly(snapshot.files[`${WORKFLOWS_DIRECTORY}/publish.yml`]),
+      approval: !publishesDirectly(snapshot.files[`${WORKFLOWS_DIRECTORY}/${PUBLISH_WORKFLOW}`]),
     },
   };
 }
@@ -203,9 +204,6 @@ function scriptNames(content: string | undefined): string[] {
     return [];
   }
 }
-
-const publishesDirectly = (workflow = '') =>
-  workflow.includes('npm publish') && !workflow.includes('npm stage publish');
 
 const describeChanges = (files: Proposal['files']) =>
   `Nexus prepara estos archivos:

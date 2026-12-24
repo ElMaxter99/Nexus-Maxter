@@ -1,4 +1,4 @@
-# Nexus · npm@1 · 9200e40d639fe7ac
+# Nexus · npm@2 · 9200e40d639fe7ac
 name: CI
 on:
   pull_request: null

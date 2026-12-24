@@ -5,6 +5,7 @@ import type { ReleaseNotes } from '../domain/release-notes';
 import { listVersions } from '../domain/versions';
 import { Problem } from '../http/problem';
 import type { Services } from '../services';
+import { type Check, type CheckName, passedIf, readToken, unknownState } from './checks';
 import { type EnvironmentName, getEnvironment, listReleases } from './components';
 import type { Component, Environment } from './drivers/driver';
 import { renderPlan } from './drivers/render';
@@ -17,6 +18,7 @@ import {
   runnersState,
 } from './github';
 import { readNumbers, showsNumber } from './numbers';
+import { type Publication, planPublication } from './publication';
 
 export type PlanRequest = {
   environment: EnvironmentName;
@@ -24,9 +26,6 @@ export type PlanRequest = {
   returnTo?: string | undefined;
   rebuild?: boolean | undefined;
 };
-
-export type CheckName = 'ci' | 'version' | 'workedInPre' | 'server';
-export type Check = { name: CheckName; status: ChecksState; blocking: boolean };
 
 export type Plan = {
   kind: (typeof operationKinds)[number];
@@ -43,6 +42,7 @@ export type Plan = {
   };
   checks: Check[];
   ready: boolean;
+  publication: Publication | null;
 };
 
 export async function preparePlan(
@@ -54,6 +54,24 @@ export async function preparePlan(
   const found = await getEnvironment(services, userId, componentId, request.environment);
   const { component, environment, environments } = found;
   requireSupport(component, environment, request);
+  if (component.target === 'npm') {
+    const { candidate, checks, publication } = await planPublication(
+      services,
+      component,
+      request.ref,
+    );
+    return {
+      kind: 'deploy',
+      method: 'workflow',
+      component,
+      environment,
+      hasPro: true,
+      candidate,
+      checks,
+      ready: isReady(checks),
+      publication,
+    };
+  }
   const chosen = request.returnTo
     ? await chooseRelease(services, component, environment, request.returnTo, request.rebuild)
     : await chooseCommit(services, component, environment, request.ref);
@@ -64,13 +82,17 @@ export async function preparePlan(
     environment,
     hasPro: environments.some(({ name }) => name === 'pro'),
     checks,
-    ready: checks.every(({ status, blocking }) => !blocking || status === 'passed'),
+    ready: isReady(checks),
+    publication: null,
   };
 }
 
+const isReady = (checks: Check[]) =>
+  checks.every(({ status, blocking }) => !blocking || status === 'passed');
+
 function requireSupport(component: Component, environment: Environment, request: PlanRequest) {
   const { target } = component;
-  if (target === 'npm' || (target === 'mobile' && request.returnTo)) {
+  if ((target === 'npm' || target === 'mobile') && request.returnTo) {
     throw new Problem('notSupported', { reason: 'target' });
   }
   if (target === 'render' && environment.name === 'pre') {
@@ -243,21 +265,6 @@ async function serverState(services: Services, component: Component): Promise<Ch
     return unknownState(error);
   }
 }
-
-const passedIf = (value: unknown): ChecksState => (value ? 'passed' : 'failed');
-
-function unknownState(error: unknown): ChecksState {
-  if (error instanceof Problem) return 'unknown';
-  throw error;
-}
-
-export const readToken = (services: Services, { userId, repository }: Component) =>
-  repositoryToken(services, userId, repository, {
-    actions: 'read',
-    checks: 'read',
-    contents: 'read',
-    statuses: 'read',
-  });
 
 export async function workedInPre(
   { database }: Services,

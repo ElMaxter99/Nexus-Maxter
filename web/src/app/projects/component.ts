@@ -203,7 +203,7 @@ import { isOpen, RunningOperation } from './running-operation';
       <nx-release-sheet
         [component]="component.value()!"
         [release]="chosen"
-        (closed)="release.set(undefined); activity.load()"
+        (closed)="leave($event)"
         (finished)="settle()"
       />
     }
@@ -302,6 +302,13 @@ export class ComponentPage {
       purpose: 'return',
       request: { environment: 'pro', returnTo: version.externalId },
     });
+  }
+
+  /** What was launched may have ended before anything could show it running. */
+  protected async leave(operationId: string | undefined) {
+    this.release.set(undefined);
+    await this.activity.load();
+    if (operationId && !this.running()) void this.refresh();
   }
 
   protected settle() {

@@ -1,4 +1,5 @@
 import { type Context, Hono } from 'hono';
+import semver from 'semver';
 import { z } from 'zod';
 import { requireRecent } from '../account/routes';
 import type { Session } from '../auth/sessions';
@@ -39,7 +40,7 @@ const target = z
     rebuild: z.boolean().optional(),
   })
   .refine(({ ref, returnTo }) => !(ref && returnTo));
-const confirmation = z.object({ confirmation: z.string().max(20).optional() });
+const confirmation = z.object({ confirmation: z.string().max(100).optional() });
 const historyQuery = z.object({
   environment,
   search: z.string().trim().max(100).optional(),
@@ -57,6 +58,16 @@ export function requireProConfirmation(
   requireRecent(services, session);
 }
 
+const packageVersion = z.string().refine((typed) => semver.valid(typed) === typed);
+
+/** A publication is confirmed with its version, which is then the only one that can go out. */
+function requireVersion(services: Services, session: Session, typed: string | undefined) {
+  const version = packageVersion.safeParse(typed);
+  if (!version.success) throw new Problem('invalidRequest', { reason: 'confirmation' });
+  requireRecent(services, session);
+  return version.data;
+}
+
 export function deploymentRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
   const recent = requireRecentIdentity(services);
@@ -69,13 +80,14 @@ export function deploymentRoutes(services: Services) {
   routes.post('/:id/deployments/plan', async (context) => {
     const { userId, componentId } = read(context);
     const plan = await preparePlan(services, userId, componentId, await readBody(context, target));
-    const { kind, method, candidate, checks, ready } = plan;
+    const { kind, method, candidate, checks, ready, publication } = plan;
     return context.json({
       kind,
       method,
       candidate,
       checks,
       ready,
+      publication,
       current: {
         commit: plan.environment.deployedCommit,
         version: plan.environment.deployedVersion,
@@ -87,7 +99,13 @@ export function deploymentRoutes(services: Services) {
   routes.post('/:id/deployments', async (context) => {
     const { userId, componentId } = read(context);
     const body = await readBody(context, z.intersection(target, confirmation));
-    requireProConfirmation(services, context.get('session'), body.environment, body.confirmation);
+    const session = context.get('session');
+    const { component } = await getComponent(services, userId, componentId);
+    if (component.target === 'npm') {
+      body.ref = requireVersion(services, session, body.confirmation);
+    } else {
+      requireProConfirmation(services, session, body.environment, body.confirmation);
+    }
     const { operationId } = await startDeployment(services, { userId, componentId, ...body });
     return context.json({ operationId }, 202);
   });
@@ -175,7 +193,14 @@ export function operationRoutes(services: Services) {
   routes.post('/:id/retry', async (context) => {
     const task = await taskOf(context);
     const { confirmation: typed } = await readBody(context, confirmation);
-    requireProConfirmation(services, context.get('session'), task.operation.environment, typed);
+    const session = context.get('session');
+    if (task.component.target === 'npm') {
+      if (requireVersion(services, session, typed) !== task.operation.version) {
+        throw new Problem('invalidRequest', { reason: 'confirmation' });
+      }
+    } else {
+      requireProConfirmation(services, session, task.operation.environment, typed);
+    }
     const { operationId } = await retryOperation(task);
     return context.json({ operationId }, 202);
   });

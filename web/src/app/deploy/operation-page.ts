@@ -419,6 +419,13 @@ export class OperationPage {
       if (!operation) return;
       untracked(() => {
         if (operation.id !== this.id()) return;
+        if (operation.component.target === 'npm') {
+          const { component, id } = operation;
+          void this.router.navigate(['/libraries', component.id, 'publications', id], {
+            replaceUrl: true,
+          });
+          return;
+        }
         if (operation.status === 'succeeded' && operation.nextId) {
           void this.router.navigate(['/operations', operation.nextId], { replaceUrl: true });
           return;

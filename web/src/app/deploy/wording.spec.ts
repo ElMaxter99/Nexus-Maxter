@@ -20,6 +20,8 @@ describe('wording', () => {
     expect(duration(null, null, now)).toBe('');
     expect(longDuration(start, null, now)).toBe('7 min 06 s');
     expect(longDuration(start, '2026-12-24T08:00:09Z', now)).toBe('9 s');
+    expect(duration(start, '2026-12-24T11:05:09Z', now)).toBe('3:05:09');
+    expect(longDuration(start, '2026-12-24T11:05:09Z', now)).toBe('3 h 05 min');
   });
 
   it('says who refused a deployment and why', () => {
