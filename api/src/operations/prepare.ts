@@ -21,6 +21,7 @@ export type PlanRequest = {
   environment: EnvironmentName;
   ref?: string | undefined;
   returnTo?: string | undefined;
+  rebuild?: boolean | undefined;
 };
 
 export type CheckName = 'ci' | 'version' | 'workedInPre' | 'server';
@@ -47,7 +48,7 @@ export async function preparePlan(
   const { component, environment, environments } = found;
   requireSupport(component, environment, request);
   const chosen = request.returnTo
-    ? await chooseRelease(services, component, environment, request.returnTo)
+    ? await chooseRelease(services, component, environment, request.returnTo, request.rebuild)
     : await chooseCommit(services, component, environment, request.ref);
   const checks = await runChecks(services, component, environments, environment, chosen);
   return {
@@ -138,6 +139,7 @@ async function chooseRelease(
   component: Component,
   environment: Environment,
   externalId: string,
+  rebuild = false,
 ): Promise<Choice> {
   const releases = await listReleases(services, environment);
   const renderFree =
@@ -154,7 +156,7 @@ async function chooseRelease(
   if (version.active || !version.returnMethod) throw new Problem('alreadyDone');
   return {
     kind: 'rollback',
-    method: version.returnMethod,
+    method: rebuild && component.target === 'vercel' ? 'build' : version.returnMethod,
     candidate: {
       commit: version.commit,
       version: version.version,

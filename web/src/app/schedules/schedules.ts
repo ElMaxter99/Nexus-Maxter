@@ -57,7 +57,7 @@ const REFRESH_WHILE_WAITING = 30_000;
           <div class="schedule-notice">
             <nx-note kind="bad">
               {{ schedule.component }} no se ha desplegado: {{ reasonsOf(schedule) }}
-              <ng-container actions>
+              <ng-container action>
                 @if (schedule.checksUrl; as url) {
                   <a class="button" [href]="url" target="_blank" rel="noopener">Ver ejecución</a>
                 }

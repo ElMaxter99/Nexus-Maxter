@@ -53,7 +53,7 @@ import type { ScheduleTarget } from './schedule';
           } @else if (targets.failure()) {
             <nx-note kind="bad">
               No se ha podido cargar
-              <button actions class="button" type="button" (click)="targets.load()">
+              <button action class="button" type="button" (click)="targets.load()">
                 Reintentar
               </button>
             </nx-note>

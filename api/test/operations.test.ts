@@ -306,6 +306,28 @@ describe('a plan', () => {
     expect(calls.some(({ url }) => url.endsWith('/dispatches'))).toBe(false);
   });
 
+  it('offers the tags, newest first, or the commits of the branch', async () => {
+    await addComponent('server');
+    replies[`GET ${REPO}/tags`] = [
+      { name: 'v1.9.0', commit: { sha: OLDER } },
+      { name: 'v1.30.0', commit: { sha: NEW } },
+      { name: 'latest', commit: { sha: NEW } },
+    ];
+    replies[`GET ${REPO}/commits`] = [
+      { sha: NEW, commit: { message: 'feat: avisos (#5)\n\nMás detalle' } },
+      { sha: OLD, commit: { message: 'fix: tildes (#4)' } },
+    ];
+    const path = '/components/api/deployments/versions';
+
+    const tags = await browser.get(`${path}?environment=pro`);
+    expect(tags.body.map(({ ref }: { ref: string }) => ref)).toEqual(['v1.30.0', 'v1.9.0']);
+    expect((await browser.get(`${path}?environment=pre`)).body).toEqual([
+      { ref: 'v1.30.0', version: 'v1.30.0', commit: NEW, title: 'feat: avisos (#5)' },
+      { ref: OLD, version: null, commit: OLD, title: 'fix: tildes (#4)' },
+    ]);
+    expect((await browser.get(path)).status).toBe(400);
+  });
+
   it('does not block when GitHub hides the server or there is no CI', async () => {
     await addComponent('server');
     replies[`GET ${REPO}/actions/runners`] = () => failure(403);
@@ -408,6 +430,18 @@ describe('a server deployment', () => {
     const { body } = await browser.get('/components/api/operations');
     const waiting = body.operations.find(({ status }: { status: string }) => status === 'waiting');
     expect(waiting).toMatchObject({ environment: 'pro', sourceId: started.body.operationId });
+    expect((await browser.get(`/operations/${started.body.operationId}`)).body).toMatchObject({
+      component: { id: 'api', target: 'server', repository: 'demo/api' },
+      siteUrl: 'https://pre.example.com',
+      needsApproval: true,
+      nextId: waiting.id,
+      source: null,
+    });
+    expect((await browser.get(`/operations/${waiting.id}`)).body).toMatchObject({
+      nextId: null,
+      needsApproval: false,
+      source: { stages: [{ name: 'Compilar' }, { name: 'Desplegar' }] },
+    });
     expect((await browser.post(`/operations/${waiting.id}/approve`, {})).status).toBe(400);
     const approval = { confirmation: 'PRO' };
     expect((await browser.post(`/operations/${waiting.id}/approve`, approval)).status).toBe(202);
@@ -714,6 +748,12 @@ describe('Vercel', () => {
     replies[`POST ${VERCEL}/v1/projects/prj_1/rollback/pro_2`] = () => failure(402);
 
     expect((await goBack('pro_2')).body).toEqual({ code: 'providerRejected', reason: 'plan' });
+
+    replies[`GET ${VERCEL}/v9/projects/prj_1`] = project('pro_3');
+    replies[`POST ${VERCEL}/v13/deployments`] = { id: 'dpl_again', readyState: 'QUEUED' };
+    const { status } = await deploy('pro', { returnTo: 'pro_2', rebuild: true });
+    expect(status).toBe(202);
+    expect(sent(`POST ${VERCEL}/v13/deployments`)).toHaveLength(1);
   });
 });
 

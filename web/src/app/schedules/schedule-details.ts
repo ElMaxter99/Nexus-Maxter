@@ -56,7 +56,7 @@ const REFRESH_WHILE_WAITING = 30_000;
           <nx-note kind="bad">
             {{ schedule.missed }}
             @if (schedule.checksUrl; as url) {
-              <a actions class="button wide-only" [href]="url" target="_blank" rel="noopener"
+              <a action class="button wide-only" [href]="url" target="_blank" rel="noopener"
                 >Ver ejecución</a
               >
             }

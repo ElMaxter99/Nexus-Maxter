@@ -2,7 +2,9 @@ import { Injectable, InjectionToken, inject } from '@angular/core';
 
 export type ProblemCode =
   | 'alreadyDone'
+  | 'checksFailed'
   | 'confirmationRequired'
+  | 'deploymentInProgress'
   | 'emailNotVerified'
   | 'emailTaken'
   | 'forbidden'
@@ -12,7 +14,9 @@ export type ProblemCode =
   | 'mailNotConfigured'
   | 'mailRejected'
   | 'notFound'
+  | 'notSupported'
   | 'offline'
+  | 'providerRejected'
   | 'signedOut'
   | 'tooManyAttempts'
   | 'unexpected'
