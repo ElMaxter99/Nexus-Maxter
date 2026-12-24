@@ -113,17 +113,15 @@ export async function branchExists(token: string, repository: string, branch: st
   return true;
 }
 
-export async function createBranch(
-  token: string,
-  repository: string,
-  branch: string,
-  commit: string,
-) {
+export const createBranch = (token: string, repository: string, branch: string, commit: string) =>
+  createReference(token, repository, `refs/heads/${branch}`, commit);
+
+export const createTag = (token: string, repository: string, tag: string, commit: string) =>
+  createReference(token, repository, `refs/tags/${tag}`, commit);
+
+async function createReference(token: string, repository: string, ref: string, commit: string) {
   await read(
-    await request(token, 'POST', `/repos/${repository}/git/refs`, {
-      ref: `refs/heads/${branch}`,
-      sha: commit,
-    }),
+    await request(token, 'POST', `/repos/${repository}/git/refs`, { ref, sha: commit }),
     z.object({ ref: z.string() }),
   );
 }

@@ -52,14 +52,6 @@ export async function tagExists(token: string, repository: string, tag: string) 
   return true;
 }
 
-export async function createTag(token: string, repository: string, tag: string, commit: string) {
-  const response = await repositoryRequest(token, repository, '/git/refs', {
-    ref: `refs/tags/${tag}`,
-    sha: commit,
-  });
-  if (!response.ok) throw rejection(response);
-}
-
 export async function commitChecks(
   token: string,
   repository: string,

@@ -1,9 +1,10 @@
 import { repositoryToken } from '../../connections/access';
 import type { Stage } from '../../domain/stages';
 import { Problem } from '../../http/problem';
+import { createTag } from '../../providers/github-setup';
 import { isPublished } from '../../providers/npm';
 import { PUBLISH_STEPS, PUBLISH_WORKFLOW } from '../../templates/catalog/npm';
-import { createTag, resolveCommit } from '../github';
+import { resolveCommit } from '../github';
 import { releaseStage } from '../publication';
 import { actionsDriver } from './actions';
 import type { Driver, Progress, Task } from './driver';
