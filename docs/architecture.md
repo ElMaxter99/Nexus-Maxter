@@ -163,7 +163,21 @@ Ningún rollback deshace cambios en la base de datos.
 
 ## Plantillas
 
-Cada plantilla es una carpeta con sus campos, secretos, comprobaciones y workflows. Añadir una nueva no obliga a tocar el resto de Nexus. Los archivos generados llevan la versión de la plantilla, y Nexus propone una PR cuando hay una más nueva.
+Cada plantilla es un archivo de `api/src/templates/catalog/` con sus campos, secretos, comprobaciones y workflows. Para añadir una, se crea su archivo, se apunta en `api/src/templates/index.ts` y se le da un ejemplo en `api/test/templates/samples.ts`. El resto de Nexus no cambia.
+
+| Plantilla | Archivos | Cómo despliega |
+| --- | --- | --- |
+| Servidor con Docker | `ci.yml`, `deploy-pre.yml`, `deploy-prod.yml` y `docker-compose.deploy.yml` | Imagen en GHCR y runner de la Pi. PRO usa la misma imagen que PRE. Si la versión nueva falla, vuelve la anterior |
+| Vercel y Render | `ci.yml` | Nexus llama a su API |
+| App móvil con Capacitor | `ci.yml`, `deploy-pre.yml` y `deploy-prod.yml` | PRE deja un APK de prueba; PRO crea una release con APK, AAB e IPA sin firmar |
+| Librería npm | `ci.yml` y `publish.yml` | Trusted publishing, a la espera de tu aprobación en npm |
+
+- **PRO solo se lanza desde Nexus.** Los workflows generados no se disparan con un tag, para que la aprobación no se pueda saltar.
+- **Lo que ya existe se respeta.** Nexus reconoce los workflows que se pueden lanzar con una rama, un commit o un tag y los usa sin tocarlos, como los de GasolinaRadar-API. Un archivo hecho o editado a mano solo se sustituye si lo eliges.
+- **Versiones.** La primera línea de cada workflow generado lleva la plantilla, su versión y una huella del contenido. Con ellas, Nexus propone una PR cuando hay una versión más nueva y detecta los cambios hechos a mano. Al cambiar lo que genera una plantilla hay que subir su `version`.
+- **Repos públicos.** La plantilla de servidor los rechaza, porque GitHub desaconseja los runners propios en ellos.
+
+Los archivos que genera cada plantilla con datos de ejemplo están en `api/test/templates/examples/`. Se actualizan con `npm test -w api -- -u` y la CI los revisa con actionlint.
 
 ## Límites que conviene conocer
 

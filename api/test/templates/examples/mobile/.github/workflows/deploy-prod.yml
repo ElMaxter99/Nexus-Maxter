@@ -1,0 +1,142 @@
+# Nexus · mobile@1 · 5088c21bea7f7b0a
+name: Desplegar PRO
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+jobs:
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: refs/tags/${{ inputs.tag }}
+      - name: Preparar Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Compilar web
+        run: npm run build
+      - name: Sincronizar Capacitor
+        run: npx cap sync android
+      - name: Preparar Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Compilar y firmar
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for name in ANDROID_KEYSTORE ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Falta el secreto $name"
+              exit 1
+            fi
+          done
+          keystore="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$keystore"' EXIT
+          (umask 077 && printf '%s' "$ANDROID_KEYSTORE" | base64 --decode > "$keystore")
+
+          (cd android && bash ./gradlew assembleRelease bundleRelease \
+            "-Pandroid.injected.signing.store.file=$keystore" \
+            "-Pandroid.injected.signing.store.password=$ANDROID_KEYSTORE_PASSWORD" \
+            "-Pandroid.injected.signing.key.alias=$ANDROID_KEY_ALIAS" \
+            "-Pandroid.injected.signing.key.password=$ANDROID_KEY_PASSWORD")
+
+          mkdir android-files
+          cp android/app/build/outputs/apk/release/app-release.apk android-files/
+          cp android/app/build/outputs/bundle/release/app-release.aab android-files/
+      - name: Guardar archivos
+        uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: android-files/*
+          if-no-files-found: error
+  ios:
+    name: iOS
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: refs/tags/${{ inputs.tag }}
+      - name: Preparar Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Compilar web
+        run: npm run build
+      - name: Sincronizar Capacitor
+        run: npx cap sync ios
+      - name: Compilar sin firmar
+        run: |
+          if [ -d ios/App/App.xcworkspace ]; then
+            source=(-workspace ios/App/App.xcworkspace)
+          else
+            source=(-project ios/App/App.xcodeproj)
+          fi
+          xcodebuild "${source[@]}" -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath ios/build/App.xcarchive \
+            CODE_SIGNING_ALLOWED=NO archive
+          mkdir -p ios/build/Payload
+          cp -R ios/build/App.xcarchive/Products/Applications/App.app ios/build/Payload/
+          cd ios/build
+          zip -qry App.ipa Payload
+      - name: Guardar archivos
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios
+          path: ios/build/App.ipa
+          if-no-files-found: error
+  release:
+    name: Release
+    needs:
+      - android
+      - ios
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Reunir archivos
+        uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Publicar release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" files/* --clobber
+            gh release edit "$TAG" --latest
+          else
+            gh release create "$TAG" files/* --verify-tag --generate-notes --latest
+          fi
