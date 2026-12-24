@@ -44,4 +44,4 @@ jobs:
       - run: npm ci
       - run: npm run build -w web
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e -- --trace off
+      - run: npm run e2e
