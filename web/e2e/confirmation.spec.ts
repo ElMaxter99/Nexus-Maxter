@@ -176,6 +176,24 @@ test('confirms who you are before connecting an account', async ({ nexus, page }
   await expect(page.getByText('Render conectado')).toBeVisible();
 });
 
+test('confirms who you are when a provider sends you back', async ({ nexus, page }) => {
+  const username = await enter(nexus);
+  const connection = 'POST /connections/github';
+  const api = await SetupApi.start(page, {
+    'GET /connections': [{ provider: 'github', integrationConfigured: true }],
+    [connection]: unconfirmed({ connected: true }),
+  });
+  await page.goto('/connect/github?code=demo&state=demo');
+  await expect(asking(page)).toBeVisible();
+  await cancel(page);
+  await expect(page.getByText('Conexión cancelada en GitHub')).toBeVisible();
+
+  api.answer(connection, unconfirmed({ connected: true }));
+  await page.goto('/connect/github?code=demo&state=demo');
+  await confirm(nexus, username);
+  await expect(page.getByText('GitHub conectado')).toBeVisible();
+});
+
 test('mails a code when the account has lost its second factor', async ({ nexus, page }) => {
   const { username } = await nexus.account({ username: 'ana', password: PASSWORD });
   await page.goto('/login');
