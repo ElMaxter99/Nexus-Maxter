@@ -58,6 +58,7 @@ test('signs in with a mailed code, and a recovery code as second factor', async 
   await expect(page.getByRole('heading', { name: 'Segundo factor' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Recibir código por correo' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Usar código de recuperación' }).click();
+  await expect(page.getByRole('heading', { name: 'Código de recuperación' })).toBeVisible();
   await page.getByLabel('Código').fill(account.recoveryCodes[0] ?? '');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByText('Quedan 7')).toBeVisible();

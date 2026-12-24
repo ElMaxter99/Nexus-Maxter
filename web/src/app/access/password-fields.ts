@@ -91,7 +91,7 @@ export class PasswordFields {
       if (!this.longEnough()) return;
       const timer = setTimeout(async () => {
         const known = await this.passwords.isKnown(password);
-        this.known.set({ password, known });
+        if (password === this.password()) this.known.set({ password, known });
       }, LOOKUP_DELAY);
       onCleanup(() => clearTimeout(timer));
     });
