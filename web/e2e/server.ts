@@ -37,7 +37,7 @@ const services = await createServices(
     connectSmtp: () => Promise.reject(new Error('No network')),
     clientOf: ({ req }) => ({
       address: req.header('x-test-address') ?? '192.0.2.1',
-      place: 'Castellón',
+      place: 'Málaga',
     }),
     runInBackground: (_, task) => void task.catch(console.error),
   },

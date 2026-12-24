@@ -1,0 +1,57 @@
+# Nexus · npm@1 · a9c8160c4dd663a2
+name: Publicar en npm
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    name: Publicar
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: refs/tags/${{ inputs.tag }}
+      - name: Preparar Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Comprobar versión
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "${TAG#v}" != "$version" ]; then
+            echo "::error::El tag $TAG no coincide con la versión $version de package.json"
+            exit 1
+          fi
+      - name: Pruebas
+        run: npm test --if-present
+      - name: Compilar
+        run: npm run build --if-present
+      - name: Preparar npm
+        run: npm install --global npm@^11.15.0
+      - name: Enviar a npm
+        run: |
+          version=$(node -p "require('./package.json').version")
+          case "$version" in
+            *-*) npm stage publish --access public --tag next ;;
+            *) npm stage publish --access public ;;
+          esac
