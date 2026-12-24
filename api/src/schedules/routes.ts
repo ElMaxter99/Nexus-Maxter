@@ -1,5 +1,8 @@
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { requireRecent } from '../account/routes';
+import { environmentNames } from '../db/schema';
+import { Problem } from '../http/problem';
 import { readBody } from '../http/request';
 import { requireRole, requireStage, type SessionVariables } from '../http/session';
 import { requireProConfirmation } from '../operations/routes';
@@ -8,6 +11,7 @@ import { createRule, deleteRule, listRules, ruleRequest, updateRule } from './ru
 import {
   createSchedule,
   deleteSchedule,
+  describeSchedule,
   getSchedule,
   listSchedules,
   pauseSchedule,
@@ -15,6 +19,7 @@ import {
   scheduleRequest,
   updateSchedule,
 } from './schedules';
+import { listDeployableVersions, listTargets } from './targets';
 
 export function scheduleRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
@@ -22,6 +27,25 @@ export function scheduleRoutes(services: Services) {
 
   routes.get('/', async (context) =>
     context.json(await listSchedules(services, context.get('session').userId)),
+  );
+
+  routes.get('/targets', async (context) =>
+    context.json(await listTargets(services, context.get('session').userId)),
+  );
+
+  routes.get('/targets/:id/:environment', async (context) => {
+    const environment = z.enum(environmentNames).safeParse(context.req.param('environment'));
+    if (!environment.success) throw new Problem('notFound');
+    const { userId } = context.get('session');
+    return context.json(
+      await listDeployableVersions(services, userId, context.req.param('id'), environment.data),
+    );
+  });
+
+  routes.get('/:id', async (context) =>
+    context.json(
+      await describeSchedule(services, context.get('session').userId, context.req.param('id')),
+    ),
   );
 
   routes.post('/', async (context) => {

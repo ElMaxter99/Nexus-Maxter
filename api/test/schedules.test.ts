@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
 import { openSession } from '../src/auth/sessions';
-import { components, schedules, users } from '../src/db/schema';
+import { components, deployments, environments, schedules, users } from '../src/db/schema';
 import type { DeploymentFacts } from '../src/domain/rules';
 import {
   type DeploymentGateway,
@@ -11,7 +11,7 @@ import {
 } from '../src/schedules/runner';
 import type { Services } from '../src/services';
 import { seedUser } from './fixtures';
-import { Browser, createTestServices } from './support';
+import { Browser, captureResend, configureMail, createTestServices, type Mail } from './support';
 
 const COMMIT = 'e'.repeat(40);
 const request = {
@@ -64,7 +64,10 @@ beforeEach(async () => {
   };
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 async function signIn(userId: string, { verified = true } = {}) {
   const { token } = await openSession(services, userId, 'active', 'password', {
@@ -104,9 +107,96 @@ describe('schedules', () => {
     expect((await ana.post(`${path}/pause`)).body.status).toBe('paused');
     expect((await ana.post(`${path}/pause`)).status).toBe(409);
     expect((await ana.post(`${path}/resume`)).body.status).toBe('active');
-    expect((await ana.get('/schedules')).body).toMatchObject([{ componentName: 'API' }]);
+    expect((await ana.get('/schedules')).body).toMatchObject([{ component: 'Tienda · API' }]);
     expect((await ana.delete(path)).status).toBe(204);
     expect((await ana.get('/schedules')).body).toEqual([]);
+  });
+
+  it('tell what they wait for and how the last run went', async () => {
+    const ana = await signIn('ana');
+    const { body } = await ana.post('/schedules', recurring);
+    const read = async () => (await ana.get(`/schedules/${body.id}`)).body;
+    expect(await read()).toMatchObject({ target: 'server', waitingUntil: null, lastRun: null });
+
+    facts.ci = 'running';
+    await runAt('2026-12-24T02:00:00Z');
+    expect(await read()).toMatchObject({
+      blockedBy: ['ciRunning'],
+      waitingUntil: '2026-12-24T02:30:00.000Z',
+      lastRun: null,
+    });
+
+    facts.ci = 'failed';
+    await runAt('2026-12-24T02:01:00Z');
+    expect(await read()).toMatchObject({
+      status: 'active',
+      waitingUntil: null,
+      lastRun: { at: '2026-12-24T02:00:00.000Z', outcome: 'blocked' },
+      checksUrl: 'https://github.com/demo/api/actions?query=branch%3Amain',
+    });
+    expect((await ana.get('/schedules/other')).status).toBe(404);
+  });
+
+  it('send one email when a day is missed', async () => {
+    const outbox: Mail[] = [];
+    vi.stubGlobal('fetch', captureResend(outbox));
+    await configureMail(services);
+    const { body } = await (await signIn('ana')).post('/schedules', request);
+    facts.workedInPre = false;
+    await runAt('2026-12-24T02:00:00Z');
+    await runAt('2026-12-24T02:01:00Z');
+    expect(outbox.map(({ subject }) => subject)).toEqual([
+      'PRO · No se ha desplegado Tienda · API',
+    ]);
+    expect(outbox[0]?.text).toContain('Motivo: Sin pasar por PRE');
+    expect(outbox[0]?.text).toContain(`/schedules/${body.id}`);
+  });
+
+  it('offer only what can be deployed', async () => {
+    const { database } = services;
+    const ana = await signIn('ana');
+    expect((await ana.get('/schedules/targets')).body).toEqual([]);
+
+    await database
+      .update(environments)
+      .set({ workflow: 'deploy.yml', workflowInput: 'tag', workflowAccepts: 'tag' })
+      .where(eq(environments.name, 'pro'));
+    await database
+      .update(environments)
+      .set({ workflow: 'deploy.yml', workflowInput: 'ref' })
+      .where(eq(environments.name, 'pre'));
+    expect((await ana.get('/schedules/targets')).body).toEqual([
+      {
+        id: 'api',
+        name: 'Tienda · API',
+        target: 'server',
+        environments: [
+          { name: 'pre', branch: 'develop', deployed: null },
+          { name: 'pro', branch: null, deployed: 'v1.2.0' },
+        ],
+      },
+    ]);
+
+    const release = (number: number, commit: string, version: string | null) => ({
+      userId: 'ana',
+      componentId: 'api',
+      environment: 'pre' as const,
+      externalId: `pre_${number}`,
+      number,
+      commit,
+      version,
+      title: 'Cambio',
+      status: 'succeeded' as const,
+      createdAt: clock.now,
+    });
+    await database
+      .insert(deployments)
+      .values([release(1, COMMIT, 'v1.30.0'), release(2, 'f'.repeat(40), null)]);
+    expect((await ana.get('/schedules/targets/api/pro')).body).toEqual([
+      { commit: COMMIT, version: 'v1.30.0' },
+    ]);
+    expect((await ana.get('/schedules/targets/api/pre')).body).toHaveLength(2);
+    expect((await ana.get('/schedules/targets/api/other')).status).toBe(404);
   });
 
   it('refuse a past moment and invalid data', async () => {
@@ -284,7 +374,7 @@ describe('rules', () => {
       id: body.id,
       kind: 'proAfterPre',
       enabled: true,
-      components: [{ id: 'api', name: 'API' }],
+      components: [{ id: 'api', name: 'Tienda · API' }],
     });
     expect((await ana.delete(`/rules/${body.id}`)).status).toBe(204);
     expect((await ana.delete(`/rules/${body.id}`)).status).toBe(404);

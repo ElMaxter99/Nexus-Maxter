@@ -43,6 +43,13 @@
       "when": 1798100621079,
       "tag": "0005_schedules",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798107461303,
+      "tag": "0006_alerts",
+      "breakpoints": true
     }
   ]
 }

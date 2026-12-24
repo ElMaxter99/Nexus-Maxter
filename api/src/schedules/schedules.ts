@@ -1,9 +1,19 @@
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, ne, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import { components, environmentNames, environments, schedules } from '../db/schema';
+import {
+  components,
+  environmentNames,
+  environments,
+  operations,
+  projects,
+  schedules,
+} from '../db/schema';
 import { nextRun, repetitions, type Timetable } from '../domain/calendar';
+import { componentLabel } from '../domain/names';
 import { Problem } from '../http/problem';
 import type { Services } from '../services';
+
+export const GRACE_MINUTES = 30;
 
 export type Schedule = typeof schedules.$inferSelect;
 
@@ -32,27 +42,94 @@ export const scheduleRequest = z.object({
 
 type ScheduleRequest = Omit<z.infer<typeof scheduleRequest>, 'confirmation'>;
 
-export async function listSchedules({ database }: Services, userId: string) {
-  const rows = await database
-    .select({ schedule: schedules, componentName: components.name })
+export async function listSchedules(services: Services, userId: string) {
+  const found = await readSchedules(services, userId, ne(schedules.status, 'done'));
+  return found.map((row) => describe(row, services.now()));
+}
+
+export async function describeSchedule(services: Services, userId: string, id: string) {
+  const [found] = await readSchedules(services, userId, eq(schedules.id, id));
+  if (!found) throw new Problem('notFound');
+  return describe(found, services.now());
+}
+
+async function readSchedules({ database }: Services, userId: string, condition: SQL) {
+  return database
+    .select({
+      schedule: schedules,
+      project: projects.name,
+      component: components.name,
+      target: components.target,
+      repository: components.repository,
+      outcome: operations.status,
+    })
     .from(schedules)
     .innerJoin(
       components,
       and(eq(components.userId, schedules.userId), eq(components.id, schedules.componentId)),
     )
-    .where(and(eq(schedules.userId, userId), ne(schedules.status, 'done')))
+    .innerJoin(
+      projects,
+      and(eq(projects.userId, components.userId), eq(projects.id, components.projectId)),
+    )
+    .leftJoin(
+      operations,
+      and(eq(operations.userId, schedules.userId), eq(operations.id, schedules.lastDeploymentId)),
+    )
+    .where(and(eq(schedules.userId, userId), condition))
     .orderBy(asc(schedules.nextRunAt), asc(schedules.id));
-  return rows.map(({ schedule, componentName }) => ({ ...visible(schedule), componentName }));
+}
+
+type FoundSchedule = Awaited<ReturnType<typeof readSchedules>>[number];
+
+function describe(
+  { schedule, project, component, target, repository, outcome }: FoundSchedule,
+  now: Date,
+) {
+  const {
+    userId: _,
+    attemptAt,
+    branch,
+    commit,
+    version,
+    lastRunAt,
+    lastDeploymentId,
+    ...rest
+  } = schedule;
+  const { status, blockedBy, nextRunAt } = schedule;
+  const waiting = status === 'active' && blockedBy.length > 0 && nextRunAt <= now;
+  return {
+    ...rest,
+    component: componentLabel(project, component),
+    target,
+    release: commit ? { kind: 'version', commit, version } : { kind: 'branch', branch },
+    waitingUntil: waiting ? graceEnd(schedule) : null,
+    lastRun: lastRunAt && {
+      at: lastRunAt,
+      outcome: lastDeploymentId ? outcome : ('blocked' as const),
+      operationId: lastDeploymentId,
+    },
+    checksUrl: blockedBy.includes('ciFailed') ? checksUrl(repository, schedule) : null,
+  };
+}
+
+function checksUrl(repository: string, { commit, branch }: Schedule) {
+  const base = `https://github.com/${repository}`;
+  if (commit) return `${base}/commit/${commit}/checks`;
+  return `${base}/actions?query=${encodeURIComponent(`branch:${branch}`)}`;
+}
+
+export function graceEnd({ nextRunAt }: Pick<Schedule, 'nextRunAt'>) {
+  return new Date(nextRunAt.getTime() + GRACE_MINUTES * 60_000);
 }
 
 export async function createSchedule(services: Services, userId: string, request: ScheduleRequest) {
   const values = await toValues(services, userId, request);
-  const [created] = await services.database
+  const id = crypto.randomUUID();
+  await services.database
     .insert(schedules)
-    .values({ userId, id: crypto.randomUUID(), createdAt: services.now(), ...values })
-    .returning();
-  if (!created) throw new Error('Schedule not stored');
-  return visible(created);
+    .values({ userId, id, createdAt: services.now(), ...values });
+  return describeSchedule(services, userId, id);
 }
 
 export async function updateSchedule(
@@ -87,17 +164,17 @@ export async function getSchedule({ database }: Services, userId: string, id: st
 }
 
 async function change(
-  { database }: Services,
+  services: Services,
   { userId, id }: Schedule,
   values: Partial<typeof schedules.$inferInsert>,
 ) {
-  const [changed] = await database
+  const [changed] = await services.database
     .update(schedules)
     .set(values)
     .where(and(eq(schedules.userId, userId), eq(schedules.id, id)))
     .returning();
   if (!changed) throw new Problem('notFound');
-  return visible(changed);
+  return describeSchedule(services, userId, id);
 }
 
 async function toValues(
@@ -129,11 +206,4 @@ function activation(timetable: Timetable, now: Date) {
   const next = nextRun(timetable, now);
   if (!next) throw new Problem('invalidRequest', { reason: 'past' });
   return { status: 'active' as const, nextRunAt: next, attemptAt: next, blockedBy: [] };
-}
-
-function visible({ userId: _, attemptAt: __, branch, commit, version, ...schedule }: Schedule) {
-  return {
-    ...schedule,
-    release: commit ? { kind: 'version', commit, version } : { kind: 'branch', branch },
-  };
 }

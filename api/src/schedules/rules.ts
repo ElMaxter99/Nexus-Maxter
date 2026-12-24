@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import { z } from 'zod';
-import { components, ruleComponents, rules } from '../db/schema';
+import { components, projects, ruleComponents, rules } from '../db/schema';
+import { componentLabel } from '../domain/names';
 import { type RuleKind, ruleKinds } from '../domain/rules';
 import { Problem } from '../http/problem';
 import type { Services } from '../services';
@@ -54,7 +55,12 @@ export async function listRules({ database }: Services, userId: string) {
       .where(eq(rules.userId, userId))
       .orderBy(asc(rules.createdAt), asc(rules.id)),
     database
-      .select({ ruleId: ruleComponents.ruleId, id: components.id, name: components.name })
+      .select({
+        ruleId: ruleComponents.ruleId,
+        id: components.id,
+        name: components.name,
+        project: projects.name,
+      })
       .from(ruleComponents)
       .innerJoin(
         components,
@@ -63,8 +69,12 @@ export async function listRules({ database }: Services, userId: string) {
           eq(components.id, ruleComponents.componentId),
         ),
       )
+      .innerJoin(
+        projects,
+        and(eq(projects.userId, components.userId), eq(projects.id, components.projectId)),
+      )
       .where(eq(ruleComponents.userId, userId))
-      .orderBy(asc(components.name)),
+      .orderBy(asc(projects.name), asc(components.name)),
   ]);
   return all.map(({ id, kind, enabled, everywhere }) => ({
     id,
@@ -72,7 +82,9 @@ export async function listRules({ database }: Services, userId: string) {
     enabled,
     components: everywhere
       ? null
-      : scoped.filter(({ ruleId }) => ruleId === id).map(({ id, name }) => ({ id, name })),
+      : scoped
+          .filter(({ ruleId }) => ruleId === id)
+          .map(({ id, name, project }) => ({ id, name: componentLabel(project, name) })),
   }));
 }
 
