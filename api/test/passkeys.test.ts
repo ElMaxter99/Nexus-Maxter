@@ -8,7 +8,6 @@ import { Browser, createTestServices, PASSWORD, signIn } from './support';
 
 let services: Services;
 let clock: { now: Date };
-let settled: () => Promise<unknown>;
 let owner: Browser;
 let device: SoftwarePasskey;
 
@@ -36,7 +35,7 @@ async function givePassword(userId: string) {
 }
 
 beforeEach(async () => {
-  ({ services, clock, settled } = await createTestServices(await createTestDatabase()));
+  ({ services, clock } = await createTestServices(await createTestDatabase()));
   owner = await signIn(services, 'ana');
   await givePassword('ana-id');
   device = await SoftwarePasskey.create();
@@ -211,7 +210,51 @@ describe('entering with a passkey', () => {
 
     wait(20);
     const challenge = await challengeFor(visitor);
-    await settled();
     expect(await services.database.select().from(passkeyChallenges)).toMatchObject([{ challenge }]);
+  });
+});
+
+describe('confirming with a passkey', () => {
+  const confirm = async (browser: Browser) => {
+    const { body } = await browser.post('/account/confirmation/passkey/options');
+    return browser.post('/account/confirmation/passkey', await device.sign(body.challenge));
+  };
+
+  it('clears the old challenges when it asks for a new one', async () => {
+    await owner.post('/account/confirmation/passkey/options');
+    wait(20);
+    const { body } = await owner.post('/account/confirmation/passkey/options');
+
+    expect(await services.database.select().from(passkeyChallenges)).toMatchObject([
+      { challenge: body.challenge },
+    ]);
+  });
+
+  it('renews the confirmation and offers only its own passkeys', async () => {
+    await register();
+    wait(13 * 60);
+    expect((await owner.get('/account')).body).toMatchObject({
+      passkeys: 1,
+      recentlyVerified: false,
+    });
+
+    const options = await owner.post('/account/confirmation/passkey/options');
+    expect(options.body.allowCredentials).toMatchObject([{ id: device.id }]);
+    expect((await confirm(owner)).status).toBe(204);
+    expect((await owner.get('/account')).body.recentlyVerified).toBe(true);
+  });
+
+  it('rejects the passkey of another account', async () => {
+    await register();
+    const other = await signIn(services, 'leo');
+
+    expect((await confirm(other)).body).toEqual({ code: 'passkeyRejected' });
+  });
+
+  it('rejects an answer meant for entering', async () => {
+    await register();
+    const answer = await device.sign(await challengeFor(owner));
+
+    expect((await owner.post('/account/confirmation/passkey', answer)).status).toBe(401);
   });
 });

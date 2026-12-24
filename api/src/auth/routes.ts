@@ -23,7 +23,7 @@ import type { Services } from '../services';
 import { countAttempt, guess, limits, purgeAttempts } from './attempts';
 import { addressRange } from './client';
 import { type CodePurpose, consumeCode, mailCode, purgeCodes } from './codes';
-import { finishPasskeyAccess, purgePasskeyChallenges, startPasskeyAccess } from './passkeys';
+import { finishPasskeyAccess, startPasskeyAccess } from './passkeys';
 import { matchesPassword, passwordChallenge, savePassword } from './passwords';
 import {
   activateApp,
@@ -111,7 +111,6 @@ export function authRoutes(services: Services) {
 
   routes.post('/passkey/options', async (context) => {
     await limitPasskeys(context);
-    services.runInBackground(context, purgePasskeyChallenges(services));
     return context.json(await startPasskeyAccess(services));
   });
 

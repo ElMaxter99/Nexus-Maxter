@@ -3,10 +3,13 @@ import { z } from 'zod';
 import { guess } from '../auth/attempts';
 import { mailCode } from '../auth/codes';
 import {
+  countPasskeys,
+  finishPasskeyConfirmation,
   finishPasskeyRegistration,
   listPasskeys,
   removePasskey,
   renamePasskey,
+  startPasskeyConfirmation,
   startPasskeyRegistration,
 } from '../auth/passkeys';
 import { findPassword, matchesPassword, savePassword } from '../auth/passwords';
@@ -32,6 +35,7 @@ import {
   digits,
   newPasskey,
   newPassword,
+  passkeyAnswer,
   passkeyName,
   proof,
   readBody,
@@ -47,9 +51,10 @@ export function accountRoutes(services: Services) {
 
   routes.get('/', async (context) => {
     const { user, ...session } = context.get('session');
-    const [password, recoveryCodesLeft] = await Promise.all([
+    const [password, recoveryCodesLeft, passkeys] = await Promise.all([
       findPassword(services, user.id),
       countRecoveryCodes(services, user.id),
+      countPasskeys(services, user.id),
     ]);
     return context.json({
       username: user.username,
@@ -58,6 +63,7 @@ export function accountRoutes(services: Services) {
       secondFactor: user.secondFactor,
       passwordChangedAt: password?.updatedAt ?? null,
       recoveryCodesLeft,
+      passkeys,
       recentlyVerified: isRecent(services, { user, ...session }),
       confirmationMethods: await availableMethods(services, { user, ...session }),
     });
@@ -114,6 +120,18 @@ export function accountRoutes(services: Services) {
     const session = context.get('session');
     const answer = await readBody(context, secondFactorAnswer);
     await checkSecondFactor(services, session, answer, addressOf(context));
+    await markVerified(services, session);
+    return context.body(null, 204);
+  });
+
+  routes.post('/confirmation/passkey/options', async (context) =>
+    context.json(await startPasskeyConfirmation(services, context.get('session').userId)),
+  );
+
+  routes.post('/confirmation/passkey', async (context) => {
+    const session = context.get('session');
+    const answer = await readBody(context, passkeyAnswer);
+    await finishPasskeyConfirmation(services, session.userId, answer);
     await markVerified(services, session);
     return context.body(null, 204);
   });

@@ -34,7 +34,7 @@ let created = 0;
         [attr.placeholder]="placeholder() ?? (kind() === 'code' ? '000000' : null)"
         [attr.autocomplete]="autocomplete() ?? (kind() === 'code' ? 'one-time-code' : 'off')"
         [attr.inputmode]="numeric() || kind() === 'code' ? 'numeric' : null"
-        [attr.maxlength]="kind() === 'code' ? 7 : null"
+        [attr.maxlength]="kind() === 'code' ? 7 : maxLength()"
         [attr.aria-invalid]="error() ? true : null"
         [attr.aria-describedby]="error() ? id + '-error' : null"
         autocapitalize="none"
@@ -73,6 +73,7 @@ export class Field {
   readonly focused = input(false);
   readonly mono = input(false);
   readonly numeric = input(false);
+  readonly maxLength = input<number>();
 
   private readonly box = viewChild.required<ElementRef<HTMLInputElement>>('box');
 

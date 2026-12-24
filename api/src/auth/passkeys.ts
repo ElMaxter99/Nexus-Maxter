@@ -6,7 +6,7 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
-import { and, desc, eq, gt, isNull, lte, ne } from 'drizzle-orm';
+import { and, count, desc, eq, gt, isNull, lte, ne } from 'drizzle-orm';
 import type { z } from 'zod';
 import {
   passkeyChallenges,
@@ -58,10 +58,6 @@ export function listPasskeys({ database }: Services, userId: string) {
 }
 
 export async function startPasskeyRegistration(services: Services, user: User) {
-  const existing = await services.database
-    .select({ id: passkeys.id, transports: passkeys.transports })
-    .from(passkeys)
-    .where(eq(passkeys.userId, user.id));
   const options = await generateRegistrationOptions({
     rpName: 'Nexus',
     rpID: relyingParty(services),
@@ -72,7 +68,7 @@ export async function startPasskeyRegistration(services: Services, user: User) {
     attestationType: 'none',
     supportedAlgorithmIDs: [ES256, RS256],
     authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
-    excludeCredentials: existing,
+    excludeCredentials: await usableBy(services, user.id),
   });
   await rememberChallenge(services, options.challenge, 'registration', user.id);
   return options;
@@ -142,19 +138,62 @@ export async function removePasskeys({ database }: Services, userId: string) {
   await database.delete(passkeys).where(eq(passkeys.userId, userId));
 }
 
+export async function countPasskeys({ database }: Services, userId: string) {
+  const [row] = await database
+    .select({ total: count() })
+    .from(passkeys)
+    .where(eq(passkeys.userId, userId));
+  return row?.total ?? 0;
+}
+
 export async function startPasskeyAccess(services: Services) {
-  const options = await generateAuthenticationOptions({
-    rpID: relyingParty(services),
-    timeout: TIMEOUT,
-    userVerification: 'required',
-  });
+  const options = await authenticationOptions(services);
   await rememberChallenge(services, options.challenge, 'access', null);
   return options;
 }
 
-export async function finishPasskeyAccess(
+export function finishPasskeyAccess(services: Services, answer: PasskeyAnswer): Promise<User> {
+  return checkPasskey(services, answer, 'access', null);
+}
+
+export async function startPasskeyConfirmation(services: Services, userId: string) {
+  const options = await authenticationOptions(services, await usableBy(services, userId));
+  await rememberChallenge(services, options.challenge, 'confirmation', userId);
+  return options;
+}
+
+export async function finishPasskeyConfirmation(
+  services: Services,
+  userId: string,
+  answer: PasskeyAnswer,
+) {
+  await checkPasskey(services, answer, 'confirmation', userId);
+}
+
+function authenticationOptions(
+  services: Services,
+  allowCredentials?: Awaited<ReturnType<typeof usableBy>>,
+) {
+  return generateAuthenticationOptions({
+    rpID: relyingParty(services),
+    timeout: TIMEOUT,
+    userVerification: 'required',
+    ...(allowCredentials && { allowCredentials }),
+  });
+}
+
+function usableBy({ database }: Services, userId: string) {
+  return database
+    .select({ id: passkeys.id, transports: passkeys.transports })
+    .from(passkeys)
+    .where(eq(passkeys.userId, userId));
+}
+
+async function checkPasskey(
   services: Services,
   answer: PasskeyAnswer,
+  purpose: Purpose,
+  owner: string | null,
 ): Promise<User> {
   const { database, now } = services;
   const [found] = await database
@@ -162,12 +201,12 @@ export async function finishPasskeyAccess(
     .from(passkeys)
     .innerJoin(users, eq(users.id, passkeys.userId))
     .where(and(eq(passkeys.id, answer.id), ne(users.status, 'disabled')));
-  if (!found) throw new Problem('passkeyRejected');
+  if (!found || (owner && found.user.id !== owner)) throw new Problem('passkeyRejected');
   const { passkey, user } = found;
   const { authenticationInfo } = await verified<VerifiedAuthenticationResponse>(() =>
     verifyAuthenticationResponse({
       response: answer,
-      expectedChallenge: (challenge) => consumeChallenge(services, challenge, 'access', null),
+      expectedChallenge: (challenge) => consumeChallenge(services, challenge, purpose, owner),
       expectedOrigin: services.origin,
       expectedRPID: relyingParty(services),
       requireUserVerification: true,
@@ -185,10 +224,6 @@ export async function finishPasskeyAccess(
   return user;
 }
 
-export async function purgePasskeyChallenges({ database, now }: Services) {
-  await database.delete(passkeyChallenges).where(lte(passkeyChallenges.expiresAt, now()));
-}
-
 async function verified<Result extends { verified: boolean }>(check: () => Promise<Result>) {
   const result = await check().catch(() => undefined);
   if (!result?.verified) throw new Problem('passkeyRejected');
@@ -201,6 +236,7 @@ async function rememberChallenge(
   purpose: Purpose,
   userId: string | null,
 ) {
+  await database.delete(passkeyChallenges).where(lte(passkeyChallenges.expiresAt, now()));
   const expiresAt = new Date(now().getTime() + CHALLENGE_DURATION);
   await database.insert(passkeyChallenges).values({ challenge, purpose, userId, expiresAt });
 }
