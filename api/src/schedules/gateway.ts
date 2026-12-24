@@ -1,0 +1,60 @@
+import type { Blocker, DeploymentFacts } from '../domain/rules';
+import { Problem, type ProblemCode } from '../http/problem';
+import { activeOperation, findOperation, startDeployment } from '../operations/operations';
+import type { CheckName, Plan } from '../operations/prepare';
+import type { Services } from '../services';
+import type { DeploymentGateway, Outcome } from './runner';
+
+const permanent: Partial<Record<ProblemCode, Blocker>> = {
+  notFound: 'versionUnavailable',
+  notSupported: 'notSupported',
+};
+
+export const deploymentGateway: DeploymentGateway = {
+  findStarted: findOperation,
+
+  async start(services, { expectedCommit, ...request }, judge) {
+    let refusal: Outcome | undefined;
+    try {
+      const { operationId } = await startDeployment(services, {
+        ...request,
+        trigger: 'schedule',
+        async review(plan) {
+          const verdict = judge(await readFacts(services, plan, expectedCommit));
+          if (verdict.kind !== 'allowed') refusal = verdict;
+          return verdict.kind === 'allowed';
+        },
+      });
+      return { kind: 'started', deploymentId: operationId };
+    } catch (error) {
+      if (refusal) return refusal;
+      if (!(error instanceof Problem)) throw error;
+      if (error.code === 'deploymentInProgress') {
+        return { kind: 'waiting', blockers: ['deploymentInProgress'] };
+      }
+      const blocker = permanent[error.code];
+      if (!blocker) throw error;
+      return { kind: 'blocked', blockers: [blocker] };
+    }
+  },
+};
+
+async function readFacts(
+  services: Services,
+  { component, environment, candidate, checks }: Plan,
+  expectedCommit: string | null,
+): Promise<DeploymentFacts> {
+  const stateOf = (name: CheckName) => checks.find((check) => check.name === name)?.status;
+  const version = stateOf('version');
+  const moved = expectedCommit !== null && candidate.commit !== expectedCommit;
+  return {
+    ci: stateOf('ci') ?? 'none',
+    workedInPre: stateOf('workedInPre') !== 'failed',
+    inProgress: Boolean(
+      await activeOperation(services, component.userId, component.id, environment.name),
+    ),
+    version:
+      moved || version === 'failed' ? 'missing' : version === 'unknown' ? 'unknown' : 'available',
+    serverOffline: stateOf('server') === 'failed',
+  };
+}

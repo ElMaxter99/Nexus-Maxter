@@ -2,6 +2,7 @@ import { serve } from '@hono/node-server';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context } from 'hono';
 import { createApp } from '../app';
+import { runScheduledWork } from '../scheduled-work';
 import { createServices } from '../services';
 import { serveWeb } from './node-assets';
 import { openDatabase } from './node-database';
@@ -28,9 +29,18 @@ const server = serve({
   port: Number(process.env['PORT'] ?? 8787),
 });
 
+let working: Promise<void> | undefined;
+const timer = setInterval(() => {
+  working ??= runScheduledWork(services).finally(() => {
+    working = undefined;
+  });
+}, 60_000);
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
-    server.close(() => {
+    clearInterval(timer);
+    server.close(async () => {
+      await working;
       database.close();
       process.exit(0);
     });

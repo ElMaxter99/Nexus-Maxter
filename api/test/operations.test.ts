@@ -13,9 +13,18 @@ import {
   projects,
 } from '../src/db/schema';
 import { findOperation, refreshRunning, startDeployment } from '../src/operations/operations';
+import { runScheduledWork } from '../src/scheduled-work';
+import { deploymentGateway } from '../src/schedules/gateway';
 import { encodeBase64 } from '../src/security/encoding';
 import type { Services } from '../src/services';
-import { addUser, Browser, createTestServices } from './support';
+import {
+  addUser,
+  Browser,
+  captureResend,
+  configureMail,
+  createTestServices,
+  type Mail,
+} from './support';
 
 type Call = { method: string; url: string; body: Record<string, unknown> };
 type Reply = unknown | ((call: Call) => unknown);
@@ -450,6 +459,75 @@ describe('a server deployment', () => {
     });
     expect(await follow(waiting.operationId)).toMatchObject({ status: 'waiting' });
     expect(calls.filter(({ url }) => url.endsWith('/dispatches'))).toHaveLength(1);
+  });
+
+  it('is launched on its date and the email tells what failed', async () => {
+    await configureMail(services);
+    const outbox: Mail[] = [];
+    replies['POST https://api.resend.com/emails'] = ({ body }: Call) =>
+      captureResend(outbox)(null, { body: JSON.stringify(body) });
+    const { status } = await browser.post('/schedules', {
+      componentId: 'api',
+      environment: 'pre',
+      release: { kind: 'branch', branch: NEW },
+      date: '2026-12-24',
+      time: '03:00',
+      repeat: 'once',
+      requireCi: true,
+      requirePre: false,
+      requireIdle: true,
+      requireApproval: false,
+    });
+    expect(status).toBe(201);
+
+    clock.now = new Date('2026-12-24T02:00:00Z');
+    await runScheduledWork(services);
+    expect(sent(`POST ${REPO}/actions/workflows/deploy-pre.yml/dispatches`)).toHaveLength(1);
+
+    replies[`GET ${REPO}/actions/runs/77`] = run({ conclusion: 'failure' });
+    replies[`GET ${REPO}/actions/runs/77/jobs`] = {
+      jobs: [job(2, 'Pruebas', 'completed', 'failure')],
+    };
+    replies[`GET ${REPO}/actions/jobs/2/logs`] = () =>
+      new Response(null, { status: 302, headers: { location: 'https://logs.example.com/2' } });
+    replies['GET https://logs.example.com/2'] = () =>
+      new Response('2026-12-23T20:00:01.1234567Z ##[error]not ok 413\n');
+    wait(60_000);
+    await runScheduledWork(services);
+    wait(60_000);
+    await runScheduledWork(services);
+
+    const [operation] = await services.database.select().from(operations);
+    expect(operation).toMatchObject({ status: 'failed', trigger: 'schedule' });
+    expect(outbox).toHaveLength(1);
+    expect(outbox[0]?.subject).toBe('PRE · Ha fallado Tienda · API');
+    for (const text of ['Pruebas', 'not ok 413', `/operations/${operation?.id}`]) {
+      expect(outbox[0]?.text).toContain(text);
+    }
+  });
+
+  it('waits instead of launching when the scheduled checks are not ready', async () => {
+    const judged: unknown[] = [];
+    replies[`GET ${REPO}/actions/runners`] = { runners: [{ status: 'offline' }] };
+    const outcome = await deploymentGateway.start(
+      services,
+      {
+        userId,
+        componentId: 'api',
+        environment: 'pre',
+        ref: NEW,
+        expectedCommit: OLD,
+        requiresApproval: false,
+        idempotencyKey: 'schedule:1:100',
+      },
+      (facts) => {
+        judged.push(facts);
+        return { kind: 'waiting', blockers: ['serverOffline'] };
+      },
+    );
+    expect(outcome).toEqual({ kind: 'waiting', blockers: ['serverOffline'] });
+    expect(judged).toMatchObject([{ ci: 'passed', serverOffline: true, version: 'missing' }]);
+    expect(await services.database.select().from(operations)).toEqual([]);
   });
 
   it('shows the log of the failed stage and repeats only what failed', async () => {

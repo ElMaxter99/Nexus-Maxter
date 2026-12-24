@@ -9,8 +9,11 @@ import {
   unique,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
+import { repetitions } from '../domain/calendar';
 import type { ReleaseNotes } from '../domain/release-notes';
+import { type Blocker, ruleKinds } from '../domain/rules';
 import type { Stage } from '../domain/stages';
+import type { FailureContent } from '../mail/messages';
 
 export const userRoles = ['user', 'superadmin'] as const;
 export const userStatuses = ['invited', 'active', 'disabled'] as const;
@@ -37,6 +40,7 @@ export const operationStatuses = [
   'cancelled',
   'rejected',
 ] as const;
+export const scheduleStatuses = ['active', 'paused', 'blocked', 'done'] as const;
 
 const createdAt = () => integer('created_at', { mode: 'timestamp_ms' }).notNull();
 
@@ -340,5 +344,97 @@ export const autoDeployPauses = sqliteTable(
       columns: [table.userId, table.componentId],
       foreignColumns: [components.userId, components.id],
     }).onDelete('cascade'),
+  ],
+);
+
+export const schedules = sqliteTable(
+  'schedules',
+  {
+    userId: text('user_id').notNull(),
+    id: text('id').notNull(),
+    componentId: text('component_id').notNull(),
+    environment: text('environment', { enum: environmentNames }).notNull(),
+    branch: text('branch'),
+    commit: text('commit_sha'),
+    version: text('version'),
+    date: text('date').notNull(),
+    time: text('time').notNull(),
+    repeat: text('repeat', { enum: repetitions }).notNull(),
+    requireCi: integer('require_ci', { mode: 'boolean' }).notNull(),
+    requirePre: integer('require_pre', { mode: 'boolean' }).notNull(),
+    requireIdle: integer('require_idle', { mode: 'boolean' }).notNull(),
+    requireApproval: integer('require_approval', { mode: 'boolean' }).notNull(),
+    status: text('status', { enum: scheduleStatuses }).notNull(),
+    nextRunAt: integer('next_run_at', { mode: 'timestamp_ms' }).notNull(),
+    attemptAt: integer('attempt_at', { mode: 'timestamp_ms' }).notNull(),
+    blockedBy: text('blocked_by', { mode: 'json' }).$type<Blocker[]>().notNull(),
+    lastRunAt: integer('last_run_at', { mode: 'timestamp_ms' }),
+    lastDeploymentId: text('last_deployment_id'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.id] }),
+    foreignKey({
+      columns: [table.userId, table.componentId, table.environment],
+      foreignColumns: [environments.userId, environments.componentId, environments.name],
+    }).onDelete('cascade'),
+    index('schedules_due').on(table.status, table.attemptAt),
+  ],
+);
+
+export const rules = sqliteTable(
+  'rules',
+  {
+    userId: ownerId(),
+    id: text('id').notNull(),
+    kind: text('kind', { enum: ruleKinds }).notNull(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull(),
+    everywhere: integer('everywhere', { mode: 'boolean' }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.id] })],
+);
+
+export const ruleComponents = sqliteTable(
+  'rule_components',
+  {
+    userId: text('user_id').notNull(),
+    ruleId: text('rule_id').notNull(),
+    componentId: text('component_id').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.ruleId, table.componentId] }),
+    foreignKey({
+      columns: [table.userId, table.ruleId],
+      foreignColumns: [rules.userId, rules.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.userId, table.componentId],
+      foreignColumns: [components.userId, components.id],
+    }).onDelete('cascade'),
+  ],
+);
+
+export const alertPreferences = sqliteTable('alert_preferences', {
+  userId: ownerId().primaryKey(),
+  proFailure: integer('pro_failure', { mode: 'boolean' }).notNull(),
+  preFailure: integer('pre_failure', { mode: 'boolean' }).notNull(),
+  approvalPending: integer('approval_pending', { mode: 'boolean' }).notNull(),
+  success: integer('success', { mode: 'boolean' }).notNull(),
+});
+
+export const failureAlerts = sqliteTable(
+  'failure_alerts',
+  {
+    userId: ownerId(),
+    deploymentId: text('deployment_id').notNull(),
+    content: text('content', { mode: 'json' }).$type<FailureContent>(),
+    attempts: integer('attempts').notNull(),
+    attemptAt: integer('attempt_at', { mode: 'timestamp_ms' }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.deploymentId] }),
+    index('failure_alerts_due').on(table.attemptAt),
   ],
 );
