@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Attempt } from '../access/attempt';
 import { Api, ApiProblem } from '../core/api';
+import { Confirmation, cancelled } from '../core/confirmation';
 import { Toasts } from '../core/toasts';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
@@ -127,6 +128,7 @@ export class FinishSetup {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
+  private readonly confirmation = inject(Confirmation);
   protected readonly draft = inject(Draft);
   protected readonly task = new PullRequestTask();
   protected readonly attempt = new Attempt();
@@ -188,16 +190,20 @@ export class FinishSetup {
 
   protected async add() {
     this.failure.set(undefined);
+    let confirmed = true;
     const added = await this.attempt.run(async () => {
       try {
-        await this.draft.addComponent(this.draft.currentWorkflows());
+        const outcome = await this.confirmation.guard(() =>
+          this.draft.addComponent(this.draft.currentWorkflows()),
+        );
+        confirmed = outcome !== cancelled;
       } catch (error) {
         const taken = error instanceof ApiProblem && error.code === 'nameTaken';
         this.failure.set(taken ? 'Ya hay un componente con ese nombre' : providerText(error));
         throw error;
       }
     });
-    if (added) await this.leave();
+    if (added && confirmed) await this.leave();
   }
 
   private async leave() {

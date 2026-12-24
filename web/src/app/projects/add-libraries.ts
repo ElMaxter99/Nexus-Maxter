@@ -2,6 +2,7 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import type { Connection } from '../connections/providers';
 import { Api } from '../core/api';
+import { Confirmation, cancelled } from '../core/confirmation';
 import { plural, problemText } from '../core/text';
 import { Toasts } from '../core/toasts';
 import { Page } from '../shell/page';
@@ -129,6 +130,7 @@ export class AddLibraries {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
+  private readonly confirmation = inject(Confirmation);
   readonly projectId = input.required<string>();
   protected readonly chosen = signal<ReadonlySet<string>>(new Set());
   protected readonly statuses = signal<Record<string, Status> | undefined>(undefined);
@@ -179,7 +181,10 @@ export class AddLibraries {
     if (this.adding() || !this.chosen().size) return;
     this.statuses.set({});
     this.adding.set(true);
-    for (const name of this.names()) await this.addOne(name);
+    for (const name of this.names()) {
+      await this.addOne(name);
+      if (!this.statuses()) break;
+    }
     this.adding.set(false);
     await this.leaveWhenComplete();
   }
@@ -195,7 +200,10 @@ export class AddLibraries {
     this.mark(name, 'run');
     this.problems.update(({ [name]: _, ...others }) => others);
     try {
-      await this.api.post(`${this.back().path}/components`, { target: 'npm', packages: [name] });
+      const outcome = await this.confirmation.guard(() =>
+        this.api.post(`${this.back().path}/components`, { target: 'npm', packages: [name] }),
+      );
+      if (outcome === cancelled) return this.statuses.set(undefined);
       this.mark(name, 'ok');
     } catch (error) {
       this.mark(name, 'bad');

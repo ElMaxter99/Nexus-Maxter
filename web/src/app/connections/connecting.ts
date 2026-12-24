@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Api, ApiProblem } from '../core/api';
+import { Confirmation, cancelled } from '../core/confirmation';
 import { SessionStore } from '../core/session';
 import { Toasts } from '../core/toasts';
 import { Page } from '../shell/page';
@@ -50,6 +51,7 @@ export class Connecting {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
+  private readonly confirmation = inject(Confirmation);
   private readonly toasts = inject(Toasts);
   private readonly steps = inject(FirstSteps);
   private readonly goTo = inject(goTo);
@@ -75,17 +77,21 @@ export class Connecting {
       const code = this.code();
       const state = this.state();
       if (!code && this.installed()) {
-        const { url } = await this.api.post<{ url: string }>(
-          `/connections/${provider}/authorization`,
+        const authorization = await this.confirmation.guard(() =>
+          this.api.post<{ url: string }>(`/connections/${provider}/authorization`),
         );
-        return this.goTo(url);
+        if (authorization === cancelled) return this.giveUp('cancelled');
+        return this.goTo(authorization.url);
       }
       if (!code || !state) return this.giveUp('expired');
-      const { connected, installUrl } = await this.api.post<{
-        connected: boolean;
-        installUrl?: string;
-      }>(`/connections/${provider}`, { code, state });
-      if (!connected) return this.installUrl.set(installUrl);
+      const connection = await this.confirmation.guard(() =>
+        this.api.post<{ connected: boolean; installUrl?: string }>(`/connections/${provider}`, {
+          code,
+          state,
+        }),
+      );
+      if (connection === cancelled) return this.giveUp('cancelled');
+      if (!connection.connected) return this.installUrl.set(connection.installUrl);
       this.toasts.show(`${this.info().name} conectado`);
       await this.router.navigateByUrl(this.steps.home.path, { replaceUrl: true });
     } catch (error) {
