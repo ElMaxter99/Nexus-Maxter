@@ -5,6 +5,7 @@ import {
   digits,
   identifier,
   newPassword,
+  passkeyAnswer,
   proof,
   readBody,
   secondFactorAnswer,
@@ -22,6 +23,7 @@ import type { Services } from '../services';
 import { countAttempt, guess, limits, purgeAttempts } from './attempts';
 import { addressRange } from './client';
 import { type CodePurpose, consumeCode, mailCode, purgeCodes } from './codes';
+import { finishPasskeyAccess, purgePasskeyChallenges, startPasskeyAccess } from './passkeys';
 import { matchesPassword, passwordChallenge, savePassword } from './passwords';
 import {
   activateApp,
@@ -52,6 +54,13 @@ export function authRoutes(services: Services) {
     services.runInBackground(context, purgeExpired(services));
     return context.json({ stage });
   }
+
+  const limitPasskeys = (context: Context) =>
+    countAttempt(
+      services,
+      `passkey:${addressRange(addressOf(context))}`,
+      limits.passkeyFromAddress,
+    );
 
   async function requestCode(context: Context, purpose: CodePurpose) {
     const body = await readBody(context, z.object({ identifier }));
@@ -98,6 +107,17 @@ export function authRoutes(services: Services) {
       async () => (await matchesPassword(services, found?.password, body.proof)) && found?.user,
     );
     return signIn(context, user, 'password');
+  });
+
+  routes.post('/passkey/options', async (context) => {
+    await limitPasskeys(context);
+    return context.json(await startPasskeyAccess(services));
+  });
+
+  routes.post('/passkey/login', async (context) => {
+    await limitPasskeys(context);
+    const answer = await readBody(context, passkeyAnswer);
+    return signIn(context, await finishPasskeyAccess(services, answer), 'passkey');
   });
 
   routes.post('/code/request', (context) => requestCode(context, 'access'));
@@ -213,5 +233,6 @@ async function describeSession(services: Services, session: Session) {
 async function purgeExpired(services: Services) {
   await purgeAttempts(services);
   await purgeCodes(services);
+  await purgePasskeyChallenges(services);
   await purgeSessions(services);
 }

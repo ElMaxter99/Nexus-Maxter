@@ -2,6 +2,13 @@ import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import { guess } from '../auth/attempts';
 import { mailCode } from '../auth/codes';
+import {
+  finishPasskeyRegistration,
+  listPasskeys,
+  removePasskey,
+  renamePasskey,
+  startPasskeyRegistration,
+} from '../auth/passkeys';
 import { findPassword, matchesPassword, savePassword } from '../auth/passwords';
 import {
   activateApp,
@@ -21,7 +28,15 @@ import {
   type Session,
 } from '../auth/sessions';
 import { Problem } from '../http/problem';
-import { digits, newPassword, proof, readBody, secondFactorAnswer } from '../http/request';
+import {
+  digits,
+  newPasskey,
+  newPassword,
+  passkeyName,
+  proof,
+  readBody,
+  secondFactorAnswer,
+} from '../http/request';
 import { describeClient, requireStage, type SessionVariables } from '../http/session';
 import type { Services } from '../services';
 
@@ -129,6 +144,40 @@ export function accountRoutes(services: Services) {
     const session = context.get('session');
     requireRecent(services, session);
     await useEmail(services, session.user);
+    return context.body(null, 204);
+  });
+
+  routes.get('/passkeys', async (context) =>
+    context.json(await listPasskeys(services, context.get('session').userId)),
+  );
+
+  routes.post('/passkeys/options', async (context) => {
+    const session = context.get('session');
+    requireRecent(services, session);
+    return context.json(await startPasskeyRegistration(services, session.user));
+  });
+
+  routes.post('/passkeys', async (context) => {
+    const session = context.get('session');
+    requireRecent(services, session);
+    const answer = await readBody(context, newPasskey);
+    const { device } = describeClient(services, context);
+    return context.json(
+      await finishPasskeyRegistration(services, session.userId, answer, device),
+      201,
+    );
+  });
+
+  routes.put('/passkeys/:id', async (context) => {
+    const { name } = await readBody(context, z.object({ name: passkeyName }));
+    await renamePasskey(services, context.get('session').userId, context.req.param('id'), name);
+    return context.body(null, 204);
+  });
+
+  routes.delete('/passkeys/:id', async (context) => {
+    const session = context.get('session');
+    requireRecent(services, session);
+    await removePasskey(services, session.userId, context.req.param('id'));
     return context.body(null, 204);
   });
 

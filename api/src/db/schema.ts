@@ -1,3 +1,4 @@
+import type { AuthenticatorTransport } from '@simplewebauthn/server';
 import { sql } from 'drizzle-orm';
 import {
   foreignKey,
@@ -21,7 +22,9 @@ export const providers = ['github', 'vercel', 'render', 'npm'] as const;
 export const integrationProviders = ['github', 'vercel'] as const;
 export const targets = ['server', 'vercel', 'render', 'npm', 'mobile'] as const;
 export const secondFactors = ['app', 'email'] as const;
-export const firstFactors = ['password', 'emailCode'] as const;
+export const firstFactors = ['password', 'emailCode', 'passkey'] as const;
+export const passkeyKinds = ['phone', 'computer', 'key'] as const;
+export const passkeyPurposes = ['access', 'registration'] as const;
 export const sessionStages = ['secondFactor', 'setup', 'newPassword', 'active'] as const;
 export const codePurposes = ['access', 'secondFactor', 'recovery'] as const;
 export const mailProviders = ['resend', 'smtp'] as const;
@@ -84,6 +87,33 @@ export const recoveryCodes = sqliteTable(
     usedAt: integer('used_at', { mode: 'timestamp_ms' }),
   },
   (table) => [primaryKey({ columns: [table.userId, table.codeHash] })],
+);
+
+export const passkeys = sqliteTable(
+  'passkeys',
+  {
+    id: text('id').primaryKey(),
+    userId: ownerId(),
+    name: text('name').notNull(),
+    kind: text('kind', { enum: passkeyKinds }).notNull(),
+    publicKey: text('public_key').notNull(),
+    counter: integer('counter').notNull(),
+    transports: text('transports', { mode: 'json' }).$type<AuthenticatorTransport[]>().notNull(),
+    createdAt: createdAt(),
+    lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [index('passkeys_user').on(table.userId)],
+);
+
+export const passkeyChallenges = sqliteTable(
+  'passkey_challenges',
+  {
+    challenge: text('challenge').primaryKey(),
+    purpose: text('purpose', { enum: passkeyPurposes }).notNull(),
+    userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [index('passkey_challenges_expiry').on(table.expiresAt)],
 );
 
 export const oneTimeCodes = sqliteTable(

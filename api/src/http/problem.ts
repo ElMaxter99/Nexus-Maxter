@@ -4,6 +4,7 @@ const statuses = {
   invalidRequest: 400,
   invalidCredentials: 401,
   invalidCode: 401,
+  passkeyRejected: 401,
   signedOut: 401,
   confirmationRequired: 403,
   forbidden: 403,
