@@ -10,7 +10,8 @@ import {
 
 export const userRoles = ['user', 'superadmin'] as const;
 export const userStatuses = ['invited', 'active', 'disabled'] as const;
-export const providers = ['github', 'vercel', 'render'] as const;
+export const providers = ['github', 'vercel', 'render', 'npm'] as const;
+export const integrationProviders = ['github', 'vercel'] as const;
 export const targets = ['server', 'vercel', 'render', 'npm', 'mobile'] as const;
 export const secondFactors = ['app', 'email'] as const;
 export const firstFactors = ['password', 'emailCode'] as const;
@@ -111,6 +112,12 @@ export const mailSettings = sqliteTable('mail_settings', {
   id: text('id', { enum: ['current'] }).primaryKey(),
   provider: text('provider', { enum: mailProviders }).notNull(),
   sender: text('sender').notNull(),
+  encryptedConfiguration: text('encrypted_configuration').notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+export const integrations = sqliteTable('integrations', {
+  provider: text('provider', { enum: integrationProviders }).primaryKey(),
   encryptedConfiguration: text('encrypted_configuration').notNull(),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
 });

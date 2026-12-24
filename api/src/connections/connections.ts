@@ -1,0 +1,189 @@
+import { and, asc, eq } from 'drizzle-orm';
+import {
+  components,
+  connections,
+  projects,
+  providers as providerNames,
+  type providers,
+} from '../db/schema';
+import { Problem } from '../http/problem';
+import { listIntegrations, readIntegration, requireIntegration } from '../integrations/settings';
+import * as github from '../providers/github';
+import { listPackages } from '../providers/npm';
+import * as render from '../providers/render';
+import * as vercel from '../providers/vercel';
+import type { Services } from '../services';
+
+export type Provider = (typeof providers)[number];
+
+type Credentials = {
+  github: { installations: github.Installation[] };
+  vercel: vercel.VercelCredential;
+  render: { token: string };
+  npm: Record<string, never>;
+};
+
+const VERCEL_TOKENS = 'https://vercel.com/account/settings/tokens';
+
+export async function listConnections(services: Services, userId: string) {
+  const [rows, integrations] = await Promise.all([
+    services.database.select().from(connections).where(eq(connections.userId, userId)),
+    listIntegrations(services),
+  ]);
+  return Promise.all(
+    providerNames.map(async (provider) => {
+      const row = rows.find((candidate) => candidate.provider === provider);
+      const integration = integrations.find((candidate) => candidate.provider === provider);
+      const accounts =
+        row && provider === 'github'
+          ? (await decrypt(services, row, 'github')).installations.length
+          : null;
+      return {
+        provider,
+        account: row?.account ?? null,
+        ...(accounts !== null && { accounts }),
+        ...(integration && { integrationConfigured: integration.configured }),
+      };
+    }),
+  );
+}
+
+export async function describeConnection(services: Services, userId: string, provider: Provider) {
+  const [{ account }, inUse, details] = await Promise.all([
+    getConnection(services, userId, provider),
+    listUses(services, userId, provider),
+    describe[provider](services, userId),
+  ]);
+  return { provider, account, inUse, ...details };
+}
+
+const describe: Record<Provider, (services: Services, userId: string) => Promise<object>> = {
+  async github(services, userId) {
+    const { credential } = await getConnection(services, userId, 'github');
+    const app = await requireIntegration(services, 'github');
+    const accounts = await Promise.all(
+      credential.installations.map(async (installation) => ({
+        name: installation.account,
+        kind: installation.kind,
+        repositories: await github.countRepositories(app, installation, services.now()),
+      })),
+    );
+    return {
+      accounts: accounts.filter(({ repositories }) => repositories !== null),
+      manageUrl: github.installationUrl(app),
+    };
+  },
+
+  async vercel(services, userId) {
+    const { credential } = await getConnection(services, userId, 'vercel');
+    const token = await vercel.accessToken(await readIntegration(services, 'vercel'), credential);
+    return {
+      projects: await vercel.countProjects(token, credential.teamId),
+      manageUrl:
+        credential.method === 'token'
+          ? VERCEL_TOKENS
+          : `https://vercel.com/dashboard/integrations/${credential.installationId}`,
+    };
+  },
+
+  async render(services, userId) {
+    const { credential } = await getConnection(services, userId, 'render');
+    return { services: await render.countServices(credential.token) };
+  },
+
+  async npm(services, userId) {
+    const { account } = await getConnection(services, userId, 'npm');
+    return { libraries: (await listPackages(account)).length };
+  },
+};
+
+export async function saveConnection<Name extends Provider>(
+  services: Services,
+  userId: string,
+  provider: Name,
+  account: string,
+  credential: Credentials[Name],
+) {
+  const { database, cipher, now } = services;
+  const current = await findConnection(services, userId, provider);
+  const changesAccount = current && current.account !== account;
+  if (changesAccount && (await listUses(services, userId, provider)).length > 0) {
+    throw new Problem('connectionInUse');
+  }
+  const encryptedCredential = await cipher.encrypt(JSON.stringify(credential), {
+    userId,
+    connectionId: provider,
+  });
+  await database
+    .insert(connections)
+    .values({ userId, id: provider, provider, account, encryptedCredential, createdAt: now() })
+    .onConflictDoUpdate({
+      target: [connections.userId, connections.id],
+      set: { account, encryptedCredential },
+    });
+}
+
+export async function removeConnection(services: Services, userId: string, provider: Provider) {
+  const uninstall = provider === 'vercel' ? await vercelInstallation(services, userId) : null;
+  await getConnection(services, userId, provider);
+  if ((await listUses(services, userId, provider)).length > 0) {
+    throw new Problem('connectionInUse');
+  }
+  await services.database
+    .delete(connections)
+    .where(and(eq(connections.userId, userId), eq(connections.id, provider)));
+  await uninstall?.().catch(() => {});
+}
+
+async function vercelInstallation(services: Services, userId: string) {
+  const { credential } = await getConnection(services, userId, 'vercel');
+  if (credential.method === 'token') return null;
+  return async () => {
+    const token = await vercel.accessToken(await readIntegration(services, 'vercel'), credential);
+    await vercel.uninstall(token, credential.installationId, credential.teamId);
+  };
+}
+
+export async function connectNpm(services: Services, userId: string, account: string) {
+  await listPackages(account);
+  await saveConnection(services, userId, 'npm', account, {});
+}
+
+async function getConnection<Name extends Provider>(
+  services: Services,
+  userId: string,
+  provider: Name,
+) {
+  const row = await findConnection(services, userId, provider);
+  if (!row) throw new Problem('notFound');
+  return { account: row.account, credential: await decrypt(services, row, provider) };
+}
+
+async function findConnection({ database }: Services, userId: string, provider: Provider) {
+  const [row] = await database
+    .select()
+    .from(connections)
+    .where(and(eq(connections.userId, userId), eq(connections.id, provider)));
+  return row;
+}
+
+async function decrypt<Name extends Provider>(
+  { cipher }: Services,
+  row: typeof connections.$inferSelect,
+  _provider: Name,
+): Promise<Credentials[Name]> {
+  const context = { userId: row.userId, connectionId: row.id };
+  return JSON.parse(await cipher.decrypt(row.encryptedCredential, context));
+}
+
+function listUses({ database }: Services, userId: string, provider: Provider) {
+  return database
+    .select({ component: components.name, project: projects.name })
+    .from(components)
+    .innerJoin(
+      projects,
+      and(eq(projects.userId, components.userId), eq(projects.id, components.projectId)),
+    )
+    .where(and(eq(components.userId, userId), eq(components.connectionId, provider)))
+    .orderBy(asc(projects.name), asc(components.name));
+}
