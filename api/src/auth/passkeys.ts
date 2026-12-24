@@ -224,10 +224,6 @@ async function checkPasskey(
   return user;
 }
 
-export async function purgePasskeyChallenges({ database, now }: Services) {
-  await database.delete(passkeyChallenges).where(lte(passkeyChallenges.expiresAt, now()));
-}
-
 async function verified<Result extends { verified: boolean }>(check: () => Promise<Result>) {
   const result = await check().catch(() => undefined);
   if (!result?.verified) throw new Problem('passkeyRejected');
@@ -240,6 +236,7 @@ async function rememberChallenge(
   purpose: Purpose,
   userId: string | null,
 ) {
+  await database.delete(passkeyChallenges).where(lte(passkeyChallenges.expiresAt, now()));
   const expiresAt = new Date(now().getTime() + CHALLENGE_DURATION);
   await database.insert(passkeyChallenges).values({ challenge, purpose, userId, expiresAt });
 }

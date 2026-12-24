@@ -8,7 +8,6 @@ import { Browser, createTestServices, PASSWORD, signIn } from './support';
 
 let services: Services;
 let clock: { now: Date };
-let settled: () => Promise<unknown>;
 let owner: Browser;
 let device: SoftwarePasskey;
 
@@ -36,7 +35,7 @@ async function givePassword(userId: string) {
 }
 
 beforeEach(async () => {
-  ({ services, clock, settled } = await createTestServices(await createTestDatabase()));
+  ({ services, clock } = await createTestServices(await createTestDatabase()));
   owner = await signIn(services, 'ana');
   await givePassword('ana-id');
   device = await SoftwarePasskey.create();
@@ -211,7 +210,6 @@ describe('entering with a passkey', () => {
 
     wait(20);
     const challenge = await challengeFor(visitor);
-    await settled();
     expect(await services.database.select().from(passkeyChallenges)).toMatchObject([{ challenge }]);
   });
 });
@@ -221,6 +219,16 @@ describe('confirming with a passkey', () => {
     const { body } = await browser.post('/account/confirmation/passkey/options');
     return browser.post('/account/confirmation/passkey', await device.sign(body.challenge));
   };
+
+  it('clears the old challenges when it asks for a new one', async () => {
+    await owner.post('/account/confirmation/passkey/options');
+    wait(20);
+    const { body } = await owner.post('/account/confirmation/passkey/options');
+
+    expect(await services.database.select().from(passkeyChallenges)).toMatchObject([
+      { challenge: body.challenge },
+    ]);
+  });
 
   it('renews the confirmation and offers only its own passkeys', async () => {
     await register();
