@@ -229,7 +229,7 @@ describe('email codes', () => {
       to: 'ana@example.com',
       subject: 'Tu código para entrar',
       text: expect.stringContaining(
-        'Caduca: A las 21:10\nDispositivo: iPhone, Safari\nLugar: Castellón',
+        'Caduca: A las 21:10\nDispositivo: iPhone, Safari\nLugar: Málaga',
       ),
     });
     const login = await other.post('/auth/code/login', { identifier: 'ana', code: lastCode() });
@@ -297,7 +297,7 @@ describe('sessions', () => {
     const { body } = await browser.get('/account/sessions');
     expect(body).toHaveLength(2);
     const remote = body.find((session: { current: boolean }) => !session.current);
-    expect(remote).toMatchObject({ device: 'iPhone, Safari', place: 'Castellón' });
+    expect(remote).toMatchObject({ device: 'iPhone, Safari', place: 'Málaga' });
     expect((await browser.delete(`/account/sessions/${remote.id}`)).status).toBe(204);
     expect((await other.get('/account')).status).toBe(401);
     const abandoned = browser.copy();

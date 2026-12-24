@@ -14,7 +14,7 @@ const message = codeMessage({
   code: '482913',
   expiresAt: new Date('2026-12-23T20:41:00Z'),
   device: 'iPhone, Safari',
-  place: 'Castellón',
+  place: 'Málaga',
 });
 let key: string;
 let cert: string;
