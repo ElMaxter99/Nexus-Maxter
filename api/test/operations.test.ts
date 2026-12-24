@@ -412,6 +412,17 @@ describe('a server deployment', () => {
     expect(await readEnvironment('pro')).toMatchObject({ deployedVersion: 'v1.30.0' });
   });
 
+  it('leaves PRO alone when it does not ask for approval', async () => {
+    await services.database
+      .update(environments)
+      .set({ requiresApproval: false })
+      .where(eq(environments.name, 'pro'));
+    const { body } = await deploy('pre', { ref: 'v1.30.0' });
+    expect(await follow(body.operationId)).toMatchObject({ status: 'succeeded' });
+    const list = await browser.get('/components/api/operations');
+    expect(list.body.operations).toHaveLength(1);
+  });
+
   it('can be rejected, and only once', async () => {
     const { body } = await deploy('pre', { ref: 'v1.30.0' });
     await follow(body.operationId);

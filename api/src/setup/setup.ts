@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { repositoryName, repositoryToken } from '../connections/access';
+import { findComponent } from '../db/projects';
 import { Problem } from '../http/problem';
 import type { Permissions } from '../providers/github';
 import * as github from '../providers/github-setup';
@@ -7,8 +8,9 @@ import type { Services } from '../services';
 import { findTemplate } from '../templates';
 import { findDeployments, matchEnvironments } from '../templates/existing';
 import { fingerprint } from '../templates/mark';
-import { type Proposal, propose } from '../templates/proposal';
+import { outdatedFiles, type Proposal, propose } from '../templates/proposal';
 import type { Template } from '../templates/template';
+import { WORKFLOWS_DIRECTORY } from '../templates/workflow';
 
 export const target = z.object({ repository: repositoryName, template: z.string().max(40) });
 export const setupRequest = target.extend({
@@ -33,16 +35,23 @@ const writing: Permissions = { contents: 'write', pull_requests: 'write', workfl
 
 export async function inspectRepository(services: Services, userId: string, request: Target) {
   const template = requireTemplate(request.template);
-  const { snapshot } = await readRepository(services, userId, request.repository, template, {
-    contents: 'read',
-  });
+  const { snapshot, token } = await readRepository(
+    services,
+    userId,
+    request.repository,
+    template,
+    reading,
+  );
   const workflows = findDeployments(snapshot.files);
+  const saved = await github.listSecretNames(token, request.repository);
   return {
     defaultBranch: snapshot.defaultBranch,
     private: snapshot.private,
     obstacles: template.obstacles(snapshot),
+    files: template.reads.filter((path) => snapshot.files[path] !== undefined),
     scripts: scriptNames(snapshot.files['package.json']),
     workflows,
+    savedSecrets: saved.filter((name) => workflows.some(({ secrets }) => secrets.includes(name))),
     environments: matchEnvironments(workflows),
   };
 }
@@ -68,7 +77,51 @@ export async function previewSetup(services: Services, userId: string, request: 
   };
 }
 
+export async function describeSetup(services: Services, userId: string, componentId: string) {
+  const component = await findComponent(services.database, userId, componentId);
+  const template = component && findTemplate(component.target);
+  if (!template || !component.repository) throw new Problem('notFound');
+  if (component.target !== 'npm' && !component.templateSettings) throw new Problem('notSupported');
+  const { snapshot } = await readRepository(services, userId, component.repository, template, {
+    contents: 'read',
+  });
+  return {
+    component: { id: component.id, projectId: component.projectId, name: component.name },
+    repository: component.repository,
+    template: { id: template.id, version: template.version },
+    version: component.environments.find(({ name }) => name === 'pro')?.deployedVersion ?? null,
+    settings: component.templateSettings ?? {
+      approval: !publishesDirectly(snapshot.files[`${WORKFLOWS_DIRECTORY}/publish.yml`]),
+    },
+    outdated: await outdatedFiles(template, snapshot.files),
+  };
+}
+
+export async function createSetupBranch(services: Services, userId: string, request: SetupRequest) {
+  const { branch, written } = await prepareBranch(services, userId, request);
+  return { branch, files: written.length };
+}
+
 export async function openSetup(services: Services, userId: string, request: SetupRequest) {
+  const { repository } = request;
+  const { branch, written, workflows, base, title, token } = await prepareBranch(
+    services,
+    userId,
+    request,
+  );
+  if (!branch) return { pullRequest: null, environments: workflows };
+  const pullRequest =
+    (await github.findPullRequest(token, repository, branch)) ??
+    (await github.openPullRequest(token, repository, {
+      title,
+      body: describeChanges(written),
+      head: branch,
+      base,
+    }));
+  return { pullRequest: { ...pullRequest, files: written.length }, environments: workflows };
+}
+
+async function prepareBranch(services: Services, userId: string, request: SetupRequest) {
   const { repository } = request;
   const template = requireTemplate(request.template);
   const { snapshot, commit, token } = await readRepository(
@@ -80,25 +133,18 @@ export async function openSetup(services: Services, userId: string, request: Set
   );
   const { files, obstacles, workflows } = await proposeSetup(template, request, snapshot);
   if (obstacles.length > 0) throw new Problem('repositoryNotReady');
-  const written = files.filter((file) => file.written);
-  if (written.length === 0) return { pullRequest: null, environments: workflows };
-
   const title = 'Configurar despliegues con Nexus';
+  const written = files.filter((file) => file.written);
+  const prepared = { written, workflows, title, token, base: snapshot.defaultBranch };
+  if (written.length === 0) return { ...prepared, branch: null };
+
   const changes = written.map(({ path, content }) => ({ path, content }));
-  const head = `nexus/${template.id}-${await fingerprint(JSON.stringify(changes))}`;
-  if (!(await github.branchExists(token, repository, head))) {
+  const branch = `nexus/${template.id}-${await fingerprint(JSON.stringify(changes))}`;
+  if (!(await github.branchExists(token, repository, branch))) {
     const created = await github.commitFiles(token, repository, commit, title, changes);
-    await github.createBranch(token, repository, head, created);
+    await github.createBranch(token, repository, branch, created);
   }
-  const pullRequest =
-    (await github.findPullRequest(token, repository, head)) ??
-    (await github.openPullRequest(token, repository, {
-      title,
-      body: describeChanges(written),
-      head,
-      base: snapshot.defaultBranch,
-    }));
-  return { pullRequest: { ...pullRequest, files: written.length }, environments: workflows };
+  return { ...prepared, branch };
 }
 
 export async function secretsKey(services: Services, userId: string, repository: string) {
@@ -156,6 +202,9 @@ function scriptNames(content: string | undefined): string[] {
     return [];
   }
 }
+
+const publishesDirectly = (workflow = '') =>
+  workflow.includes('npm publish') && !workflow.includes('npm stage publish');
 
 const describeChanges = (files: Proposal['files']) =>
   `Nexus prepara estos archivos:

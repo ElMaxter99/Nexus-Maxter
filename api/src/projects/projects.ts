@@ -18,6 +18,8 @@ import { readService } from '../providers/render';
 import { readProject } from '../providers/vercel';
 import { randomToken } from '../security/random';
 import type { Services } from '../services';
+import { findTemplate } from '../templates';
+import { address } from '../templates/settings';
 
 const LIBRARIES_PER_REQUEST = 25;
 const COMPONENTS_PER_INSERT = 10;
@@ -44,6 +46,8 @@ const workflows = environmentList(
         .regex(/^[A-Za-z_][\w-]{0,99}$/)
         .optional(),
       workflowAccepts: z.enum(workflowRefs).optional(),
+      url: address.optional(),
+      requiresApproval: z.boolean().optional(),
     })
     .refine(
       ({ workflowInput, workflowAccepts }) => Boolean(workflowInput) === Boolean(workflowAccepts),
@@ -56,6 +60,7 @@ export const newComponent = z.discriminatedUnion('target', [
     name: projectName.optional(),
     repository: repositoryName,
     environments: workflows,
+    templateSettings: z.record(z.string(), z.unknown()).optional(),
   }),
   z.object({
     target: z.literal('vercel'),
@@ -75,11 +80,17 @@ export const newComponent = z.discriminatedUnion('target', [
 type NewComponent = z.infer<typeof newComponent>;
 type ComponentValues = Pick<
   typeof components.$inferInsert,
-  'name' | 'repository' | 'target' | 'connectionId' | 'externalId'
+  'name' | 'repository' | 'target' | 'connectionId' | 'externalId' | 'templateSettings'
 > & {
   environments: Pick<
     typeof environments.$inferInsert,
-    'name' | 'branch' | 'workflow' | 'workflowInput' | 'workflowAccepts' | 'url'
+    | 'name'
+    | 'branch'
+    | 'workflow'
+    | 'workflowInput'
+    | 'workflowAccepts'
+    | 'url'
+    | 'requiresApproval'
   >[];
 };
 
@@ -223,6 +234,10 @@ async function describeNew(
       environments: [{ name: 'pro', branch: found.branch, url: found.url }],
     };
   }
+  const { templateSettings = null } = request;
+  if (templateSettings && !findTemplate(request.target)?.accepts(templateSettings)) {
+    throw new Problem('invalidRequest');
+  }
   const { name, repository } = await requireRepository(services, userId, request.repository);
   return {
     name: request.name ?? name,
@@ -230,6 +245,7 @@ async function describeNew(
     target: request.target,
     connectionId: 'github',
     environments: request.environments,
+    templateSettings,
   };
 }
 
@@ -267,11 +283,13 @@ const publicComponent = ({ environments, ...component }: ComponentTree) => ({
   name: component.name,
   target: component.target,
   repository: component.repository,
+  usesTemplate: component.templateSettings !== null,
   state: componentState(component.target, environments),
   environments: environments.map((environment) => ({
     name: environment.name,
     branch: environment.branch,
     url: environment.url,
+    requiresApproval: environment.requiresApproval,
     deployed:
       environment.deployedCommit || environment.deployedVersion
         ? {

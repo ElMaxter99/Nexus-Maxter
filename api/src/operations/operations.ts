@@ -317,7 +317,8 @@ async function requestApproval({ services, component, operation }: Task) {
   const pro = await getEnvironment(services, component.userId, component.id, 'pro').catch(
     () => undefined,
   );
-  if (!pro || pro.environment.deployedCommit === operation.commit) return;
+  if (!pro?.environment.requiresApproval) return;
+  if (pro.environment.deployedCommit === operation.commit) return;
   await services.database
     .update(operations)
     .set({ status: 'cancelled', finishedAt: services.now() })
