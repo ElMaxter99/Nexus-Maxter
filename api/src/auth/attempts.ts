@@ -10,6 +10,7 @@ export const limits = {
   account: { max: 5, minutes: 15 },
   passwordFromAnywhere: { max: 50, minutes: 15 },
   codeFromAnywhere: { max: 100, minutes: 24 * 60 },
+  secondFactorFromAnywhere: { max: 100, minutes: 24 * 60 },
   address: { max: 100, minutes: 15 },
   mail: { max: 5, minutes: 60 },
   mailFromAddress: { max: 20, minutes: 60 },
@@ -41,7 +42,11 @@ export async function countAttempt(
   return { left: limit.max - row.count };
 }
 
-export type Guess = { account: string; kind: 'password' | 'code'; address: string };
+export type Guess = {
+  account: string;
+  kind: 'password' | 'code' | 'secondFactor';
+  address: string;
+};
 
 export async function guess<Result>(
   services: Services,
