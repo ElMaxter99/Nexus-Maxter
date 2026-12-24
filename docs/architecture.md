@@ -111,7 +111,8 @@ Lo que se pierde al salir es la recuperación de la base a cualquier momento de 
 - **Intentos:** cinco fallos seguidos bloquean la entrada 15 minutos desde esa conexión. Las respuestas son iguales exista o no la cuenta, y los códigos se usan una sola vez.
 - **Superadmin:** gestiona usuarios, integraciones y correo. No ve los proyectos ni las credenciales de los demás.
 - **Primeras cuentas:** un script crea un usuario y un superadmin a partir de dos correos que recibe como parámetros. El superadmin entra con un código de un solo uso, define su contraseña y configura el correo. Después, el usuario entra pidiendo un código a su correo.
-- **Permisos de la App:** escritura en Actions, contenido, workflows, pull requests, secretos y despliegues; lectura del resto.
+- **Permisos de la App:** escritura en Actions, contenido, workflows, pull requests, secretos y despliegues; lectura del resto, incluidos los miembros de la organización.
+- **Cuentas de GitHub:** Nexus solo acepta la cuenta propia y las organizaciones que administra quien conecta. Así nadie despliega en repos ajenos por tener acceso de lectura.
 - **Tokens:** se piden para cada operación y caducan en una hora.
 - **Confirmación de PRO:** la comprueba el servidor, no solo la pantalla.
 
@@ -119,7 +120,7 @@ Lo que se pierde al salir es la recuperación de la base a cualquier momento de 
 
 - **De los proyectos:** el navegador los cifra con la clave pública del repo y Nexus los envía a GitHub Actions. Nexus guarda el nombre y la fecha, nunca el valor.
 - **De Nexus:** la clave de la App y la que cifra las conexiones van en los secretos de Cloudflare. La del correo la pone el superadmin y se guarda cifrada en la base de datos.
-- **De las conexiones:** GitHub y Vercel se conectan con «Continuar con…», y Render, con una clave. Un token de Vercel queda como alternativa. Tokens y claves se guardan cifrados en la base de datos y no se vuelven a mostrar. En Vercel, el token puede limitarse a un equipo o proyecto y tener caducidad; en Render, la clave puede limitarse a leer y modificar servicios y a desplegar. El permiso de modificar hace falta para pausar el despliegue automático.
+- **De las conexiones:** GitHub y Vercel se conectan con «Continuar con…», y Render, con una clave. Un token de Vercel queda como alternativa. Con «Continuar con…» Nexus guarda solo el identificador de la instalación y pide un token de una hora cuando lo necesita. Tokens y claves propios se guardan cifrados en la base de datos y no se vuelven a mostrar. En Vercel, el token puede limitarse a un equipo o proyecto y tener caducidad; en Render, la clave puede limitarse a leer y modificar servicios y a desplegar. El permiso de modificar hace falta para pausar el despliegue automático.
 - **Por entorno:** en un repo privado, los secretos por entorno requieren GitHub Pro. Con el plan Free usaré nombres terminados en `_PRE` y `_PRO`.
 - **El `.env` de la Pi** se queda donde está. Nexus no lo lee ni lo modifica.
 
@@ -190,5 +191,5 @@ Los archivos que genera cada plantilla con datos de ejemplo están en `api/test/
 - [npm: trusted publishing](https://docs.npmjs.com/trusted-publishers)
 - Render: [volver atrás](https://render.com/docs/rollbacks), [volver atrás por API](https://api-docs.render.com/reference/rollback-deploy), [despliegues](https://render.com/docs/deploys), [claves](https://render.com/docs/api-keys), [servicios gratuitos](https://render.com/docs/free), [webhooks](https://render.com/docs/webhooks)
 - D1: [límites](https://developers.cloudflare.com/d1/platform/limits/), [exportar datos](https://developers.cloudflare.com/d1/best-practices/import-export-data/)
-- Vercel: [tokens](https://vercel.com/docs/accounts/access-tokens)
+- Vercel: [tokens](https://vercel.com/docs/accounts/access-tokens), [tokens de una hora](https://vercel.com/docs/integrations/create-integration/short-lived-access-tokens)
 - [Resend: cuotas](https://resend.com/docs/knowledge-base/account-quotas-and-limits)

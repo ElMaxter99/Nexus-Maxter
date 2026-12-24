@@ -2,10 +2,17 @@ import { type Context, Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { z } from 'zod';
 import { requireRecent } from '../account/routes';
-import { userRoles } from '../db/schema';
+import { integrationProviders, userRoles } from '../db/schema';
 import { Problem } from '../http/problem';
 import { readBody } from '../http/request';
 import { requireStage, type SessionVariables } from '../http/session';
+import {
+  integrationRequests,
+  listIntegrations,
+  publicIntegration,
+  saveIntegration,
+  verifyIntegration,
+} from '../integrations/settings';
 import { testMessage } from '../mail/messages';
 import { mailRequest, publicMailSettings, saveMailSettings, sendTest } from '../mail/settings';
 import type { Services } from '../services';
@@ -86,6 +93,25 @@ export function adminRoutes(services: Services) {
     await sendTest(services, request, context.get('session').user.email, testMessage());
     return context.body(null, 204);
   });
+
+  routes.get('/integrations', async (context) => context.json(await listIntegrations(services)));
+
+  for (const provider of integrationProviders) {
+    const path = `/integrations/${provider}`;
+    const readRequest = (context: Context) => readBody(context, integrationRequests[provider]);
+
+    routes.get(path, async (context) => context.json(await publicIntegration(services, provider)));
+
+    routes.put(path, async (context) => {
+      await saveIntegration(services, await readRequest(context));
+      return context.json(await publicIntegration(services, provider));
+    });
+
+    routes.post(`${path}/test`, async (context) => {
+      await verifyIntegration(services, await readRequest(context));
+      return context.body(null, 204);
+    });
+  }
 
   return routes;
 }

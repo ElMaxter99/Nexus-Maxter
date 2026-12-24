@@ -3,7 +3,7 @@ import { decodeBase64, encodeBase64 } from './encoding';
 export type SecretContext =
   | { userId: string; connectionId: string }
   | { userId: string; use: 'authenticatorApp' }
-  | { use: 'mail' };
+  | { use: 'mail' | 'githubIntegration' | 'vercelIntegration' };
 
 const FORMAT = 'v1';
 const IV_BYTES = 12;

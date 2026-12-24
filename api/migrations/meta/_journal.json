@@ -15,6 +15,13 @@
       "when": 1798061957645,
       "tag": "0001_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798099655185,
+      "tag": "0002_integrations",
+      "breakpoints": true
     }
   ]
 }

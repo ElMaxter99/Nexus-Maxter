@@ -59,6 +59,10 @@ Los correos van directos a la base de datos y no pasan por el repositorio ni por
 
 Abre `https://nexus.<subdominio>.workers.dev/code?user=<nombre>`, con el nombre del superadmin, escribe ese código, define la contraseña y configura la app de autenticación.
 
+### 5. GitHub y Vercel
+
+Como superadmin, en *Integraciones*, con los datos de [Dar de alta las integraciones](integrations.md). No hacen falta más secretos en Cloudflare: se guardan cifrados en la base de datos.
+
 ## Probar el correo
 
 Como superadmin, en *Correo*:

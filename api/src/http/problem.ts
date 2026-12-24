@@ -9,12 +9,16 @@ const statuses = {
   forbidden: 403,
   notFound: 404,
   alreadyDone: 409,
+  authorizationExpired: 409,
+  connectionInUse: 409,
   emailNotVerified: 409,
   emailTaken: 409,
+  integrationNotConfigured: 409,
   mailNotConfigured: 409,
   usernameTaken: 409,
   tooManyAttempts: 429,
   mailRejected: 502,
+  providerRejected: 502,
 } as const satisfies Record<string, ContentfulStatusCode>;
 
 export type ProblemCode = keyof typeof statuses;

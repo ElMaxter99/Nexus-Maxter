@@ -1,4 +1,4 @@
-import { encodeBase64 } from './encoding';
+import { encodeBase64Url } from './encoding';
 
 const RECOVERY_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
@@ -7,9 +7,7 @@ export function randomBytes(length: number): Uint8Array<ArrayBuffer> {
 }
 
 export function randomToken(): string {
-  return encodeBase64(randomBytes(32)).replace(/[+/=]/g, (character) =>
-    character === '+' ? '-' : character === '/' ? '_' : '',
-  );
+  return encodeBase64Url(randomBytes(32));
 }
 
 export function randomDigits(): string {
