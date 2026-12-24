@@ -91,7 +91,7 @@ type Asking = 'approve' | 'retry';
             <button action class="button" type="button" (click)="operation.load()">Reintentar</button>
           </nx-note>
         }
-        <div class="run">
+        <div class="pipeline">
           <ol class="stages card">
             @for (entry of timeline(); track entry.key) {
               <li>
@@ -205,7 +205,7 @@ type Asking = 'approve' | 'retry';
           </span>
           <span class="skeleton badge"></span>
         </div>
-        <div class="run">
+        <div class="pipeline">
           <div class="stages card">
             @for (row of [1, 2, 3, 4, 5, 6]; track row) {
               <span class="stage-placeholder">

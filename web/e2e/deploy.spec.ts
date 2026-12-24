@@ -179,11 +179,10 @@ test('deploys to PRO after typing it', async ({ nexus, page, isMobile }) => {
 
   const launch = page.getByRole('button', { name: 'Desplegar en PRO' });
   if (isMobile) await launch.click();
-  const confirm = isMobile
-    ? page.getByRole('dialog').getByRole('button', { name: 'Desplegar en PRO' })
-    : launch;
+  const form = isMobile ? page.getByRole('dialog') : page;
+  const confirm = form.getByRole('button', { name: 'Desplegar en PRO' });
   await expect(confirm).toBeDisabled();
-  await page.getByLabel('Escribe PRO').fill('PRO');
+  await form.getByLabel('Escribe PRO').fill('PRO');
   await nexus.expectAccessible();
   await confirm.click();
   await expect(page).toHaveURL(/\/operations\/run$/);
@@ -259,7 +258,12 @@ test('follows PRE, asks for approval and reaches PRO', async ({ nexus, page }) =
     'GET /operations/run': operation(),
     'GET /operations/approval': () =>
       approved
-        ? waiting({ status: 'succeeded', externalId: '78', finishedAt: minutesAgo(0) })
+        ? waiting({
+            status: 'succeeded',
+            externalId: '78',
+            finishedAt: minutesAgo(0),
+            stages: [stage('1', 'Servidor PRO', 'succeeded', [timed('Arrancar', 'succeeded')])],
+          })
         : waiting(),
     'POST /operations/approval/approve': () => {
       approved = true;
