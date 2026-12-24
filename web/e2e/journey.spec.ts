@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
-import { SIMULATOR_PORT } from '../playwright.config';
+import { SIMULATOR_ORIGIN } from '../playwright.config';
 import { expect, type Nexus, PASSWORD, test } from './fixtures';
 
-test.use({ baseURL: `http://localhost:${SIMULATOR_PORT}` });
+test.use({ baseURL: SIMULATOR_ORIGIN });
 test.describe.configure({ timeout: 90_000 });
 
 const RUN = { timeout: 15_000 };
