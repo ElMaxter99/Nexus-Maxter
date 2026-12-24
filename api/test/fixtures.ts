@@ -1,11 +1,13 @@
 import type { Database } from '../src/db/database';
 import {
+  attempts,
   components,
   connections,
   deployments,
   environments,
   operations,
   projects,
+  sessions,
   users,
 } from '../src/db/schema';
 import { planStages } from '../src/domain/stages';
@@ -82,4 +84,16 @@ export async function seedActivity(database: Database, userId: string) {
     stages: planStages([title]),
     createdAt,
   });
+  await database.insert(sessions).values({
+    tokenHash: 'token',
+    id: 'session',
+    userId,
+    stage: 'active',
+    firstFactor: 'password',
+    device: 'Mac',
+    createdAt,
+    lastSeenAt: createdAt,
+    expiresAt: createdAt,
+  });
+  await database.insert(attempts).values({ key: 'mail', count: 1, resetsAt: createdAt });
 }

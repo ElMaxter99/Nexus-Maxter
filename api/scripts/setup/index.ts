@@ -45,11 +45,12 @@ async function setUp() {
   if (!repository.readAddress()) repository.saveAddress(address);
   done('Aviso de caída');
 
-  const { superadmin, githubConfigured } = cloudflare.readInstallation();
+  const installation = cloudflare.readInstallation();
+  const { superadmin, githubConfigured } = installation;
   if (!githubConfigured) await addGitHubApp(address, keys.CREDENTIALS_KEY);
   else done('GitHub App');
   if (superadmin?.active) done('Superadmin');
-  else await createAccounts(address, keys.ACCESS_KEY, superadmin);
+  else await createAccounts(address, keys.ACCESS_KEY, installation);
 
   say(`\nNexus está en ${address}`);
   say('Falta configurar el correo en Nexus. La guía sigue en docs/setup.md#después-del-comando');
@@ -189,13 +190,13 @@ async function addGitHubApp(address: string, credentialsKey: string | undefined)
 async function createAccounts(
   address: string,
   accessKey: string | undefined,
-  invited: cloudflare.Installation['superadmin'],
+  { superadmin: invited, hasUser }: cloudflare.Installation,
 ) {
   if (!accessKey) throw new SetupError('No hay ACCESS_KEY. Repite el comando.');
   const superadmin = invited ?? (await askAccount('superadmin', []));
   const accounts = ['--superadmin', `${superadmin.username}=${superadmin.email}`];
   if (invited) accounts.push('--reset');
-  else if (await confirm('¿Crear también tu usuario de diario?')) {
+  if (!hasUser && (await confirm('¿Crear también tu usuario de diario?'))) {
     const user = await askAccount('usuario', [superadmin]);
     accounts.push('--user', `${user.username}=${user.email}`);
   }

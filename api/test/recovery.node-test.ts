@@ -3,9 +3,18 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createCode } from '../src/auth/codes';
 import { openSession } from '../src/auth/sessions';
-import { authenticatorApps, passkeys, passwords, sessions, users } from '../src/db/schema';
-import { openDatabase, restoreDatabase, sortDump } from '../src/runtime/node-database';
+import {
+  attempts,
+  authenticatorApps,
+  oneTimeCodes,
+  passkeys,
+  passwords,
+  sessions,
+  users,
+} from '../src/db/schema';
+import { openDatabase, prepareDump, restoreDatabase } from '../src/runtime/node-database';
 import { addUser, Browser, createTestServices } from './support';
 
 const apiDirectory = join(import.meta.dirname, '..');
@@ -42,6 +51,12 @@ describe('a superadmin without second factor', () => {
         transports: [],
         createdAt: clock.now,
       });
+      await createCode(services, userId, 'recovery', { minutes: 10, provesEmail: true });
+      await database.insert(attempts).values({
+        key: `code:${userId}`,
+        count: 100,
+        resetsAt: new Date(clock.now.getTime() + 60_000),
+      });
     }
 
     const output = execFileSync(
@@ -57,6 +72,17 @@ describe('a superadmin without second factor', () => {
       const rows = await database.select({ userId: table.userId }).from(table);
       expect(rows).toEqual([{ userId: 'ana-id' }]);
     }
+    const codes = await database
+      .select({ userId: oneTimeCodes.userId, purpose: oneTimeCodes.purpose })
+      .from(oneTimeCodes)
+      .orderBy(oneTimeCodes.userId);
+    expect(codes).toEqual([
+      { userId: 'ana-id', purpose: 'recovery' },
+      { userId: 'root-id', purpose: 'access' },
+    ]);
+    expect(await database.select({ key: attempts.key }).from(attempts)).toEqual([
+      { key: 'code:ana-id' },
+    ]);
     const factors = await database.select({ factor: users.secondFactor }).from(users);
     expect(factors).toEqual([{ factor: null }, { factor: 'app' }]);
     const browser = new Browser(services);
@@ -79,7 +105,7 @@ it('sorts an export so that every table goes after the ones it refers to', () =>
     INSERT INTO b VALUES (7);
     CREATE INDEX a_note ON a (note);`;
 
-  expect(sortDump(dump)).toBe(
+  expect(prepareDump(dump)).toBe(
     [
       'CREATE TABLE b (id integer primary key);',
       'INSERT INTO "b" ("id") VALUES (7);',
@@ -89,4 +115,19 @@ it('sorts an export so that every table goes after the ones it refers to', () =>
     ].join('\n'),
   );
   expect(() => restoreDatabase(':memory:', dump)).not.toThrow();
+});
+
+it('leaves out of a restored copy the sessions and codes it had', () => {
+  const dump = `CREATE TABLE sessions (token_hash text);
+    INSERT INTO sessions VALUES ('closed later');
+    CREATE TABLE users (id text);
+    INSERT INTO users VALUES ('ana');`;
+
+  expect(prepareDump(dump)).toBe(
+    [
+      'CREATE TABLE sessions (token_hash text);',
+      'CREATE TABLE users (id text);',
+      `INSERT INTO "users" ("id") VALUES ('ana');\n`,
+    ].join('\n'),
+  );
 });

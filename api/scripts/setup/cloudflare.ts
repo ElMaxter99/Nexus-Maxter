@@ -89,6 +89,7 @@ export function saveSecret(name: string, value: string) {
 
 export type Installation = {
   superadmin: { username: string; email: string; active: boolean } | undefined;
+  hasUser: boolean;
   githubConfigured: boolean;
 };
 
@@ -97,10 +98,13 @@ export function readInstallation(): Installation {
   const tables = execute(
     "select name from sqlite_master where type = 'table' and name in ('users', 'integrations')",
   );
-  if (tables.length < 2) return { superadmin: undefined, githubConfigured: false };
+  if (tables.length < 2) {
+    return { superadmin: undefined, hasUser: false, githubConfigured: false };
+  }
   const [user] = execute(
     "select username, email, status from users where role = 'superadmin' order by status = 'invited', created_at limit 1",
   );
+  const others = execute("select id from users where role = 'user' limit 1");
   const integrations = execute("select provider from integrations where provider = 'github'");
   return {
     superadmin: user && {
@@ -108,6 +112,7 @@ export function readInstallation(): Installation {
       email: String(user['email']),
       active: user['status'] !== 'invited',
     },
+    hasUser: others.length > 0,
     githubConfigured: integrations.length > 0,
   };
 }

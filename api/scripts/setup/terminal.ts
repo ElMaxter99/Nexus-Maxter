@@ -4,6 +4,10 @@ import { Writable } from 'node:stream';
 
 const ALTERNATE_SCREEN = '\x1b[?1049h\x1b[H';
 const MAIN_SCREEN = '\x1b[?1049l';
+const openers: Partial<Record<NodeJS.Platform, [string, ...string[]]>> = {
+  darwin: ['open'],
+  win32: ['rundll32', 'url.dll,FileProtocolHandler'],
+};
 
 /** A problem the person can solve: it is shown without a stack trace. */
 export class SetupError extends Error {}
@@ -19,15 +23,18 @@ export async function ask(question: string, { hidden = false } = {}): Promise<st
     output: hidden ? silent : process.stdout,
     terminal: true,
   });
-  terminal.on('SIGINT', () => {
-    process.stdout.write(`${MAIN_SCREEN}\n`);
-    process.exit(130);
-  });
+  terminal.on('SIGINT', leave).on('close', leave);
   if (hidden) process.stdout.write(`${question}: `);
   const answer = await terminal.question(hidden ? '' : `${question}: `);
-  terminal.close();
+  terminal.off('close', leave).close();
   if (hidden) process.stdout.write('\n');
   return answer.trim();
+}
+
+/** Ctrl+C and Ctrl+D. */
+function leave() {
+  process.stdout.write(`${MAIN_SCREEN}\n`);
+  process.exit(130);
 }
 
 export async function confirm(question: string): Promise<boolean> {
@@ -50,8 +57,8 @@ export async function showOnce(lines: string[], question: string) {
 
 export function openBrowser(url: string) {
   say(`Si no se abre el navegador, entra en ${url}`);
-  const command = { darwin: 'open', win32: 'explorer' }[process.platform as string] ?? 'xdg-open';
-  spawn(command, [url], { stdio: 'ignore', detached: true })
+  const [command, ...args] = openers[process.platform] ?? ['xdg-open'];
+  spawn(command, [...args, url], { stdio: 'ignore', detached: true })
     .on('error', () => {})
     .unref();
 }

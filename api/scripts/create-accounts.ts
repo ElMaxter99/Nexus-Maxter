@@ -70,9 +70,11 @@ function removeAccess(execute: Execute, userId: string) {
     'recovery_codes',
     'passkeys',
     'sessions',
+    'one_time_codes',
   ]) {
     execute(`delete from ${table} where user_id = ${quote(userId)}`);
   }
+  execute(`delete from attempts where key like ${quote(`%:${userId}%`)}`);
 }
 
 async function createFirstCode(execute: Execute, hasher: Hasher, userId: string) {
