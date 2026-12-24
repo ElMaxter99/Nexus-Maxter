@@ -33,8 +33,11 @@ export async function checkSecondFactor(
   address: string,
 ) {
   if (!(await availableMethods(services, session)).includes(method)) throw new Problem('forbidden');
-  await guess(services, { account: session.userId, kind: 'code', address }, 'invalidCode', () =>
-    verifySecondFactor(services, session.userId, method, code),
+  await guess(
+    services,
+    { account: session.userId, kind: 'secondFactor', address },
+    'invalidCode',
+    () => verifySecondFactor(services, session.userId, method, code),
   );
 }
 

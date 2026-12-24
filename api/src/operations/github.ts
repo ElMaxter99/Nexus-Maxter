@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { ReleaseNotes, SourceCommit } from '../domain/release-notes';
 import { releaseNotes } from '../domain/release-notes';
-import { bearer, call, read, rejection } from '../providers/request';
+import { bearer, call, read } from '../providers/request';
 
 export type ChecksState = 'passed' | 'failed' | 'running' | 'none' | 'unknown';
 export type ResolvedCommit = { sha: string; title: string };
@@ -41,16 +41,8 @@ export async function resolveCommit(
   return { sha, title: commit.message.split('\n')[0] ?? '' };
 }
 
-export async function tagExists(token: string, repository: string, tag: string) {
-  const response = await repositoryRequest(
-    token,
-    repository,
-    `/git/ref/tags/${tag.split('/').map(encodeURIComponent).join('/')}`,
-  );
-  if (response.status === 404) return false;
-  if (!response.ok) throw rejection(response);
-  return true;
-}
+export const resolveTag = (token: string, repository: string, tag: string) =>
+  resolveCommit(token, repository, `tags/${tag}`);
 
 export async function commitChecks(
   token: string,

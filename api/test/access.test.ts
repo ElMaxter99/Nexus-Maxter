@@ -280,6 +280,28 @@ describe('email codes', () => {
     expect(outbox).toHaveLength(5);
   });
 
+  it('have their own limits, apart from the second factor', async () => {
+    await firstAccess('ana', 'app');
+    for (let visitor = 0; visitor < 25; visitor++) {
+      const visitorBrowser = new Browser(services, `198.51.100.${visitor}`);
+      for (let attempt = 0; attempt < 4; attempt++) {
+        await visitorBrowser.post('/auth/code/login', { identifier: 'ana', code: '000000' });
+      }
+    }
+    for (let request = 0; request < 6; request++) {
+      wait(46);
+      await requestCode('ana', new Browser(services, '198.51.100.99'));
+    }
+    const other = new Browser(services);
+    const blocked = await other.post('/auth/code/login', { identifier: 'ana', code: lastCode() });
+    expect(blocked.status).toBe(429);
+
+    await other.post('/auth/password/login', { identifier: 'ana', proof: PROOF });
+    await other.post('/auth/second-factor/email');
+    const answer = { method: 'email', code: lastCode() };
+    expect((await other.post('/auth/second-factor', answer)).body).toEqual({ stage: 'active' });
+  });
+
   it('never reach disabled people', async () => {
     await addUser(services, 'ana', { status: 'disabled' });
     await requestCode('ana');

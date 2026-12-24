@@ -13,8 +13,8 @@ import {
   changesBetween,
   commitChecks,
   resolveCommit,
+  resolveTag,
   runnersState,
-  tagExists,
 } from './github';
 
 export type PlanRequest = {
@@ -94,14 +94,15 @@ async function chooseCommit(
     undefined;
   if (!ref) throw new Problem('notFound');
   const token = await readToken(services, component);
-  const [commit, isTag] = await Promise.all([
+  const [tagged, found] = await Promise.all([
+    resolveTag(token, component.repository, ref),
     resolveCommit(token, component.repository, ref),
-    tagExists(token, component.repository, ref),
   ]);
+  const commit = tagged ?? found;
   if (!commit) throw new Problem('notFound');
   const candidate = {
     commit: commit.sha,
-    version: isTag ? ref : null,
+    version: tagged ? ref : null,
     title: commit.title,
     targetId: null,
   };
@@ -213,7 +214,10 @@ async function versionState(
 ): Promise<ChecksState> {
   if (workflowAccepts === 'tag') {
     if (!version) return 'failed';
-    return tagExists(token, repository, version).then(passedIf, unknownState);
+    return resolveTag(token, repository, version).then(
+      (tagged) => passedIf(tagged?.sha === commit),
+      unknownState,
+    );
   }
   return resolveCommit(token, repository, commit).then(passedIf, unknownState);
 }

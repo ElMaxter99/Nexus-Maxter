@@ -46,7 +46,7 @@ export async function mailCode(
     .where(and(eq(oneTimeCodes.userId, user.id), eq(oneTimeCodes.purpose, purpose)));
   const age = services.now().getTime() - (current?.createdAt.getTime() ?? 0);
   if (current?.provesEmail && age < RESEND_SECONDS * 1000) return;
-  await countAttempt(services, `mail:${user.id}`, limits.mail);
+  await countAttempt(services, `mail:${purpose}:${user.id}`, limits.mail);
   await deliver(services, user, purpose, CODE_MINUTES, (code, expiresAt) =>
     codeMessage({ code, expiresAt, ...client }),
   );
