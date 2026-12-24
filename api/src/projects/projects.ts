@@ -9,7 +9,7 @@ import {
   listComponents,
   listProjects,
 } from '../db/projects';
-import { components, environmentNames, environments, projects } from '../db/schema';
+import { components, environmentNames, environments, projects, workflowRefs } from '../db/schema';
 import { componentState, environmentState } from '../domain/pending';
 import { Problem } from '../http/problem';
 import { listCommits, readRepository } from '../providers/github';
@@ -34,11 +34,20 @@ const environmentList = <Item extends z.ZodType<{ name: 'pre' | 'pro' }>>(item: 
     .refine((list) => new Set(list.map(({ name }) => name)).size === list.length);
 
 const workflows = environmentList(
-  z.object({
-    name: z.enum(environmentNames),
-    branch,
-    workflow: z.string().regex(/^[\w.-]{1,100}\.ya?ml$/),
-  }),
+  z
+    .object({
+      name: z.enum(environmentNames),
+      branch,
+      workflow: z.string().regex(/^[\w.-]{1,100}\.ya?ml$/),
+      workflowInput: z
+        .string()
+        .regex(/^[A-Za-z_][\w-]{0,99}$/)
+        .optional(),
+      workflowAccepts: z.enum(workflowRefs).optional(),
+    })
+    .refine(
+      ({ workflowInput, workflowAccepts }) => Boolean(workflowInput) === Boolean(workflowAccepts),
+    ),
 );
 
 export const newComponent = z.discriminatedUnion('target', [
@@ -68,7 +77,10 @@ type ComponentValues = Pick<
   typeof components.$inferInsert,
   'name' | 'repository' | 'target' | 'connectionId' | 'externalId'
 > & {
-  environments: Pick<typeof environments.$inferInsert, 'name' | 'branch' | 'workflow' | 'url'>[];
+  environments: Pick<
+    typeof environments.$inferInsert,
+    'name' | 'branch' | 'workflow' | 'workflowInput' | 'workflowAccepts' | 'url'
+  >[];
 };
 
 export async function summarizeProjects({ database }: Services, userId: string) {

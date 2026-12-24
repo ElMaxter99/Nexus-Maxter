@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
 import { saveConnection } from '../src/connections/connections';
-import { integrations } from '../src/db/schema';
+import { environments, integrations } from '../src/db/schema';
 import { recordDeployments } from '../src/projects/deployments';
 import type { Services } from '../src/services';
 import { answerCalls, type Call, failure, pem, type Reply } from './network';
@@ -213,6 +213,31 @@ describe('projects', () => {
     };
     expect((await ana.post(`/projects/${id}/components`, twice)).status).toBe(400);
   });
+});
+
+describe('GitHub Actions components', () => {
+  const server = (environment: object) => ({
+    target: 'server',
+    repository: 'ana/api',
+    environments: [{ name: 'pro', branch: 'main', workflow: 'deploy.yml', ...environment }],
+  });
+
+  it('remember which input of the workflow takes the version', async () => {
+    const id = await newProject();
+    await add(id, server({ workflowInput: 'tag', workflowAccepts: 'tag' }));
+    expect(await services.database.select().from(environments)).toMatchObject([
+      { workflow: 'deploy.yml', workflowInput: 'tag', workflowAccepts: 'tag' },
+    ]);
+  });
+
+  it.each([{ workflowInput: 'tag' }, { workflowAccepts: 'tag' }, { workflowInput: 'a b' }])(
+    'reject an incomplete or malformed input: %o',
+    async (environment) => {
+      const id = await newProject();
+      const { status } = await ana.post(`/projects/${id}/components`, server(environment));
+      expect(status).toBe(400);
+    },
+  );
 });
 
 describe('Vercel components', () => {

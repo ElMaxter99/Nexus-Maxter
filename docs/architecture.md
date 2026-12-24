@@ -144,10 +144,12 @@ Si se pierde un webhook, una revisión cada cinco minutos corrige el estado.
 
 ## Despliegue, aprobación y rollback
 
-1. Nexus revisa las condiciones: CI en verde, versión existente, secretos presentes y ningún despliegue en curso.
+1. Nexus revisa las condiciones: CI en verde, versión existente, servidor conectado y ningún despliegue en curso. Para PRO, además, que ese mismo commit haya funcionado en PRE. Si el repositorio no tiene CI, no bloquea.
 2. Lanza el workflow de PRE y sigue la ejecución por su identificador.
 3. Con PRE correcto, espera tu aprobación en Nexus.
 4. Lanza PRO tras la confirmación escrita.
+
+Cada paso queda en la tabla `operations`, y la base de datos impide dos despliegues a la vez en el mismo entorno. Aprobar o confirmar vuelve a pasar las comprobaciones. Mientras alguien mira la pantalla, Nexus pregunta al proveedor como mucho cada dos segundos.
 
 «Volver a esta versión» cambia según el destino:
 

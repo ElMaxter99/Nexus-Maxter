@@ -1,0 +1,180 @@
+import { type Context, Hono } from 'hono';
+import { z } from 'zod';
+import { requireRecent } from '../account/routes';
+import type { Session } from '../auth/sessions';
+import { environmentNames } from '../db/schema';
+import { Problem } from '../http/problem';
+import { readBody } from '../http/request';
+import { requireRole, requireStage, type SessionVariables } from '../http/session';
+import type { Services } from '../services';
+import { findPause, resumeAutoDeploy } from './auto-deploy';
+import { type EnvironmentName, getComponent } from './components';
+import type { Operation } from './drivers/driver';
+import { type HistoryQuery, readHistory, readVersion } from './history';
+import {
+  approveOperation,
+  cancelOperation,
+  followOperation,
+  getTask,
+  listOperations,
+  readLog,
+  rejectOperation,
+  retryOperation,
+  startDeployment,
+} from './operations';
+import { planChanges, preparePlan } from './prepare';
+
+const environment = z.enum(environmentNames);
+const target = z
+  .object({
+    environment,
+    ref: z.string().trim().min(1).max(250).optional(),
+    returnTo: z.string().min(1).max(100).optional(),
+  })
+  .refine(({ ref, returnTo }) => !(ref && returnTo));
+const confirmation = z.object({ confirmation: z.string().max(20).optional() });
+const historyQuery = z.object({
+  environment,
+  search: z.string().trim().max(100).optional(),
+  before: z.coerce.number().int().positive().optional(),
+});
+
+export function requireProConfirmation(
+  services: Services,
+  session: Session,
+  name: EnvironmentName,
+  typed: string | undefined,
+) {
+  if (name !== 'pro') return;
+  if (typed !== 'PRO') throw new Problem('invalidRequest', { reason: 'confirmation' });
+  requireRecent(services, session);
+}
+
+export function deploymentRoutes(services: Services) {
+  const routes = new Hono<SessionVariables>();
+  routes.use(requireStage(services, 'active'), requireRole('user'));
+  const read = (context: Context<SessionVariables>) => ({
+    userId: context.get('session').userId,
+    componentId: context.req.param('id') ?? '',
+  });
+
+  routes.post('/:id/deployments/plan', async (context) => {
+    const { userId, componentId } = read(context);
+    const plan = await preparePlan(services, userId, componentId, await readBody(context, target));
+    const { kind, method, candidate, checks, ready } = plan;
+    return context.json({
+      kind,
+      method,
+      candidate,
+      checks,
+      ready,
+      current: {
+        commit: plan.environment.deployedCommit,
+        version: plan.environment.deployedVersion,
+      },
+      changes: await planChanges(services, plan).catch(ignoreProblem),
+    });
+  });
+
+  routes.post('/:id/deployments', async (context) => {
+    const { userId, componentId } = read(context);
+    const body = await readBody(context, z.intersection(target, confirmation));
+    requireProConfirmation(services, context.get('session'), body.environment, body.confirmation);
+    const { operationId } = await startDeployment(services, { userId, componentId, ...body });
+    return context.json({ operationId }, 202);
+  });
+
+  routes.get('/:id/operations', async (context) => {
+    const { userId, componentId } = read(context);
+    const { component } = await getComponent(services, userId, componentId);
+    const [found, pause] = await Promise.all([
+      listOperations(services, userId, componentId),
+      findPause({ services, component }),
+    ]);
+    return context.json({ operations: found.map(visible), autoDeployPaused: Boolean(pause) });
+  });
+
+  routes.post('/:id/auto-deploy/resume', async (context) => {
+    const { userId, componentId } = read(context);
+    const { component } = await getComponent(services, userId, componentId);
+    await resumeAutoDeploy({ services, component });
+    return context.body(null, 204);
+  });
+
+  routes.get('/:id/history', async (context) => {
+    const { userId, componentId } = read(context);
+    const query = historyQuery.safeParse(context.req.query());
+    if (!query.success) throw new Problem('invalidRequest');
+    const asked: HistoryQuery = query.data;
+    return context.json(await readHistory(services, userId, componentId, asked));
+  });
+
+  routes.get('/:id/history/:environment/:number', async (context) => {
+    const { userId, componentId } = read(context);
+    const name = environment.safeParse(context.req.param('environment'));
+    const number = Number(context.req.param('number'));
+    if (!name.success || !Number.isInteger(number)) throw new Problem('notFound');
+    return context.json(await readVersion(services, userId, componentId, name.data, number));
+  });
+
+  return routes;
+}
+
+export function operationRoutes(services: Services) {
+  const routes = new Hono<SessionVariables>();
+  routes.use(requireStage(services, 'active'), requireRole('user'));
+  const taskOf = (context: Context<SessionVariables>) =>
+    getTask(services, context.get('session').userId, context.req.param('id') ?? '');
+
+  routes.get('/:id', async (context) => {
+    const { userId } = context.get('session');
+    const { operation, staleReason } = await followOperation(
+      services,
+      userId,
+      context.req.param('id'),
+    );
+    return context.json({ ...visible(operation), staleReason });
+  });
+
+  routes.get('/:id/log', async (context) => {
+    const lines = await readLog(await taskOf(context), context.req.query('stage') ?? null);
+    return context.json({ lines });
+  });
+
+  routes.post('/:id/approve', async (context) => {
+    const task = await taskOf(context);
+    const { confirmation: typed } = await readBody(context, confirmation);
+    requireProConfirmation(services, context.get('session'), task.operation.environment, typed);
+    await approveOperation(task);
+    return context.body(null, 202);
+  });
+
+  routes.post('/:id/reject', async (context) => {
+    await rejectOperation(await taskOf(context));
+    return context.body(null, 204);
+  });
+
+  routes.post('/:id/cancel', async (context) => {
+    await cancelOperation(await taskOf(context));
+    return context.body(null, 202);
+  });
+
+  routes.post('/:id/retry', async (context) => {
+    const task = await taskOf(context);
+    const { confirmation: typed } = await readBody(context, confirmation);
+    requireProConfirmation(services, context.get('session'), task.operation.environment, typed);
+    const { operationId } = await retryOperation(task);
+    return context.json({ operationId }, 202);
+  });
+
+  return routes;
+}
+
+function visible({ userId: _, idempotencyKey: __, switchRequested: ___, ...operation }: Operation) {
+  return operation;
+}
+
+function ignoreProblem(error: unknown): null {
+  if (error instanceof Problem) return null;
+  throw error;
+}
