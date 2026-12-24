@@ -2,6 +2,7 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Attempt } from '../access/attempt';
 import { Api, ApiProblem } from '../core/api';
+import { Confirmation, cancelled } from '../core/confirmation';
 import { Toasts } from '../core/toasts';
 import { Page } from '../shell/page';
 import { Field } from '../ui/field';
@@ -119,6 +120,7 @@ export class Connect {
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
   private readonly goTo = inject(goTo);
+  private readonly confirmation = inject(Confirmation);
   readonly provider = input.required<string>();
   readonly outcome = input<Outcome>();
   protected readonly back = inject(FirstSteps).home;
@@ -152,28 +154,30 @@ export class Connect {
     this.fieldError.set(undefined);
     if (this.withSecret() || this.provider() === 'npm') return this.save();
     return this.attempt.run(async () => {
-      const { url } = await this.api.post<{ url: string }>(
-        `/connections/${this.provider()}/authorization`,
+      const authorization = await this.confirmation.guard(() =>
+        this.api.post<{ url: string }>(`/connections/${this.provider()}/authorization`),
       );
-      this.goTo(url);
+      if (authorization !== cancelled) this.goTo(authorization.url);
     }, this.info().name);
   }
 
   private async save() {
+    let confirmed = true;
     const connected = await this.attempt.run(async () => {
       try {
-        if (this.withSecret()) {
-          await this.api.put(this.info().secret?.path ?? '', { token: this.secret().trim() });
-        } else {
-          await this.api.put('/connections/npm', { account: this.account().trim() });
-        }
+        const outcome = await this.confirmation.guard(() =>
+          this.withSecret()
+            ? this.api.put(this.info().secret?.path ?? '', { token: this.secret().trim() })
+            : this.api.put('/connections/npm', { account: this.account().trim() }),
+        );
+        confirmed = outcome !== cancelled;
       } catch (error) {
         const text = this.rejection(error);
         if (!text) throw error;
         this.fieldError.set(text);
       }
     }, this.info().name);
-    if (!connected || this.fieldError()) return;
+    if (!connected || !confirmed || this.fieldError()) return;
     this.toasts.show(`${this.info().name} conectado`);
     await this.router.navigateByUrl(this.back.path);
   }

@@ -5,7 +5,12 @@ import type { Session } from '../auth/sessions';
 import { environmentNames } from '../db/schema';
 import { Problem } from '../http/problem';
 import { readBody } from '../http/request';
-import { requireRole, requireStage, type SessionVariables } from '../http/session';
+import {
+  requireRecentIdentity,
+  requireRole,
+  requireStage,
+  type SessionVariables,
+} from '../http/session';
 import type { Services } from '../services';
 import { findPause, resumeAutoDeploy } from './auto-deploy';
 import { listCandidates } from './candidates';
@@ -53,6 +58,7 @@ export function requireProConfirmation(
 
 export function deploymentRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
+  const recent = requireRecentIdentity(services);
   routes.use(requireStage(services, 'active'), requireRole('user'));
   const read = (context: Context<SessionVariables>) => ({
     userId: context.get('session').userId,
@@ -102,7 +108,7 @@ export function deploymentRoutes(services: Services) {
     return context.json({ operations: found.map(visible), autoDeployPaused: Boolean(pause) });
   });
 
-  routes.post('/:id/auto-deploy/resume', async (context) => {
+  routes.post('/:id/auto-deploy/resume', recent, async (context) => {
     const { userId, componentId } = read(context);
     const { component } = await getComponent(services, userId, componentId);
     await resumeAutoDeploy({ services, component });

@@ -19,8 +19,7 @@ export type Method = 'app' | 'email' | 'recovery';
 const RECOVERY_CODES = 8;
 
 export async function availableMethods(services: Services, session: Session): Promise<Method[]> {
-  if (session.user.secondFactor === 'email') return ['email'];
-  if (session.user.secondFactor !== 'app') return [];
+  if (session.user.secondFactor !== 'app') return ['email'];
   const password = await findPassword(services, session.user.id);
   const mailboxAlreadyUsed = session.firstFactor === 'emailCode' || password?.resetByEmail;
   return mailboxAlreadyUsed ? ['app', 'recovery'] : ['app', 'email', 'recovery'];

@@ -1,6 +1,11 @@
 import { Hono } from 'hono';
 import { readBody } from '../http/request';
-import { requireRole, requireStage, type SessionVariables } from '../http/session';
+import {
+  requireRecentIdentity,
+  requireRole,
+  requireStage,
+  type SessionVariables,
+} from '../http/session';
 import type { Services } from '../services';
 import { listDependents } from './dependents';
 import {
@@ -23,6 +28,7 @@ import { refreshComponent } from './refresh';
 
 export function projectRoutes(services: Services) {
   const routes = userRoutes(services);
+  const recent = requireRecentIdentity(services);
 
   routes.get('/', async (context) =>
     context.json(await summarizeProjects(services, context.get('session').userId)),
@@ -46,12 +52,12 @@ export function projectRoutes(services: Services) {
     return context.body(null, 204);
   });
 
-  routes.delete('/:id', async (context) => {
+  routes.delete('/:id', recent, async (context) => {
     await removeProject(services, context.get('session').userId, context.req.param('id'));
     return context.body(null, 204);
   });
 
-  routes.post('/:id/components', async (context) => {
+  routes.post('/:id/components', recent, async (context) => {
     const request = await readBody(context, newComponent);
     const { userId } = context.get('session');
     return context.json(
@@ -65,6 +71,7 @@ export function projectRoutes(services: Services) {
 
 export function componentRoutes(services: Services) {
   const routes = userRoutes(services);
+  const recent = requireRecentIdentity(services);
 
   routes.get('/:id', async (context) =>
     context.json(
@@ -81,7 +88,7 @@ export function componentRoutes(services: Services) {
     return context.body(null, 204);
   });
 
-  routes.delete('/:id', async (context) => {
+  routes.delete('/:id', recent, async (context) => {
     await removeComponent(services, context.get('session').userId, context.req.param('id'));
     return context.body(null, 204);
   });

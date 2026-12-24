@@ -231,16 +231,20 @@ export class ConnectionPage {
 
   protected async changeAccount() {
     this.missing.set(undefined);
+    let confirmed = true;
     const saved = await this.attempt.run(async () => {
       try {
         const account = this.account().trim();
-        await this.api.put('/connections/npm', { account });
+        const outcome = await this.confirmation.guard(() =>
+          this.api.put('/connections/npm', { account }),
+        );
+        confirmed = outcome !== cancelled;
       } catch (error) {
         if (!(error instanceof ApiProblem && error.code === 'notFound')) throw error;
         this.missing.set('No existe en npm');
       }
     }, 'npm');
-    if (!saved || this.missing()) return;
+    if (!saved || !confirmed || this.missing()) return;
     this.toasts.show('npm guardado');
     await this.details.load();
   }

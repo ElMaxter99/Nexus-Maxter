@@ -57,7 +57,7 @@ npm run accounts:create -- --superadmin <nombre>=<correo> --user <nombre>=<corre
 
 Los correos van directos a la base de datos y no pasan por el repositorio ni por GitHub. El comando muestra el código del superadmin, que vale 24 horas y un solo uso.
 
-Abre `https://nexus.<subdominio>.workers.dev/code?user=<nombre>`, con el nombre del superadmin, escribe ese código, define la contraseña y configura la app de autenticación.
+Abre `https://nexus.<subdominio>.workers.dev/code?user=<nombre>`, con el nombre del superadmin, escribe ese código, define la contraseña y configura la app de autenticación. Si lo dejas a medias, repite el comando y entra con el código nuevo.
 
 ### 5. GitHub y Vercel
 

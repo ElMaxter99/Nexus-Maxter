@@ -1,6 +1,7 @@
 import { Component, inject, input, output, signal } from '@angular/core';
 import { Attempt } from '../access/attempt';
 import { Api } from '../core/api';
+import { Confirmation, cancelled } from '../core/confirmation';
 import { Badge } from '../ui/badge';
 import { Dialog } from '../ui/dialog';
 import { EnvironmentTag } from '../ui/environment-tag';
@@ -44,7 +45,7 @@ import type { Secret } from './setup';
         <h3>Sin secretos</h3>
       </div>
     }
-    @if (editing(); as secret) {
+    @if (!confirmation.open() && editing(); as secret) {
       <nx-dialog [label]="secret.name" (closed)="close()">
         <form (submit)="$event.preventDefault(); save(secret)">
           <div class="card-head">
@@ -86,6 +87,7 @@ import type { Secret } from './setup';
 })
 export class SecretList {
   private readonly api = inject(Api);
+  protected readonly confirmation = inject(Confirmation);
   readonly repository = input.required<string>();
   readonly secrets = input.required<Secret[]>();
   readonly saved = output<string>();
@@ -109,6 +111,7 @@ export class SecretList {
   protected async save({ name }: Secret) {
     const repository = this.repository();
     this.failure.set(undefined);
+    let confirmed = true;
     const stored = await this.attempt.run(async () => {
       try {
         const [{ seal }, { keyId, key }] = await Promise.all([
@@ -116,13 +119,16 @@ export class SecretList {
           this.api.post<{ keyId: string; key: string }>('/setup/secrets/key', { repository }),
         ]);
         const encryptedValue = seal(this.value(), key);
-        await this.api.put('/setup/secrets', { repository, name, keyId, encryptedValue });
+        const outcome = await this.confirmation.guard(() =>
+          this.api.put('/setup/secrets', { repository, name, keyId, encryptedValue }),
+        );
+        confirmed = outcome !== cancelled;
       } catch (error) {
         this.failure.set(providerText(error));
         throw error;
       }
     });
-    if (!stored) return;
+    if (!stored || !confirmed) return;
     this.saved.emit(name);
     this.close();
   }

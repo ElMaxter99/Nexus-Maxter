@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
 import { createCode } from '../src/auth/codes';
+import { removeSecondFactor } from '../src/auth/second-factor';
 import { oneTimeCodes, sessions, users } from '../src/db/schema';
 import { authenticatorCode } from '../src/security/authenticator';
 import type { Services } from '../src/services';
@@ -140,6 +141,21 @@ describe('first access', () => {
 });
 
 describe('password', () => {
+  it('needs a mailed code while there is no second factor', async () => {
+    await firstAccess('ana', 'app');
+    await removeSecondFactor(services.database, 'ana-id');
+    const other = new Browser(services);
+    const login = await other.post('/auth/password/login', { identifier: 'ana', proof: PROOF });
+
+    expect(login.body).toEqual({ stage: 'secondFactor' });
+    expect((await other.get('/auth/session')).body.methods).toEqual(['email']);
+    expect((await other.post('/auth/setup/app')).status).toBe(403);
+    await other.post('/auth/second-factor/email');
+    const answer = { method: 'email', code: lastCode() };
+    expect((await other.post('/auth/second-factor', answer)).body).toEqual({ stage: 'setup' });
+    expect((await other.post('/auth/setup/app')).status).toBe(200);
+  });
+
   it('needs the second factor and does not repeat an app code', async () => {
     const { secret } = await firstAccess('ana', 'app');
     const other = new Browser(services);

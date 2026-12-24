@@ -82,8 +82,7 @@ export async function stageAfterFirstFactor(
   user: User,
   firstFactor: FirstFactor,
 ): Promise<Stage> {
-  const factorPending =
-    user.secondFactor === 'app' || (user.secondFactor === 'email' && firstFactor === 'password');
+  const factorPending = user.secondFactor === 'app' || firstFactor === 'password';
   if (factorPending) return 'secondFactor';
   return stageAfterSecondFactor(database, user);
 }
