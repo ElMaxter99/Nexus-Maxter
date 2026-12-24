@@ -304,6 +304,18 @@ export const routes: Routes = [
             loadComponent: () => import('./libraries/library').then((file) => file.Library),
           },
           {
+            path: 'libraries/:libraryId/publish',
+            title: 'Publicar',
+            loadComponent: () =>
+              import('./libraries/publish-page').then((file) => file.PublishPage),
+          },
+          {
+            path: 'libraries/:libraryId/publications/:id',
+            title: 'Publicar',
+            loadComponent: () =>
+              import('./libraries/publication-page').then((file) => file.PublicationPage),
+          },
+          {
             path: 'libraries/:libraryId/settings',
             title: 'Ajustes de la librería',
             loadComponent: () =>

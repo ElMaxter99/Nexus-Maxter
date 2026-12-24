@@ -14,6 +14,9 @@ import { Note } from '../ui/note';
 import { Segments } from '../ui/segments';
 import { TargetIcon } from '../ui/target-icon';
 import { libraryVersions } from './library-versions';
+import { type LastPublication, publicationBadge } from './publication';
+
+type LibraryDetails = ComponentDetails & { publication: LastPublication | null };
 
 const filters = [
   { value: 'all', label: 'Todas' },
@@ -135,7 +138,7 @@ export class Libraries {
   protected readonly filters = filters;
   protected readonly filter = signal<(typeof filters)[number]['value']>('all');
   protected readonly libraries = createLoader(async () => {
-    const libraries = await this.api.get<ComponentDetails[]>('/libraries');
+    const libraries = await this.api.get<LibraryDetails[]>('/libraries');
     void this.refresh(libraries.filter((library) => isStale(library)).map(({ id }) => id));
     return libraries;
   });
@@ -147,14 +150,15 @@ export class Libraries {
   protected readonly rows = computed(() =>
     (this.libraries.value() ?? []).map((library) => {
       const { published, repository } = libraryVersions(library);
-      const badge = stateBadge(library.state);
+      const pending = stateBadge(library.state);
+      const unpublished = pending.label === 'Por publicar';
       return {
         id: library.id,
         name: library.name,
         published,
         repository,
-        badge,
-        unpublished: badge.label === 'Por publicar',
+        badge: (unpublished && publicationBadge(library.publication, repository)) || pending,
+        unpublished,
         waiting:
           this.refresher.pending().has(library.id) &&
           library.environments.every(({ checkedAt }) => !checkedAt),
@@ -177,7 +181,9 @@ export class Libraries {
     return this.refresher.refresh(ids, (updated) => {
       const libraries = this.libraries.value() ?? [];
       this.libraries.set(
-        libraries.map((library) => (library.id === updated.id ? updated : library)),
+        libraries.map((library) =>
+          library.id === updated.id ? { ...library, ...updated } : library,
+        ),
       );
     });
   }

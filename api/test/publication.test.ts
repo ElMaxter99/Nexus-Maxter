@@ -343,7 +343,9 @@ describe('a publication', () => {
     });
     expect((await plan()).body.publication.command).toBe('npm publish');
     const { body } = await publish();
-    expect((await follow(body.operationId)).stages.at(-1).id).toBe('npmRelease');
+    const followed = await follow(body.operationId);
+    expect(followed.stages.at(-1).id).toBe('npmRelease');
+    expect(followed.component.packageName).toBe('@demo/parser');
   });
 
   it('can stop waiting for the approval', async () => {

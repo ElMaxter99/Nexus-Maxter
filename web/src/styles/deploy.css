@@ -292,7 +292,59 @@ mark {
   color: var(--text);
 }
 
+.publish {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.publisher li {
+  padding: 8px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.publisher .mono {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pipeline nx-progress .stack {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.pipeline nx-progress .progress {
+  flex: 1;
+}
+
+.publication-done .stack {
+  width: 100%;
+}
+
 @media (min-width: 768px) {
+  .publish {
+    display: grid;
+    grid-template: auto 1fr / repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 18px 20px;
+  }
+
+  .publish-checks {
+    grid-area: 1 / 2 / span 2;
+  }
+
+  .publish .column > .button,
+  nx-publisher > .button {
+    align-self: flex-start;
+  }
+
+  .publication-done .stack {
+    width: auto;
+  }
+
   .deploy-form {
     padding: 24px;
     gap: 18px;
