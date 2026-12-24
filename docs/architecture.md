@@ -179,6 +179,9 @@ Cada plantilla es un archivo de `api/src/templates/catalog/` con sus campos, sec
 - **PRO solo se lanza desde Nexus.** Los workflows generados no se disparan con un tag, para que la aprobación no se pueda saltar.
 - **Lo que ya existe se respeta.** Nexus reconoce los workflows que se pueden lanzar con una rama, un commit o un tag y los usa sin tocarlos. Un archivo hecho o editado a mano solo se sustituye si lo eliges.
 - **Versiones.** La primera línea de cada workflow generado lleva la plantilla, su versión y una huella del contenido. Con ellas, Nexus propone una PR cuando hay una versión más nueva y detecta los cambios hechos a mano. Al cambiar lo que genera una plantilla hay que subir su `version`.
+- **Aprobación manual.** Es un ajuste de cada componente. Al quitarla, Nexus deja de pedir la aprobación de PRO después de cada PRE, pero nunca lanza PRO por su cuenta.
+- **Actualizar.** Nexus guarda los ajustes con los que creó los workflows de cada componente, así que puede proponer la PR de una versión nueva sin volver a preguntarlos.
+- **Secretos.** El navegador los cifra con la clave del repositorio antes de enviarlos. Nexus solo ve el valor cifrado y no lo guarda.
 - **Repos públicos.** La plantilla de servidor los rechaza, porque GitHub desaconseja los runners propios en ellos.
 
 Los archivos que genera cada plantilla con datos de ejemplo están en `api/test/templates/examples/`. Se actualizan con `npm test -w api -- -u` y la CI los revisa con actionlint.

@@ -3,6 +3,8 @@ import { RouterLink } from '@angular/router';
 import { Icon } from '../ui/icon';
 import { Chrome } from './chrome';
 
+export type BackLink = { path: string; label: string; query?: Record<string, string> };
+
 @Component({
   selector: 'nx-page',
   imports: [Icon, RouterLink],
@@ -29,7 +31,7 @@ import { Chrome } from './chrome';
 })
 export class Page {
   readonly heading = input.required<string>();
-  readonly back = input<{ path: string; label: string; query?: Record<string, string> }>();
+  readonly back = input<BackLink>();
   readonly form = input(false);
   readonly task = input(false);
 
