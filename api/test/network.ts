@@ -18,7 +18,7 @@ export function answerCalls(calls: Call[], replies: Record<string, Reply>) {
     calls.push(call);
     const reply = replies[`${method} ${input.split('?')[0]}`];
     if (reply === undefined) throw new TypeError(`Unexpected ${method} ${input}`);
-    const answer = typeof reply === 'function' ? reply(call) : reply;
+    const answer = await (typeof reply === 'function' ? reply(call) : reply);
     return answer instanceof Response ? answer.clone() : Response.json(answer);
   });
 }

@@ -156,10 +156,11 @@ Ningún rollback deshace cambios en la base de datos.
 
 ## Programados, reglas y avisos
 
-Una sola tarea se ejecuta cada minuto y hace todo el trabajo periódico (`api/src/scheduled-work.ts`). En Cloudflare la lanza un cron y en Node, un temporizador. En cada vuelta sigue un despliegue en marcha, lanza hasta dos programados y reintenta hasta dos correos, para no pasar de las 50 peticiones externas por ejecución del plan gratuito.
+Una sola tarea se ejecuta cada minuto y hace todo el trabajo periódico (`api/src/scheduled-work.ts`). En Cloudflare la lanza un cron y en Node, un temporizador. En cada vuelta sigue un despliegue en marcha, lanza hasta dos programados, reintenta hasta dos correos y comprueba una conexión, para no pasar de las 50 peticiones externas por ejecución del plan gratuito.
 
 - **Horas:** se guardan en hora de Madrid, así que un despliegue a las 03:00 sigue a las 03:00 tras el cambio de hora.
 - **Condiciones:** cada programado tiene las suyas y se suman las reglas activas de sus proyectos. Se comprueban al llegar la hora, no al programar. Si el repositorio no tiene CI, esa condición no bloquea. Una versión fijada que ya no existe o apunta a otro commit no se despliega.
+- **Conexiones:** cada una se comprueba una vez por hora. Si el proveedor rechaza la credencial, queda anotado desde cuándo; si solo falla el proveedor, no. Vercel dice cuándo caduca su token; GitHub y Render no usan aquí credenciales con fecha y npm no guarda ninguna.
 - **Esperas:** si la CI sigue en marcha, hay otro despliegue, el servidor está desconectado o no responde un proveedor, Nexus lo intenta cada minuto durante 30 minutos. Después lo marca como bloqueado; si se repite, espera a la siguiente fecha.
 - **Retrasos:** si Nexus estaba caído y han pasado más de 30 minutos, no despliega fuera de hora.
 - **Sin duplicados:** cada ejecución lleva una clave propia, y un reintento reconoce el despliegue que ya se lanzó.

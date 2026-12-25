@@ -153,7 +153,9 @@ export function connectionRoutes(services: Services) {
   routes.put('/vercel/token', recent, async (context) => {
     const body = await readBody(context, z.object({ token }));
     const { account, credential } = await vercel.describeToken(body.token);
-    await saveConnection(services, context.get('session').userId, 'vercel', account, credential);
+    const expiry = await vercel.tokenExpiry(body.token);
+    const { userId } = context.get('session');
+    await saveConnection(services, userId, 'vercel', account, credential, expiry);
     return context.json({ connected: true });
   });
 
