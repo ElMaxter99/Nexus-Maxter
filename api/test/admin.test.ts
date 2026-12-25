@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
-import { findPassword, savePassword } from '../src/auth/passwords';
+import { savePassword } from '../src/auth/passwords';
 import { openSession } from '../src/auth/sessions';
 import { users } from '../src/db/schema';
 import type { Services } from '../src/services';
@@ -81,7 +81,8 @@ describe('users', () => {
       secondFactor: 'app',
       email: null,
     });
-    expect((await admin.post(`/admin/users/${id}/reset-password`)).status).toBe(403);
+    const mail = await admin.post(`/admin/users/${id}/password/mail`, { closeSessions: false });
+    expect(mail.status).toBe(403);
     expect((await admin.post(`/admin/users/${id}/reset-second-factor`)).status).toBe(403);
     expect((await admin.get(`/admin/users/${id}`)).body.secondFactor).toBe('app');
   });
@@ -112,8 +113,8 @@ describe('users', () => {
       null,
     );
     expect((await ana.get('/account')).status).toBe(401);
-    expect((await admin.post('/admin/users/ana-id/reset-password')).status).toBe(200);
-    expect(await findPassword(services, 'ana-id')).toBeUndefined();
+    const mail = { closeSessions: false };
+    expect((await admin.post('/admin/users/ana-id/password/mail', mail)).status).toBe(200);
     expect((await admin.post('/admin/users/ana-id/disable')).body.status).toBe('disabled');
     const login = { identifier: 'ana', code: outbox.at(-1)?.code };
     expect((await new Browser(services).post('/auth/code/login', login)).status).toBe(401);

@@ -261,7 +261,14 @@ nx-page {
 }
 
 .page-title h1 {
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.page-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 
 .with-back h1 {

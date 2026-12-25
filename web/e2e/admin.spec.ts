@@ -14,7 +14,7 @@ test.beforeEach(async ({ nexus }) => {
 const inUsers = (nexus: Nexus, username: string) =>
   nexus.page.getByRole('link', { name: new RegExp(nexus.name(username), 'i') });
 
-test('invites, resets, disables and enables a user', async ({ nexus, page }) => {
+test('invites, suspends and reactivates a user', async ({ nexus, page }) => {
   await expect(page.getByRole('heading', { name: 'Usuarios' })).toBeVisible();
   await expect(inUsers(nexus, 'admin')).toBeVisible();
   await nexus.expectAccessible();
@@ -33,27 +33,33 @@ test('invites, resets, disables and enables a user', async ({ nexus, page }) => 
 
   await inUsers(nexus, 'lucia').click();
   await expect(page).toHaveURL(/\/users\/[\w-]+$/);
-  await expect(page.getByText('Invitado')).toBeVisible();
+  await expect(page.getByText('Invitado').filter({ visible: true })).toBeVisible();
   await expect(page.getByText('Nunca')).toBeVisible();
   await nexus.expectAccessible();
-  await page.getByRole('button', { name: 'Restablecer contraseña' }).click();
-  await expect(page.getByText(/Invitación enviada a Lucia/)).toBeVisible();
+  await expect(page.getByText('Sin definir')).toBeVisible();
+  await page.getByRole('button', { name: 'Enviar correo' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Enviar' }).click();
+  await expect(page.getByText(/Correo enviado a Lucia/)).toBeVisible();
   await nexus.mailed(nexus.name('lucia'), invitation);
 
-  await page.getByRole('button', { name: 'Desactivar' }).click();
+  await page.getByRole('button', { name: 'Suspender' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('¿Desactivar a Lucia');
+  await expect(dialog).toContainText('¿Suspender a Lucia');
   await nexus.expectAccessible();
-  await dialog.getByRole('button', { name: 'Desactivar' }).click();
-  await expect(page.getByText('Inactivo')).toBeVisible();
-  await page.getByRole('button', { name: 'Activar' }).click();
-  await expect(page.getByText('Invitado')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Suspender' }).click();
+  await expect(page.getByText('Suspendido').filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(/Cuenta de Lucia.* suspendida/)).toBeVisible();
+  await nexus.expectAccessible();
+  await page.getByRole('button', { name: 'Reactivar' }).click();
+  await expect(page.getByText('Invitado').filter({ visible: true })).toBeVisible();
 });
 
-test('does not let superadmins disable themselves', async ({ nexus, page }) => {
+test('does not let superadmins manage themselves', async ({ nexus, page }) => {
   await inUsers(nexus, 'admin').click();
   await expect(page.getByText('Último acceso')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Desactivar' })).toHaveCount(0);
+  for (const name of ['Suspender', 'Generar', 'Cerrar todas']) {
+    await expect(page.getByRole('button', { name })).toHaveCount(0);
+  }
 });
 
 test('configures the mail', async ({ nexus, page }) => {

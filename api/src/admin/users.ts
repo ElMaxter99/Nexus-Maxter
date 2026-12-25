@@ -1,5 +1,5 @@
 import { and, asc, count, eq, gt, inArray, or } from 'drizzle-orm';
-import { mailInvitation } from '../auth/codes';
+import { mailInvitation, mailPasswordReset } from '../auth/codes';
 import { countPasskeys, removePasskeys } from '../auth/passkeys';
 import { findPassword, type NewPassword, savePassword } from '../auth/passwords';
 import { removeSecondFactor } from '../auth/second-factor';
@@ -144,11 +144,15 @@ export async function inviteUser(
   return getVisibleUser(services, user.id);
 }
 
-export async function resetPassword(services: Services, user: User) {
-  if (user.status === 'disabled' || !user.email) throw new Problem('forbidden');
-  await mailInvitation(services, user);
-  await services.database.delete(passwords).where(eq(passwords.userId, user.id));
-  await closeSessions(services, user.id);
+export async function mailPassword(
+  services: Services,
+  user: User,
+  options: { closeSessions: boolean },
+) {
+  if (user.status === 'disabled') throw new Problem('forbidden');
+  const chosen = await findPassword(services, user.id);
+  await (chosen ? mailPasswordReset : mailInvitation)(services, user);
+  if (options.closeSessions) await closeSessions(services, user.id);
 }
 
 export async function resetSecondFactor(services: Services, user: User) {
