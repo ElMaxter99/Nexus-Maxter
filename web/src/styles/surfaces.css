@@ -286,6 +286,13 @@
   height: 14px;
 }
 
+.skeleton.check {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 7px;
+}
+
 .skeleton.text.short {
   width: 40%;
 }
@@ -446,6 +453,10 @@ a.card.project:hover {
 
 .check-row + .check-row {
   border-top: 1px solid var(--border);
+}
+
+.package-name {
+  overflow-wrap: anywhere;
 }
 
 :is(.check-row input, .checkbox) {

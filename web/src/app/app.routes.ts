@@ -129,6 +129,29 @@ export const routes: Routes = [
             title: 'App de autenticación',
             loadComponent: () => import('./account/change-app').then((file) => file.ChangeApp),
           },
+          {
+            path: 'version',
+            canActivate: [inStage('active', 'superadmin')],
+            children: [
+              {
+                path: '',
+                title: 'Versión de Nexus',
+                loadComponent: () =>
+                  import('./nexus/version-page').then((file) => file.VersionPage),
+              },
+              {
+                path: 'new',
+                title: 'Crear versión',
+                loadComponent: () => import('./nexus/create-page').then((file) => file.CreatePage),
+              },
+              {
+                path: 'deployments/:id',
+                title: 'Versión de Nexus',
+                loadComponent: () =>
+                  import('./nexus/deployment-page').then((file) => file.DeploymentPage),
+              },
+            ],
+          },
         ],
       },
       {
@@ -326,6 +349,18 @@ export const routes: Routes = [
             title: 'Conectar Telegram',
             loadComponent: () =>
               import('./telegram/connect-telegram').then((file) => file.ConnectTelegram),
+          },
+          {
+            path: 'connections/npm',
+            title: 'Conexión',
+            loadComponent: () =>
+              import('./connections/npm-connection').then((file) => file.NpmConnection),
+          },
+          {
+            path: 'connections/npm/add',
+            title: 'Añadir cuenta',
+            loadComponent: () =>
+              import('./connections/add-npm-account').then((file) => file.AddNpmAccount),
           },
           {
             path: 'connections/:provider',

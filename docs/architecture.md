@@ -190,6 +190,14 @@ Dos tablas que solo lee el superadmin (`api/src/audit/`):
 
 La tarea de cada minuto borra lo caducado una vez por hora. Si falla al apuntar algo, la acción sigue adelante. Una acción nueva se registra con `recordAction` desde su ruta. Un aviso fallido se puede volver a enviar; un código, no.
 
+## Actualizar Nexus
+
+El superadmin instala las versiones de Nexus desde Nexus (`api/src/nexus/`). No tiene conexiones propias: usa la GitHub App de la instalación, con un token de una hora limitado al repositorio que la despliega. Su nombre lo pone el propio workflow en `NEXUS_REPOSITORY`, así que no se puede cambiar desde la web.
+
+- **De dónde salen:** de las *releases* del repositorio oficial. Las demás instalaciones solo ven las definitivas.
+- **Estado:** Nexus no guarda nada. Lee las ejecuciones de «Desplegar Nexus», cuyo título lleva la versión, y agrupa sus pasos por el principio del nombre. Si cambias esos nombres en `deploy.yml`, cambia también `api/src/nexus/runs.ts`.
+- **Compatibilidad:** entre versiones con el mismo número mayor, las migraciones solo añaden. Se comprueba al crear la versión, y por eso se puede volver atrás sin tocar la base.
+
 ## Plantillas
 
 Cada plantilla es un archivo de `api/src/templates/catalog/` con sus campos, secretos, comprobaciones y workflows. Para añadir una, se crea su archivo, se apunta en `api/src/templates/index.ts` y se le da un ejemplo en `api/test/templates/samples.ts`. El resto de Nexus no cambia.

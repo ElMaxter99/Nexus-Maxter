@@ -1,6 +1,5 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Attempt } from '../access/attempt';
 import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { fullDay, plural, problemText } from '../core/text';
@@ -8,17 +7,14 @@ import { Toasts } from '../core/toasts';
 import { Page } from '../shell/page';
 import { Badge } from '../ui/badge';
 import { Dialog } from '../ui/dialog';
-import { Field } from '../ui/field';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
-import { Note } from '../ui/note';
-import { SubmitButton } from '../ui/submit-button';
 import { expiryOf } from './expiry';
 import { type ConnectionDetails, isProvider, providers } from './providers';
 
 @Component({
-  imports: [Badge, Dialog, Field, Icon, LoadError, Note, Page, RouterLink, SubmitButton],
+  imports: [Badge, Dialog, Icon, LoadError, Page, RouterLink],
   template: `
     <nx-page [heading]="info().name" [back]="back">
       @if (details.value(); as connection) {
@@ -88,27 +84,6 @@ import { type ConnectionDetails, isProvider, providers } from './providers';
                 }
               </ul>
             }
-            @if (connection.provider === 'npm') {
-              <form class="stack" (submit)="$event.preventDefault(); changeAccount()">
-                @if (attempt.notice(); as notice) {
-                  <nx-note [kind]="notice.kind">{{ notice.text }}</nx-note>
-                }
-                <nx-field
-                  label="Organización o usuario"
-                  [(value)]="account"
-                  [error]="missing()"
-                  [disabled]="attempt.busy()"
-                />
-                <button
-                  nxSubmit
-                  busyLabel="Guardando"
-                  [busy]="attempt.busy()"
-                  [disabled]="!account().trim() || account().trim() === connection.account"
-                >
-                  Guardar
-                </button>
-              </form>
-            }
             @if (works()) {
               @if (connection.provider === 'github') {
                 <a class="button" [href]="connection.manageUrl">
@@ -171,9 +146,7 @@ import { type ConnectionDetails, isProvider, providers } from './providers';
       } @else {
         <nx-dialog [label]="'Desconectar ' + info().name" (closed)="asking.set(false)">
           <h2>¿Desconectar {{ info().name }}?</h2>
-          @if (provider() !== 'npm') {
-            <p class="muted">Nexus borra la clave guardada.</p>
-          }
+          <p class="muted">Nexus borra la clave guardada.</p>
           <div class="actions">
             <button class="button" type="button" [disabled]="leaving()" (click)="asking.set(false)">
               Cancelar
@@ -209,15 +182,10 @@ export class ConnectionPage {
   });
   protected readonly asking = signal(false);
   protected readonly leaving = signal(false);
-  protected readonly account = signal('');
-  protected readonly missing = signal<string | undefined>(undefined);
-  protected readonly attempt = new Attempt();
 
   protected readonly details = createLoader(async () => {
     try {
-      const details = await this.api.get<ConnectionDetails>(`/connections/${this.provider()}`);
-      this.account.set(details.account);
-      return details;
+      return await this.api.get<ConnectionDetails>(`/connections/${this.provider()}`);
     } catch (error) {
       if (error instanceof ApiProblem && error.code === 'notFound') {
         await this.router.navigateByUrl(`/connections/${this.provider()}/connect`, {
@@ -255,32 +223,11 @@ export class ConnectionPage {
     ];
   });
   private readonly count = computed(() => {
-    const { projects, services, libraries } = this.details.value() ?? {};
+    const { projects, services } = this.details.value() ?? {};
     if (projects !== undefined) return { label: 'Proyectos', value: projects };
     if (services !== undefined) return { label: 'Servicios', value: services };
-    if (libraries !== undefined) return { label: 'Librerías', value: libraries };
     return undefined;
   });
-
-  protected async changeAccount() {
-    this.missing.set(undefined);
-    let confirmed = true;
-    const saved = await this.attempt.run(async () => {
-      try {
-        const account = this.account().trim();
-        const outcome = await this.confirmation.guard(() =>
-          this.api.put('/connections/npm', { account }),
-        );
-        confirmed = outcome !== cancelled;
-      } catch (error) {
-        if (!(error instanceof ApiProblem && error.code === 'notFound')) throw error;
-        this.missing.set('No existe en npm');
-      }
-    }, 'npm');
-    if (!saved || !confirmed || this.missing()) return;
-    this.toasts.show('npm guardado');
-    await this.details.load();
-  }
 
   protected async disconnect() {
     this.leaving.set(true);

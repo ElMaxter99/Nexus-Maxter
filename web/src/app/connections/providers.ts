@@ -1,3 +1,4 @@
+import { ApiProblem } from '../core/api';
 import type { IconName } from '../ui/icons';
 
 export type Provider = 'github' | 'vercel' | 'render' | 'npm';
@@ -69,6 +70,16 @@ export type ConnectionDetails = {
   accounts?: { name: string; kind: 'personal' | 'organization'; repositories: number }[];
   projects?: number;
   services?: number;
-  libraries?: number;
   manageUrl?: string;
 };
+
+export type NpmAccount = { name: string; libraries: number | null; inUse: Use[] };
+
+export type NpmDetails = { libraries: number; npmAccounts: NpmAccount[] };
+
+export function npmRejection(error: unknown) {
+  if (!(error instanceof ApiProblem)) return undefined;
+  if (error.code === 'nameTaken') return 'Ya está añadida';
+  const missing = error.code === 'notFound' || error.code === 'invalidRequest';
+  return missing ? 'No existe en npm' : undefined;
+}

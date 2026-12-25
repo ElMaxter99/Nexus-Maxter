@@ -29,6 +29,7 @@ export type ProblemCode =
   | 'passkeyRejected'
   | 'passkeyRepeated'
   | 'providerRejected'
+  | 'repositoryChanged'
   | 'repositoryNotReady'
   | 'signedOut'
   | 'tooManyAttempts'

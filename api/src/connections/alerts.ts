@@ -1,6 +1,7 @@
 import { sendAlert, skipAlert } from '../alerts/outbox';
 import type { Services } from '../services';
-import { type Connection, listUses, type Provider } from './connections';
+import type { Connection, Provider } from './connections';
+import { listUses } from './uses';
 
 const DAY_MS = 24 * 60 * 60_000;
 const WARN_DAYS = [3, 14];

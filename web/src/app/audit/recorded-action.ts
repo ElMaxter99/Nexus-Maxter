@@ -21,6 +21,7 @@ const icons: Partial<Record<string, IconName>> = {
   user: 'user',
   userPassword: 'lock',
   settings: 'gear',
+  nexus: 'rocket',
   connection: 'key',
   project: 'package',
   deployment: 'rocket',

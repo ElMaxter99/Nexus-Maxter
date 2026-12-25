@@ -38,6 +38,7 @@ export const icons = {
   minus: 'M5 12h14',
   plus: 'M12 5v14M5 12h14',
   qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2h-2z',
+  reload: 'M20 11a8 8 0 10-2 6M20 5v6h-6',
   retry: 'M4 9h10a6 6 0 010 12h-3M8 5L4 9l4 4',
   rocket: 'M12 20V5M6 11l6-6 6 6',
   save: 'M12 4v10M8 10.5l4 4 4-4M5 19h14',

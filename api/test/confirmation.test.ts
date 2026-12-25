@@ -27,6 +27,7 @@ const sensitive = [
   ['PUT', '/connections/render'],
   ['PUT', '/connections/npm'],
   ['DELETE', '/connections/render'],
+  ['DELETE', '/connections/npm/ana'],
 ] as const;
 
 let services: Services;

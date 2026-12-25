@@ -3,6 +3,7 @@ interface Env {
   CREDENTIALS_KEY: string;
   ACCESS_KEY: string;
   APP_ORIGIN: string;
+  NEXUS_REPOSITORY?: string;
 }
 
 declare namespace Cloudflare {

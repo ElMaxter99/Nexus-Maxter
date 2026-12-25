@@ -1,0 +1,184 @@
+.badge.new {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.nav-icon {
+  position: relative;
+  display: inline-flex;
+}
+
+.nav-mark {
+  width: 10px;
+  height: 10px;
+  position: absolute;
+  top: -2px;
+  right: -5px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.nexus-version,
+.nexus-deployment {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.nexus-version .column:empty {
+  display: none;
+}
+
+.version-card-wide {
+  padding: 18px 20px;
+  gap: 16px;
+}
+
+.version-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.version-number {
+  min-width: 0;
+  flex: 1;
+  font-size: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.made-version {
+  display: block;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.card > dl.data.divided {
+  padding-top: 16px;
+}
+
+.main-action {
+  width: 100%;
+}
+
+.version-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.version-notes li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-weight: 500;
+}
+
+.version-notes li .lines {
+  overflow-wrap: anywhere;
+}
+
+.version-notes .kind {
+  width: 64px;
+  flex: none;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.version-notes .kind.feature {
+  color: var(--accent);
+}
+
+.danger-text {
+  color: var(--bad);
+}
+
+.small-heading {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.phases {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.phase-status {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.progress.accent span {
+  background: var(--accent);
+}
+
+.progress-status .muted {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.version-option {
+  min-height: 56px;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 13px;
+}
+
+.version-option strong {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions.stacking {
+  flex-direction: column;
+}
+
+@media (min-width: 768px) {
+  .nexus-version {
+    max-width: 940px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 330px;
+    align-items: start;
+    gap: 20px;
+  }
+
+  .narrow-stack.nexus-deployment {
+    max-width: 600px;
+  }
+
+  .main-action {
+    width: auto;
+    align-self: flex-start;
+  }
+
+  .actions.stacking {
+    flex-direction: row;
+  }
+
+  .nav .version-link {
+    min-height: 24px;
+    padding: 0;
+    gap: 6px;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .new-mark {
+    padding: 0 7px;
+    border-radius: 9px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+}

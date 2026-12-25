@@ -22,7 +22,7 @@ test('shows the version before and after signing in', async ({ nexus, page }) =>
     }),
   );
   await page.goto('/account');
-  await expect(visible).toHaveCount(1);
+  await expect(visible).toHaveCount(2);
   await nexus.expectAccessible();
 });
 

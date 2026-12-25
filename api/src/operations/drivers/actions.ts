@@ -139,14 +139,18 @@ function describe({ name, status, conclusion, started_at, completed_at }: z.infe
     finishedAt: completed_at ?? null,
   };
 }
-function stageStatus(status: string, conclusion: string | null): StageStatus {
+
+export function stageStatus(status: string, conclusion: string | null): StageStatus {
   if (status === 'in_progress') return 'running';
   if (status !== 'completed') return 'waiting';
   if (conclusion === 'success' || conclusion === 'neutral') return 'succeeded';
   return conclusion === 'skipped' || conclusion === 'cancelled' ? 'skipped' : 'failed';
 }
 
-function outcomeOf({ status, conclusion }: z.infer<typeof run>): Outcome {
+export function outcomeOf({
+  status,
+  conclusion,
+}: Pick<z.infer<typeof run>, 'status' | 'conclusion'>): Outcome {
   if (status !== 'completed') return 'running';
   if (conclusion === 'success' || conclusion === 'neutral') return 'succeeded';
   return conclusion === 'cancelled' || conclusion === 'skipped' ? 'cancelled' : 'failed';

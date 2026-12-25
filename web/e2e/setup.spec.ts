@@ -471,7 +471,9 @@ test('adds several components one after another', async ({ page, nexus }) => {
   await enter(nexus);
   const api = await SetupApi.start(page, {
     'POST /setup/preview': { ...preview, secrets: [] },
-    'GET /connections/npm/packages': ['@acme/precios', '@acme/textos'],
+    'GET /connections/npm/packages': [
+      { account: 'acme', packages: ['@acme/precios', '@acme/textos'] },
+    ],
   });
   await page.goto(wizard);
   await expect(page.getByRole('button', { name: 'Continuar' })).toBeDisabled();
@@ -508,6 +510,7 @@ test('adds several components one after another', async ({ page, nexus }) => {
   await page.getByRole('button', { name: 'Continuar con 2' }).click();
   await next(page);
   await page.getByRole('button', { name: 'Añadir', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Seleccionar todas' }).check();
   await page.getByRole('button', { name: 'Añadir 2' }).click();
 
   await expect(page.getByRole('heading', { name: '3 componentes añadidos' })).toBeVisible();

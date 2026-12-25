@@ -562,20 +562,99 @@ describe('connections', () => {
     expect(await ana.put('/connections/render', { token: 'rnd_otra' })).toMatchObject(inUse);
   });
 
-  it('read npm without a credential', async () => {
-    Object.assign(replies, {
-      'GET https://registry.npmjs.org/-/org/tienda/package': { '@tienda/ui': 'write' },
-      'GET https://registry.npmjs.org/-/org/nadie/package': () => failure(404),
+  describe('to npm', () => {
+    const packagesOf = (account: string) =>
+      `GET https://registry.npmjs.org/-/org/${account}/package`;
+
+    beforeEach(() => {
+      Object.assign(replies, {
+        [packagesOf('ana')]: { 'left-pad': 'write', '@tienda/ui': 'write' },
+        [packagesOf('tienda')]: { '@tienda/ui': 'write', '@tienda/iconos': 'write' },
+        [packagesOf('nadie')]: () => failure(404),
+      });
     });
-    const ana = await signedIn('ana');
-    expect((await ana.put('/connections/npm', { account: 'nadie' })).status).toBe(404);
-    expect((await ana.put('/connections/npm', { account: '../user' })).status).toBe(400);
-    expect((await ana.put('/connections/npm', { account: '@Tienda' })).status).toBe(200);
-    expect((await ana.get('/connections/npm')).body).toEqual({
-      provider: 'npm',
-      account: 'tienda',
-      inUse: [],
-      libraries: 1,
+
+    const connect = (browser: Browser, account: string) =>
+      browser.put('/connections/npm', { account });
+
+    it('need no credential and join a user with its organizations', async () => {
+      const ana = await signedIn('ana');
+      expect((await ana.get('/connections/npm')).status).toBe(404);
+      expect((await ana.get('/connections/npm/packages')).status).toBe(404);
+      expect((await connect(ana, 'nadie')).status).toBe(404);
+      expect((await connect(ana, '../user')).status).toBe(400);
+      expect((await connect(ana, 'ana')).status).toBe(200);
+      clock.now = new Date(clock.now.getTime() + 1000);
+      expect((await connect(ana, '@Tienda')).status).toBe(200);
+      expect(await connect(ana, 'tienda')).toMatchObject({
+        status: 409,
+        body: { code: 'nameTaken' },
+      });
+
+      expect((await ana.get('/connections')).body.at(-1)).toEqual({
+        provider: 'npm',
+        account: 'ana',
+        accounts: 2,
+      });
+      expect((await ana.get('/connections/npm')).body).toEqual({
+        provider: 'npm',
+        libraries: 3,
+        npmAccounts: [
+          { name: 'ana', libraries: 1, inUse: [] },
+          { name: 'tienda', libraries: 2, inUse: [] },
+        ],
+      });
+      expect((await ana.get('/connections/npm/packages')).body).toEqual([
+        { account: 'ana', packages: ['left-pad'] },
+        { account: 'tienda', packages: ['@tienda/ui', '@tienda/iconos'] },
+      ]);
+    });
+
+    it('go on with the accounts that answer', async () => {
+      const ana = await signedIn('ana');
+      await connect(ana, 'ana');
+      clock.now = new Date(clock.now.getTime() + 1000);
+      await connect(ana, 'tienda');
+      replies[packagesOf('tienda')] = () => failure(500);
+      expect((await ana.get('/connections/npm/packages')).body).toEqual([
+        { account: 'ana', packages: ['left-pad', '@tienda/ui'] },
+        { account: 'tienda', packages: null },
+      ]);
+      replies[packagesOf('ana')] = () => failure(429);
+      expect(await ana.get('/connections/npm/packages')).toMatchObject({
+        status: 502,
+        body: { code: 'providerRejected' },
+      });
+    });
+
+    it('are removed one by one or all together', async () => {
+      const ana = await signedIn('ana');
+      for (const account of ['ana', 'tienda']) await connect(ana, account);
+      expect((await ana.send('DELETE', '/connections/npm/otra')).status).toBe(404);
+      expect((await ana.send('DELETE', '/connections/npm/ana')).status).toBe(204);
+      expect((await ana.get('/connections')).body.at(-1)).toMatchObject({ account: 'tienda' });
+      await connect(ana, 'ana');
+      expect((await ana.send('DELETE', '/connections/npm')).status).toBe(204);
+      expect((await ana.get('/connections')).body.at(-1)).toEqual({
+        provider: 'npm',
+        account: null,
+      });
+    });
+
+    it('keep the account connected before there could be several', async () => {
+      const ana = await signedIn('ana');
+      await connect(ana, 'tienda');
+      await services.database.update(connections).set({ id: 'npm' });
+      expect((await connect(ana, 'tienda')).body.code).toBe('nameTaken');
+      const { id } = (await ana.post('/projects', { name: 'Tienda' })).body;
+      const library = { target: 'npm', packages: ['@tienda/ui'] };
+      expect((await ana.post(`/projects/${id}/components`, library)).status).toBe(201);
+      for (const path of ['/connections/npm', '/connections/npm/tienda']) {
+        expect((await ana.send('DELETE', path)).body.code).toBe('connectionInUse');
+      }
+      expect((await ana.get('/connections/npm')).body.npmAccounts).toEqual([
+        { name: 'tienda', libraries: 2, inUse: [{ component: 'ui', project: 'Tienda' }] },
+      ]);
     });
   });
 

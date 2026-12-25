@@ -1,9 +1,10 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, effect, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { Confirmation } from '../core/confirmation';
 import { SessionStore } from '../core/session';
+import { NewVersion } from '../nexus/new-version';
 import { Icon } from '../ui/icon';
 import type { IconName } from '../ui/icons';
 import { Brand } from './brand';
@@ -43,10 +44,15 @@ const destinations: Record<'user' | 'superadmin', Destination[]> = {
   template: `
     <div class="shell">
       <nav class="nav" [class.focused-task]="chrome.focusedTask()" aria-label="Principal">
-        <nx-brand class="nav-brand" />
+        <nx-brand class="nav-brand" [linked]="admin()" />
         @for (destination of destinations(); track destination.path) {
           <a [routerLink]="destination.path" [attr.aria-current]="isCurrent(destination) ? 'page' : null">
-            <nx-icon [name]="destination.icon" [size]="21" />
+            <span class="nav-icon">
+              <nx-icon [name]="destination.icon" [size]="21" />
+              @if (destination.path === '/account' && newVersion.found()) {
+                <span class="nav-mark" role="img" aria-label="Versión nueva"></span>
+              }
+            </span>
             {{ destination.label }}
           </a>
         }
@@ -62,6 +68,8 @@ export class Shell {
   private readonly session = inject(SessionStore);
   protected readonly chrome = inject(Chrome);
   protected readonly confirmation = inject(Confirmation);
+  protected readonly newVersion = inject(NewVersion);
+  protected readonly admin = computed(() => this.session.current()?.user.role === 'superadmin');
   protected readonly destinations = computed(
     () => destinations[this.session.current()?.user.role ?? 'user'],
   );
@@ -74,6 +82,12 @@ export class Shell {
     ),
     { initialValue: this.router.url },
   );
+
+  constructor() {
+    effect(() => {
+      if (this.admin()) void this.newVersion.find();
+    });
+  }
 
   protected isCurrent({ path, sections = [] }: Destination) {
     const place = this.chrome.section() ?? this.url();

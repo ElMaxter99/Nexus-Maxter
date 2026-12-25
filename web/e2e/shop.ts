@@ -1,5 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { saveConnection } from '../../api/src/connections/connections';
+import { saveNpmAccount } from '../../api/src/connections/npm-accounts';
 import {
   components,
   deployments,
@@ -107,7 +108,7 @@ export async function openShop(services: Services, userId: string) {
   await connect('github', 'ana-dev', { installations });
   await connect('vercel', 'ana-dev', { method: 'token', token: 'demo', teamId: null });
   await connect('render', 'Tienda', { token: 'demo' });
-  await connect('npm', SHOP.account, {});
+  await saveNpmAccount(services, userId, SHOP.account);
 
   const projectId = crypto.randomUUID();
   await database
@@ -244,7 +245,7 @@ export async function openShop(services: Services, userId: string) {
   await operate(30, { environment: 'pro', version: 'v1.2.0' });
   await operate(50, { version: 'v1.2.1', status: 'failed' });
   const library = (name: string, published: string, available: string) =>
-    add({ name, target: 'npm', connectionId: 'npm', externalId: name }, [
+    add({ name, target: 'npm', connectionId: `npm:${SHOP.account}`, externalId: name }, [
       {
         name: 'pro',
         branch: 'main',

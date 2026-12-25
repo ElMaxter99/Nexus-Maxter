@@ -18,6 +18,7 @@ export const activityActions = {
   user: 'users',
   userPassword: 'users',
   settings: 'configuration',
+  nexus: 'configuration',
   connection: 'connections',
   project: 'projects',
   deployment: 'deployments',
