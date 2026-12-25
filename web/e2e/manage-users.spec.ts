@@ -131,6 +131,7 @@ test('generates a password that has to be changed to get in', async ({ nexus, pa
 
   await enter(other, account.username, password);
   await other.getByRole('button', { name: 'Usar código de recuperación' }).click();
+  await expect(other.getByRole('heading', { name: 'Código de recuperación' })).toBeVisible();
   await other.getByLabel('Código').fill(account.recoveryCodes[0] ?? '');
   await other.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(other.getByText('Cámbiala para entrar')).toBeVisible();
