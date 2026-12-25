@@ -50,7 +50,7 @@ const createdAt = () => integer('created_at', { mode: 'timestamp_ms' }).notNull(
 export const users = sqliteTable('users', {
   id: text('id').primaryKey(),
   username: text('username').notNull().unique(),
-  email: text('email').notNull().unique(),
+  email: text('email').unique(),
   role: text('role', { enum: userRoles }).notNull(),
   status: text('status', { enum: userStatuses }).notNull(),
   secondFactor: text('second_factor', { enum: secondFactors }),

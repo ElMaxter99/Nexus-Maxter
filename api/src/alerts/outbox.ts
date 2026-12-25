@@ -47,10 +47,11 @@ async function deliver(services: Services, alert: StoredAlert) {
   if (!claimed?.content) return;
   const { content } = claimed;
   const [user] = await services.database.select().from(users).where(eq(users.id, claimed.userId));
-  if (user?.status !== 'active') return finish(services, claimed);
+  const email = user?.status === 'active' && user.email;
+  if (!email) return finish(services, claimed);
   try {
     const { origin, now } = services;
-    await sendMail(services, user.email, async () => alertMessage(content, { origin, now: now() }));
+    await sendMail(services, email, async () => alertMessage(content, { origin, now: now() }));
   } catch (error) {
     console.error('Alert not sent', error);
     const minutes = RETRY_MINUTES[claimed.attempts - 1];

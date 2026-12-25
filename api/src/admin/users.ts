@@ -36,7 +36,7 @@ export async function getVisibleUser({ database }: Services, id: string) {
 
 export async function inviteUser(
   services: Services,
-  { username, email, role }: Pick<User, 'username' | 'email' | 'role'>,
+  { username, email, role }: Pick<User, 'username' | 'role'> & { email: string },
 ) {
   const { database } = services;
   const taken = await database
@@ -67,13 +67,14 @@ export async function inviteUser(
 }
 
 export async function resetPassword(services: Services, user: User) {
-  if (user.status === 'disabled') throw new Problem('forbidden');
+  if (user.status === 'disabled' || !user.email) throw new Problem('forbidden');
   await mailInvitation(services, user);
   await services.database.delete(passwords).where(eq(passwords.userId, user.id));
   await closeSessions(services, user.id);
 }
 
 export async function resetSecondFactor(services: Services, user: User) {
+  if (!user.email) throw new Problem('forbidden');
   await removeSecondFactor(services.database, user.id);
   await removePasskeys(services, user.id);
   await closeSessions(services, user.id);

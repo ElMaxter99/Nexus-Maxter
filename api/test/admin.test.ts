@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
 import { findPassword, savePassword } from '../src/auth/passwords';
 import { openSession } from '../src/auth/sessions';
+import { users } from '../src/db/schema';
 import type { Services } from '../src/services';
 import {
   addUser,
@@ -71,6 +72,20 @@ describe('users', () => {
     expect((await admin.post('/admin/users', sameName)).body).toEqual({ code: 'usernameTaken' });
   });
 
+  it('keep the way in of someone without email', async () => {
+    const admin = await signedIn('root', 'superadmin');
+    await configureMail(services);
+    const id = await addUser(services, 'eva', {
+      role: 'superadmin',
+      status: 'active',
+      secondFactor: 'app',
+      email: null,
+    });
+    expect((await admin.post(`/admin/users/${id}/reset-password`)).status).toBe(403);
+    expect((await admin.post(`/admin/users/${id}/reset-second-factor`)).status).toBe(403);
+    expect((await admin.get(`/admin/users/${id}`)).body.secondFactor).toBe('app');
+  });
+
   it('are not left half created when the invitation fails', async () => {
     const admin = await signedIn('root', 'superadmin');
     await configureMail(services);
@@ -138,6 +153,14 @@ describe('mail settings', () => {
     const update = { ...withoutToken, sender: 'avisos@example.com' };
     expect((await admin.put('/admin/mail', update)).status).toBe(200);
     expect((await admin.post('/admin/mail/test', update)).status).toBe(204);
+  });
+
+  it('are tested on the sender when the superadmin has no email', async () => {
+    const admin = await signedIn('root', 'superadmin');
+    await services.database.update(users).set({ email: null });
+    const settings = { provider: 'resend', sender: 'nexus@example.com', token: 're_demo' };
+    expect((await admin.post('/admin/mail/test', settings)).status).toBe(204);
+    expect(outbox[0]?.to).toBe('nexus@example.com');
   });
 
   it('do not lend a stored password to another server', async () => {

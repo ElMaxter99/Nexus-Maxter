@@ -168,7 +168,7 @@ En Cloudflare van en los secretos. En local, en `api/.dev.vars`, que hay que car
 <br>
 
 ```bash
-ACCESS_KEY=… npm run accounts:create -w api -- --superadmin nombre=correo --user nombre=correo --remote
+ACCESS_KEY=… npm run accounts:create -w api -- --superadmin nombre --user nombre=correo --remote
 ```
 
 Muestra un código de un solo uso para el superadmin, válido 24 horas. Repetirlo da un código nuevo sin tocar las cuentas.

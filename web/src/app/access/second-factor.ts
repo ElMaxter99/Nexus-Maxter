@@ -97,7 +97,9 @@ export class SecondFactor {
   protected readonly look = computed(() => looks[this.method()]);
   protected readonly detail = computed(() => {
     if (this.method() === 'app') return 'App de autenticación';
-    return this.method() === 'email' ? this.session.current()?.user.email : undefined;
+    return this.method() === 'email'
+      ? (this.session.current()?.user.email ?? undefined)
+      : undefined;
   });
 
   constructor() {

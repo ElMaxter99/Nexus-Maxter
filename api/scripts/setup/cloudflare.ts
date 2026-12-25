@@ -88,7 +88,7 @@ export function saveSecret(name: string, value: string) {
 }
 
 export type Installation = {
-  superadmin: { username: string; email: string; active: boolean } | undefined;
+  superadmin: { username: string; email: string | null; active: boolean } | undefined;
   hasUser: boolean;
   githubConfigured: boolean;
 };
@@ -109,7 +109,7 @@ export function readInstallation(): Installation {
   return {
     superadmin: user && {
       username: String(user['username']),
-      email: String(user['email']),
+      email: user['email'] ? String(user['email']) : null,
       active: user['status'] !== 'invited',
     },
     hasUser: others.length > 0,

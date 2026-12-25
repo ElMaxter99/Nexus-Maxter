@@ -71,6 +71,13 @@
       "when": 1798143730299,
       "tag": "0009_refresh_order",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798154245430,
+      "tag": "0010_optional_email",
+      "breakpoints": true
     }
   ]
 }

@@ -39,13 +39,13 @@ Decide también la dirección. El comando usa la gratuita, `https://nexus.<subdo
 | 7. Despliegue | Lanza [Desplegar Nexus](../.github/workflows/deploy.yml) y espera a que termine | Confirmarlo |
 | 8. Aviso de caída | Guarda la dirección para que GitHub [vigile Nexus](deployment.md#activar-el-aviso-de-caída) | Nada |
 | 9. GitHub App | La prepara con sus permisos y direcciones, y guarda sus claves cifradas en Nexus | Ponerle nombre y pulsar *Create GitHub App* |
-| 10. Cuentas | Crea el superadmin y, si quieres, tu usuario de diario, y muestra el código de entrada | Escribir nombres y correos, abrir la dirección, definir la contraseña y configurar la app de autenticación |
+| 10. Cuentas | Crea el superadmin y, si quieres, tu usuario de diario, y muestra el código de entrada | Escribir los nombres y el correo del usuario, abrir la dirección, definir la contraseña y configurar la app de autenticación |
 
 ### Qué pasa con las claves
 
 - Se muestran una sola vez, en una pantalla aparte que se borra al continuar.
 - No se escriben en ningún archivo ni pasan por el repositorio o los registros de GitHub.
-- Los correos van directos a la base de datos.
+- Los correos se escriben en el comando y van directos a la base de datos. El del superadmin es opcional: entra con contraseña y app de autenticación.
 - El comando no funciona si lo lanza un agente o un script: solo en una terminal, contigo delante.
 
 ## Después del comando
@@ -76,7 +76,7 @@ El comando lo ejecutas tú en otra terminal. El agente comprueba el avance con `
 | El token no llega a Workers y D1 | Créalo de nuevo con los dos permisos en *Edit* y limitado a la cuenta que elegiste |
 | El entorno `production` admite otras ramas | Deja solo `master` en la página que indica |
 | La CI de master no está en verde | Espera a que termine o corrige el fallo |
-| El despliegue ha fallado | Abre el enlace que muestra: ahí está el motivo |
+| El despliegue ha fallado | Abre el enlace que muestra: ahí está el motivo. Si es el token de Cloudflare, repite el comando y responde que sí a cambiarlo |
 | Hay varias cuentas de Cloudflare | Ejecuta `CLOUDFLARE_ACCOUNT_ID=<id> npm run setup:check` |
 
 Si lo dejas antes de entrar como superadmin, al repetirlo cambia las claves que todavía no protegen nada y te avisa: guarda las nuevas en lugar de las anteriores. Una vez dentro, no las vuelve a tocar.

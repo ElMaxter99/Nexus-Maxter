@@ -8,7 +8,7 @@ export type Stage = 'secondFactor' | 'setup' | 'newPassword' | 'active';
 
 export type Session = {
   stage: Stage;
-  user: { username: string; email: string; role: Role };
+  user: { username: string; email: string | null; role: Role };
   methods?: FactorMethod[];
   missing?: { password: boolean; secondFactor: boolean };
   emailVerified?: boolean;
