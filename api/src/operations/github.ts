@@ -17,7 +17,7 @@ export function repositoryRequest(token: string, repository: string, path: strin
       accept: 'application/vnd.github+json',
       'user-agent': 'Nexus',
       'x-github-api-version': '2022-11-28',
-      ...bearer(token),
+      ...(token && bearer(token)),
     },
     ...(body && { body: JSON.stringify(body) }),
   });

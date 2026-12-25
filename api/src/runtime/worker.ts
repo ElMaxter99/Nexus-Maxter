@@ -28,7 +28,12 @@ async function nexusFor(env: Env) {
 
 async function createNexus(env: Env) {
   const services = await createServices(
-    { credentialsKey: env.CREDENTIALS_KEY, accessKey: env.ACCESS_KEY, origin: env.APP_ORIGIN },
+    {
+      credentialsKey: env.CREDENTIALS_KEY,
+      accessKey: env.ACCESS_KEY,
+      origin: env.APP_ORIGIN,
+      repository: env.NEXUS_REPOSITORY,
+    },
     {
       database: drizzle(env.DB, { schema }),
       connectSmtp,

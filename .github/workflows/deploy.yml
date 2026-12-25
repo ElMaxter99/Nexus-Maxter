@@ -1,7 +1,12 @@
 name: Desplegar Nexus
+run-name: Desplegar Nexus ${{ inputs.version }}
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Versión publicada, como v1.3.0. Vacío, el último commit de master
+        type: string
 
 permissions:
   actions: read
@@ -10,19 +15,25 @@ permissions:
 concurrency:
   group: deploy
 
+env:
+  OFFICIAL_REPOSITORY: ElMaxter99/Nexus-Maxter
+  VERSION: ${{ inputs.version }}
+
 jobs:
   deploy:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     environment: production
-    timeout-minutes: 15
+    timeout-minutes: 45
     env:
+      CI_LONGEST_WAIT: 1800
+      CI_CHECK_EVERY: 15
       WRANGLER_SEND_METRICS: 'false'
       WRANGLER_OUTPUT_FILE_PATH: ${{ github.workspace }}/wrangler-output.ndjson
+      DOMAIN: ${{ vars.NEXUS_DOMAIN }}
     steps:
-      - name: Comprobar la configuración y la CI
+      - name: Comprobar el token de Cloudflare
         env:
-          GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
@@ -36,16 +47,56 @@ jobs:
             echo '::error::El token de Cloudflare ha caducado o no vale. Renuévalo en tu ordenador con: npm run setup:token'
             exit 1
           fi
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=master&event=push&status=success" --jq .total_count)
-          if [ "$passed" -eq 0 ]; then echo '::error::La CI de este commit no ha terminado bien'; exit 1; fi
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - name: Comprobar la versión
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$VERSION" ]; then
+            if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo '::error::La versión no es como v1.3.0'; exit 1
+            fi
+            if ! gh api "repos/$OFFICIAL_REPOSITORY/releases/tags/$VERSION" --silent; then
+              echo "::error::$VERSION no está publicada en $OFFICIAL_REPOSITORY"; exit 1
+            fi
+          fi
+      - name: Comprobar la CI
+        if: ${{ !inputs.version }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          query="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=master&event=push&per_page=1"
+          until [ "$SECONDS" -ge "$CI_LONGEST_WAIT" ]; do
+            state=$(gh api "$query" --jq '.workflow_runs[0] | if . == null then "missing" elif .status == "completed" then .conclusion else "running" end') || state=unknown
+            url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/ci.yml?query=branch%3Amaster"
+            case "$state" in
+              success) echo 'La CI está en verde'; exit 0 ;;
+              running | unknown) echo 'La CI sigue en marcha' ;;
+              missing)
+                if [ "$SECONDS" -ge 120 ]; then echo "::error::Este commit no tiene CI: $url"; exit 1; fi
+                echo 'La CI aún no ha empezado' ;;
+              cancelled) echo "::error::La CI de este commit se canceló, casi siempre porque hay otro más nuevo. Lanza de nuevo Desplegar Nexus"; exit 1 ;;
+              *) echo "::error::La CI de este commit ha fallado: $url"; exit 1 ;;
+            esac
+            sleep "$CI_CHECK_EVERY"
+          done
+          echo "::error::La CI sigue en marcha después de $((CI_LONGEST_WAIT / 60)) minutos. Cuando termine, lanza de nuevo Desplegar Nexus: $url"
+          exit 1
+      - name: Preparar Nexus · Descargar
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.version && env.OFFICIAL_REPOSITORY || github.repository }}
+          ref: ${{ inputs.version && format('refs/tags/{0}', inputs.version) || github.sha }}
+          persist-credentials: false
+      - name: Preparar Nexus · Node
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
-      - run: npm run build -w web
-      - name: Aplicar migraciones y desplegar
+      - name: Preparar Nexus · Dependencias
+        run: npm ci
+      - name: Preparar Nexus · Compilar
+        run: npm run build -w web
+      - name: Actualizar la base de datos
         working-directory: api
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -53,10 +104,23 @@ jobs:
         run: |
           npx wrangler d1 time-travel info nexus
           npx wrangler d1 migrations apply nexus --remote
-          npx wrangler deploy --message "$GITHUB_SHA"
+      - name: Publicar
+        id: publish
+        working-directory: api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          options=(--message "${VERSION:-$GITHUB_SHA}" --var "NEXUS_REPOSITORY:$GITHUB_REPOSITORY")
+          if [ -n "$DOMAIN" ]; then
+            options+=(--domain "$DOMAIN")
+            sed -i 's/"workers_dev": true/"workers_dev": false/' wrangler.jsonc
+          fi
+          npx wrangler deploy "${options[@]}"
       - name: Comprobar que responde
         run: |
           url=$(jq --raw-output 'select(.type == "deploy") | .targets[0]' "$WRANGLER_OUTPUT_FILE_PATH")
+          if [ -n "$DOMAIN" ]; then url="https://$DOMAIN"; fi
           curl --fail --silent --show-error --retry 12 --retry-delay 10 --retry-all-errors "$url/health"
           curl --fail --silent --show-error --output /dev/null "$url/login"
           status=$(curl --silent --output /dev/null --write-out '%{http_code}' --header "Origin: $url" \
@@ -64,3 +128,27 @@ jobs:
           if [ "$status" = 403 ]; then echo "::error::APP_ORIGIN no es $url"; exit 1; fi
           if [ "$status" != 200 ]; then echo "::error::El acceso responde $status"; exit 1; fi
           echo "[$url]($url)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Volver a la versión anterior
+        if: failure() && steps.publish.outcome == 'success' && inputs.version
+        working-directory: api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler rollback --yes --message "$VERSION no responde"
+
+  release:
+    if: inputs.version && github.repository == 'ElMaxter99/Nexus-Maxter'
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Marcar como definitiva
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          trial=$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)
+          if [ "$trial" = true ]; then
+            gh release edit "$VERSION" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
+          fi

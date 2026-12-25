@@ -116,7 +116,7 @@ export type Permissions = Record<string, 'read' | 'write'>;
 
 export async function installationToken(
   app: GitHubApp,
-  { id }: Installation,
+  { id }: Pick<Installation, 'id'>,
   access: { permissions: Permissions; repositories?: string[] },
   now: Date,
 ): Promise<string | null> {
@@ -128,6 +128,19 @@ export async function installationToken(
   if (issued.status === 404) return null;
   if (issued.status === 422) throw new Problem('providerRejected', { reason: 'permissions' });
   return (await read(issued, z.object({ token: z.string() }))).token;
+}
+
+export async function repositoryInstallation(
+  app: GitHubApp,
+  repository: string,
+  now: Date,
+): Promise<number | null> {
+  const token = await appToken(app.appId, app.privateKey, now);
+  const response = await call(`${API}/repos/${repository}/installation`, {
+    headers: { ...HEADERS, ...bearer(token) },
+  });
+  if (response.status === 404) return null;
+  return (await read(response, z.object({ id: z.number() }))).id;
 }
 
 export async function countRepositories(app: GitHubApp, installation: Installation, now: Date) {
@@ -173,10 +186,16 @@ const MAX_PAGES = 5;
 
 const get = (path: string, token: string) => request(token, 'GET', path);
 
-export const request = (token: string, method: string, path: string, body?: object) =>
+export const request = (
+  token: string,
+  method: string,
+  path: string,
+  body?: object,
+  accept = HEADERS.accept,
+) =>
   call(`${API}${path}`, {
     method,
-    headers: { ...HEADERS, ...bearer(token) },
+    headers: { ...HEADERS, accept, ...(token && bearer(token)) },
     ...(body && { body: JSON.stringify(body) }),
   });
 

@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { setTimeout } from 'node:timers/promises';
+import { OFFICIAL_REPOSITORY } from '../../src/nexus/access';
 import { SetupError } from './terminal';
 
 const ENVIRONMENT = 'production';
@@ -116,7 +117,14 @@ export class Repository {
     gh(['variable', 'set', 'NEXUS_URL', '--repo', this.name, '--body', address]);
   }
 
+  /** A copy installs what the official repository has published, not its own branch. */
+  private publishedVersion(): string | undefined {
+    if (this.name.toLowerCase() === OFFICIAL_REPOSITORY.toLowerCase()) return undefined;
+    return readIfExists(`repos/${OFFICIAL_REPOSITORY}/releases/latest`)?.tag_name;
+  }
+
   hasPassedChecks(): boolean {
+    if (this.publishedVersion()) return true;
     const query = `head_sha=${this.lastCommit()}&branch=${BRANCH}&event=push&status=success`;
     return read(`${this.api}/actions/workflows/ci.yml/runs?${query}`).total_count > 0;
   }
@@ -154,7 +162,9 @@ export class Repository {
     if (unfinished && last.head_branch === BRANCH && last.head_sha === this.lastCommit()) {
       return last;
     }
-    gh(['workflow', 'run', WORKFLOW, '--ref', BRANCH, '--repo', this.name]);
+    const version = this.publishedVersion();
+    const input = version ? ['--field', `version=${version}`] : [];
+    gh(['workflow', 'run', WORKFLOW, '--ref', BRANCH, '--repo', this.name, ...input]);
     return this.waitForDeployment(last?.id);
   }
 

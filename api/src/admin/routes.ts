@@ -16,6 +16,7 @@ import {
 } from '../integrations/settings';
 import { testMessage } from '../mail/messages';
 import { mailRequest, publicMailSettings, saveMailSettings, sendTest } from '../mail/settings';
+import { nexusRoutes } from '../nexus/routes';
 import type { Services } from '../services';
 import { describeIntegrationChange, describeMailChange } from './changes';
 import {
@@ -202,6 +203,7 @@ export function adminRoutes(services: Services) {
   }
 
   routes.route('/audit', auditRoutes(services));
+  routes.route('/nexus', nexusRoutes(services));
 
   return routes;
 }
