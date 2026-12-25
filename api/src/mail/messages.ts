@@ -21,7 +21,7 @@ type DeploymentAlert = AlertBase &
   );
 export type ConnectionAlert = {
   kind: 'connection';
-  provider: 'github' | 'vercel' | 'render' | 'npm';
+  provider: keyof typeof providerNames;
   account: string;
   uses: string[];
   at: string;
@@ -178,7 +178,13 @@ export function alertMessage(
   }
 }
 
-const providerNames = { github: 'GitHub', vercel: 'Vercel', render: 'Render', npm: 'npm' };
+const providerNames = {
+  github: 'GitHub',
+  vercel: 'Vercel',
+  render: 'Render',
+  npm: 'npm',
+  telegram: 'Telegram',
+};
 const SHOWN_USES = 3;
 
 function connectionMessage(
@@ -308,7 +314,7 @@ function dayAndTime(moment: Date, now: Date) {
   return `${day}, ${time(moment)}`;
 }
 
-function escapeHtml(value: string) {
+export function escapeHtml(value: string) {
   const entities: Record<string, string> = {
     '&': '&amp;',
     '<': '&lt;',

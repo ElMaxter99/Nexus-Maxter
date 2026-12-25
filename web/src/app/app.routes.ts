@@ -333,6 +333,11 @@ export const routes: Routes = [
             title: 'Integraciones',
             loadComponent: () => import('./admin/integrations').then((file) => file.Integrations),
           },
+          {
+            path: 'telegram',
+            title: 'Integración',
+            loadComponent: () => import('./admin/telegram-bot').then((file) => file.TelegramBot),
+          },
           ...['github', 'vercel'].map((provider) => ({
             path: provider,
             title: 'Integración',
@@ -349,6 +354,18 @@ export const routes: Routes = [
             path: 'settings',
             title: 'Ajustes',
             loadComponent: () => import('./connections/settings').then((file) => file.Settings),
+          },
+          {
+            path: 'connections/telegram',
+            title: 'Telegram',
+            loadComponent: () =>
+              import('./telegram/telegram-page').then((file) => file.TelegramPage),
+          },
+          {
+            path: 'connections/telegram/connect',
+            title: 'Conectar Telegram',
+            loadComponent: () =>
+              import('./telegram/connect-telegram').then((file) => file.ConnectTelegram),
           },
           {
             path: 'connections/npm',

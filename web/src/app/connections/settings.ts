@@ -1,12 +1,13 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { MailAlerts } from '../alerts/mail-alerts';
+import { AlertSettings } from '../alerts/alert-settings';
 import { Api } from '../core/api';
 import { SessionStore } from '../core/session';
 import { displayName, plural } from '../core/text';
 import { ThemeStore, themes } from '../core/theme';
 import { Brand } from '../shell/brand';
 import { Page } from '../shell/page';
+import { accountStatus, isConnected, type Telegram } from '../telegram/telegram';
 import { Badge } from '../ui/badge';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
@@ -17,8 +18,10 @@ import { expiryOf } from './expiry';
 import { FirstSteps } from './first-steps';
 import { type Connection, providers } from './providers';
 
+const notConnected = { kind: 'off', label: 'Sin conectar' } as const;
+
 @Component({
-  imports: [AppSettings, Badge, Brand, Icon, LoadError, MailAlerts, Page, RouterLink, Segments],
+  imports: [AlertSettings, AppSettings, Badge, Brand, Icon, LoadError, Page, RouterLink, Segments],
   template: `
     <nx-page heading="Ajustes">
       <div class="columns settings">
@@ -32,9 +35,9 @@ import { type Connection, providers } from './providers';
             <nx-icon class="chevron" name="chevron" [size]="18" />
           </a>
           <h2>Conexiones</h2>
-          @if (connections.value(); as all) {
+          @if (loaded.value(); as current) {
             <ul class="list">
-              @for (connection of all; track connection.provider) {
+              @for (connection of current.connections; track connection.provider) {
                 <li>
                   <a class="row" [routerLink]="['/connections', connection.provider]">
                     <span class="tile">
@@ -51,16 +54,38 @@ import { type Connection, providers } from './providers';
                   </a>
                 </li>
               }
+              @if (current.telegram.bot) {
+                <li>
+                  <a
+                    class="row"
+                    [routerLink]="
+                      current.telegram.account
+                        ? '/connections/telegram'
+                        : '/connections/telegram/connect'
+                    "
+                  >
+                    <span class="tile"><nx-icon name="telegram" [size]="19" /></span>
+                    <span class="lines">
+                      <span class="label-main">Telegram</span>
+                      <span class="label-sub">
+                        {{ current.telegram.account?.name ?? 'Sin conectar' }}
+                      </span>
+                    </span>
+                    <nx-badge [kind]="telegramStatus().kind">{{ telegramStatus().label }}</nx-badge>
+                    <nx-icon class="chevron" name="chevron" [size]="18" />
+                  </a>
+                </li>
+              }
             </ul>
-          } @else if (connections.failure()) {
-            <nx-load-error partial (retry)="connections.load()" />
+          } @else if (loaded.failure()) {
+            <nx-load-error partial (retry)="loaded.load()" />
           } @else {
             <span class="skeleton block" aria-busy="true"></span>
           }
         </div>
         <nx-app-settings />
         <div class="column">
-          <nx-mail-alerts />
+          <nx-alert-settings [telegram]="telegramAlerts()" />
           <h2>Tema</h2>
           <nx-segments
             label="Tema"
@@ -81,14 +106,28 @@ export class Settings {
   protected readonly themes = themes;
   protected readonly providers = providers;
   protected readonly displayName = displayName;
-  protected readonly connections = createLoader(() => this.api.get<Connection[]>('/connections'));
+  protected readonly loaded = createLoader(async () => {
+    const [connections, telegram] = await Promise.all([
+      this.api.get<Connection[]>('/connections'),
+      this.api.get<Telegram>('/telegram'),
+    ]);
+    return { connections, telegram };
+  });
+  protected readonly telegramStatus = computed(() => {
+    const account = this.loaded.value()?.telegram.account;
+    return account ? accountStatus(account) : notConnected;
+  });
+  protected readonly telegramAlerts = computed(() => {
+    const telegram = this.loaded.value()?.telegram;
+    return telegram && isConnected(telegram) ? telegram.account?.alerts : undefined;
+  });
 
   constructor() {
     inject(FirstSteps).finish();
   }
 
   protected statusOf(connection: Connection) {
-    if (!connection.account) return { kind: 'off', label: 'Sin conectar' } as const;
+    if (!connection.account) return notConnected;
     const expiry = expiryOf(connection);
     if (!expiry || expiry.kind === 'ok') return { kind: 'ok', label: 'Conectado' } as const;
     return expiry;

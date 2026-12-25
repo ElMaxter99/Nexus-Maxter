@@ -7,7 +7,7 @@ type Mail = Awaited<ReturnType<typeof publicMailSettings>>;
 type Integration = Awaited<ReturnType<typeof publicIntegration>>;
 
 const mailProviderNames = { resend: 'Resend', smtp: 'SMTP' } as const;
-const integrationNames = { github: 'GitHub', vercel: 'Vercel' } as const;
+const integrationNames = { github: 'GitHub', vercel: 'Vercel', telegram: 'Telegram' } as const;
 
 export function describeMailChange(before: Mail, after: Mail): ActivityEntry {
   const action = 'settings';
@@ -47,5 +47,6 @@ export function describeIntegrationChange(
 
 function identifierOf(integration: Integration | undefined) {
   if (!integration) return null;
-  return 'appId' in integration ? `App ${integration.appId}` : integration.slug;
+  if ('appId' in integration) return `App ${integration.appId}`;
+  return 'slug' in integration ? integration.slug : `@${integration.username}`;
 }

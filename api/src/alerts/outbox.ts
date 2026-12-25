@@ -1,12 +1,26 @@
 import { and, asc, eq, lte } from 'drizzle-orm';
 import { abandonMail } from '../audit/mails';
-import { alerts, users } from '../db/schema';
+import { alertChannels, alerts, users } from '../db/schema';
+import { Problem } from '../http/problem';
+import { readIntegration } from '../integrations/settings';
 import { type AlertContent, alertMessage } from '../mail/messages';
 import { sendMail } from '../mail/settings';
+import { sendMessage } from '../providers/telegram';
 import type { Services } from '../services';
+import {
+  findAccount,
+  type LostAccount,
+  markLost,
+  type TelegramAccount,
+  updateAccount,
+  wantsProject,
+} from '../telegram/accounts';
+import { telegramMessage } from '../telegram/message';
 import { type Preferences, readPreferences } from './preferences';
 
-export type Alert = { userId: string; key: string; content: AlertContent };
+/** Without a project it concerns the whole account. */
+export type Alert = { userId: string; key: string; projectId?: string; content: AlertContent };
+type Channel = (typeof alertChannels)[number];
 
 type StoredAlert = typeof alerts.$inferSelect;
 
@@ -15,22 +29,67 @@ const LEASE_MINUTES = 5;
 const RETRY_MINUTES = [1, 5, 15, 60, 240];
 const BATCH = 2;
 
-export async function sendAlert(services: Services, { userId, key, content }: Alert) {
-  const preferences = await readPreferences(services, userId);
-  if (!preferences[preferenceFor(content)]) return;
+export async function sendAlert(services: Services, alert: Alert) {
+  for (const queued of await queueAlert(services, alert)) await deliver(services, queued);
+}
+
+/** Leaves it for the next scheduled work. */
+export async function queueAlert(services: Services, alert: Alert): Promise<StoredAlert[]> {
+  const { userId, key, content } = alert;
+  const channels = await channelsFor(services, alert);
+  if (channels.length === 0) return [];
   const time = services.now();
-  const [alert] = await services.database
+  return services.database
     .insert(alerts)
-    .values({ userId, key, content, attempts: 0, attemptAt: time, createdAt: time })
+    .values(
+      channels.map((channel) => ({
+        userId,
+        channel,
+        key,
+        content,
+        attempts: 0,
+        attemptAt: time,
+        createdAt: time,
+      })),
+    )
     .onConflictDoNothing()
     .returning();
-  if (alert) await deliver(services, alert);
 }
+
+async function channelsFor(services: Services, { userId, projectId, content }: Alert) {
+  const preference = preferenceFor(content);
+  const [mail, telegram] = await Promise.all([
+    readPreferences(services, userId),
+    findAccount(services, userId),
+  ]);
+  const channels: Channel[] = mail[preference] ? ['mail'] : [];
+  if (
+    telegram &&
+    isReachable(telegram) &&
+    telegram.alerts[preference] &&
+    (!projectId || (await wantsProject(services, userId, projectId)))
+  ) {
+    channels.push('telegram');
+  }
+  return channels;
+}
+
+const isReachable = ({ enabled, lostAccessAt }: TelegramAccount) => enabled && !lostAccessAt;
 
 export async function skipAlert({ database, now }: Services, userId: string, key: string) {
   await database
     .insert(alerts)
-    .values({ userId, key, content: null, attempts: 0, attemptAt: null, createdAt: now() })
+    .values(
+      alertChannels.map((channel) => ({
+        userId,
+        channel,
+        key,
+        content: null,
+        attempts: 0,
+        attemptAt: null,
+        createdAt: now(),
+      })),
+    )
     .onConflictDoNothing();
 }
 
@@ -57,30 +116,83 @@ async function deliver(services: Services, alert: StoredAlert) {
   if (!claimed?.content) return;
   const { content } = claimed;
   const [user] = await services.database.select().from(users).where(eq(users.id, claimed.userId));
-  const email = user?.status === 'active' && user.email;
-  if (!email) {
-    await abandonMail(services, claimed.userId, claimed.key);
-    return finish(services, claimed);
-  }
   const minutes = RETRY_MINUTES[claimed.attempts - 1];
   try {
-    const { origin, now } = services;
-    await sendMail(
-      services,
-      {
-        userId: claimed.userId,
-        to: email,
-        kind: 'alert',
-        alert: { key: claimed.key, content, willRetry: minutes !== undefined },
-      },
-      async () => alertMessage(content, { origin, now: now() }),
-    );
+    await send[claimed.channel](services, {
+      user: user?.status === 'active' ? user : undefined,
+      alert: { ...claimed, content },
+      willRetry: minutes !== undefined,
+    });
   } catch (error) {
     console.error('Alert not sent', error);
     if (minutes) return postpone(services, claimed, minutes);
   }
   await finish(services, claimed);
 }
+
+type Delivery = {
+  user: typeof users.$inferSelect | undefined;
+  alert: StoredAlert & { content: AlertContent };
+  willRetry: boolean;
+};
+
+const send: Record<Channel, (services: Services, delivery: Delivery) => Promise<void>> = {
+  async mail(services, { user, alert: { userId, key, content }, willRetry }) {
+    if (!user?.email) return abandonMail(services, userId, key);
+    const { origin, now } = services;
+    await sendMail(
+      services,
+      { userId, to: user.email, kind: 'alert', alert: { key, content, willRetry } },
+      async () => alertMessage(content, { origin, now: now() }),
+    );
+  },
+
+  async telegram(services, { user, alert: { content } }) {
+    const account = user && (await findAccount(services, user.id));
+    if (!account || !isReachable(account)) return;
+    const { html, button } = telegramMessage(content, services);
+    await writeTo(services, account, html, button);
+  },
+};
+
+export async function sendTelegramTest(services: Services, userId: string) {
+  const account = await findAccount(services, userId);
+  if (account && isReachable(account)) await writeTo(services, account, '<b>Aviso de prueba</b>');
+}
+
+async function writeTo(
+  services: Services,
+  { userId, chatId }: TelegramAccount,
+  html: string,
+  button?: { text: string; url: string },
+) {
+  const bot = await readIntegration(services, 'telegram');
+  if (!bot) return;
+  try {
+    await sendMessage(bot, chatId, html, button);
+  } catch (error) {
+    if (!(error instanceof Problem && error.details.reason === 'permissions')) throw error;
+    for (const lost of await markLost(services, chatId))
+      await sendAlert(services, lostTelegram(lost));
+    return;
+  }
+  await updateAccount(services, userId, { lastAlertAt: services.now() });
+}
+
+/** Goes out only by mail, because Telegram is what has just been lost. */
+export const lostTelegram = ({ userId, name, lostAccessAt }: LostAccount): Alert => ({
+  userId,
+  key: `connection:telegram:lostAccess:${lostAccessAt.getTime()}`,
+  content: {
+    kind: 'connection',
+    event: 'lostAccess',
+    provider: 'telegram',
+    account: name,
+    uses: [],
+    at: lostAccessAt.toISOString(),
+    path: '/connections/telegram/connect',
+  },
+});
 
 async function claim(services: Services, alert: StoredAlert) {
   if (!alert.attemptAt) return undefined;
@@ -106,6 +218,6 @@ async function finish({ database }: Services, alert: StoredAlert) {
   await database.update(alerts).set({ content: null, attemptAt: null }).where(sameAlert(alert));
 }
 
-function sameAlert({ userId, key }: StoredAlert) {
-  return and(eq(alerts.userId, userId), eq(alerts.key, key));
+function sameAlert({ userId, channel, key }: StoredAlert) {
+  return and(eq(alerts.userId, userId), eq(alerts.channel, channel), eq(alerts.key, key));
 }
