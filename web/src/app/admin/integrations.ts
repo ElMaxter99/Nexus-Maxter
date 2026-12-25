@@ -7,11 +7,13 @@ import { Badge } from '../ui/badge';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
+import type { Bot } from './telegram-bot';
 
 const integrations = [
   { ...providers.github, detail: 'App de Nexus', provider: 'github' },
   { ...providers.vercel, detail: 'Integración de Nexus', provider: 'vercel' },
-];
+  { name: 'Telegram', icon: 'telegram', detail: 'Bot de avisos', provider: 'telegram' },
+] as const;
 
 @Component({
   imports: [Badge, Icon, LoadError, Page, RouterLink],
@@ -39,7 +41,7 @@ const integrations = [
         <nx-load-error text="No se han podido cargar" (retry)="stored.load()" />
       } @else {
         <ul class="list settings-list" aria-busy="true">
-          @for (row of [1, 2]; track row) {
+          @for (row of [1, 2, 3]; track row) {
             <li class="row">
               <span class="skeleton tile"></span>
               <span class="lines stack tight">
@@ -55,16 +57,24 @@ const integrations = [
 })
 export class Integrations {
   private readonly api = inject(Api);
-  protected readonly stored = createLoader(() =>
-    this.api.get<{ provider: string; configured: boolean }[]>('/admin/integrations'),
-  );
+  protected readonly stored = createLoader(async () => {
+    const [all, bot] = await Promise.all([
+      this.api.get<{ provider: string; configured: boolean }[]>('/admin/integrations'),
+      this.api.get<Bot | null>('/admin/integrations/telegram'),
+    ]);
+    return { all, bot };
+  });
   protected readonly rows = computed(() => {
     const stored = this.stored.value();
     return (
       stored &&
       integrations.map((integration) => ({
         ...integration,
-        active: stored.some(
+        detail:
+          integration.provider === 'telegram' && stored.bot
+            ? `@${stored.bot.username}`
+            : integration.detail,
+        active: stored.all.some(
           ({ provider, configured }) => configured && provider === integration.provider,
         ),
       }))

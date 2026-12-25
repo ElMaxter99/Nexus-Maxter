@@ -1,11 +1,10 @@
 import type { Session } from '../auth/sessions';
-import type { integrationProviders } from '../db/schema';
 import { Problem } from '../http/problem';
 import { encodeBase64Url } from '../security/encoding';
 import { sameHash } from '../security/hashing';
 import type { Services } from '../services';
 
-type Provider = (typeof integrationProviders)[number];
+type Provider = 'github' | 'vercel';
 
 const VALID_FOR_MS = 30 * 60_000;
 

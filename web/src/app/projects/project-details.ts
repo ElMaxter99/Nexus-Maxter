@@ -88,7 +88,12 @@ export type FullComponent = ComponentDetails & {
   deployments: Deployment[];
 };
 
-export type ProjectDetails = { id: string; name: string; components: ComponentDetails[] };
+export type ProjectDetails = {
+  id: string;
+  name: string;
+  telegramAlerts?: boolean;
+  components: ComponentDetails[];
+};
 
 export type Dependent = {
   id: string;

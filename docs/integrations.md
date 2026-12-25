@@ -44,6 +44,17 @@ En Vercel, *Integrations → Integrations Console → Create*, con una integraci
 
 A Nexus van el slug, el Client ID y el Client secret. Sin esta integración, cada usuario puede conectar Vercel con un token.
 
+## Telegram
+
+Es opcional: sin bot, los avisos llegan solo por correo y nadie ve Telegram en sus ajustes. Cada instalación de Nexus usa su propio bot.
+
+1. En Telegram, abrir [@BotFather](https://t.me/BotFather) y enviar `/newbot`. Pide un nombre y un usuario acabado en `bot`, y responde con el token.
+2. En Nexus, como superadmin, *Integraciones → Telegram*: pegar el token, comprobarlo y guardarlo.
+
+Al guardar, Nexus le dice a Telegram que escriba a `https://nexus.example.com/api/telegram/webhook`. Esa dirección tiene que ser pública y con HTTPS, así que no funciona en un `localhost`. Un bot solo admite un webhook: no sirve el de otra aplicación.
+
+Después, cada usuario conecta su cuenta en *Ajustes → Telegram*. Cambiar el token por otro del mismo bot no afecta a nadie. Con un bot distinto, cada usuario tiene que volver a conectar y Nexus se lo dice por correo.
+
 ## Publicar en npm
 
 Nexus no guarda claves de npm: lanza `publish.yml` en GitHub Actions y npm reconoce ese workflow como [publicador de confianza](https://docs.npmjs.com/trusted-publishers). Hace falta una vez por librería:

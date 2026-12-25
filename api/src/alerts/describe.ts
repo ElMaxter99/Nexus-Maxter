@@ -32,6 +32,7 @@ export async function describeFailure(task: Task, log: LogLine[]): Promise<Alert
   return {
     userId: operation.userId,
     key: `failure:${operation.id}`,
+    projectId: component.projectId,
     content: {
       kind: 'failure',
       component: await labelOf(services, component),
@@ -53,6 +54,7 @@ export async function describeSuccess(task: Task): Promise<Alert> {
   return {
     userId: operation.userId,
     key: `success:${operation.id}`,
+    projectId: component.projectId,
     content: {
       kind: 'success',
       component: await labelOf(services, component),
@@ -72,6 +74,7 @@ export async function describeApproval(task: Task): Promise<Alert> {
   return {
     userId: operation.userId,
     key: `approval:${operation.id}`,
+    projectId: component.projectId,
     content: {
       kind: 'approval',
       component: await labelOf(services, component),
@@ -95,6 +98,7 @@ export async function describeNotDeployed(
   return {
     userId,
     key: `schedule:${id}:${nextRunAt.getTime()}`,
+    projectId: component.projectId,
     content: {
       kind: 'notDeployed',
       component: await labelOf(services, component),

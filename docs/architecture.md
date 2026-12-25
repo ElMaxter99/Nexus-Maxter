@@ -169,7 +169,7 @@ Si las reglas del repositorio no dejan que la GitHub App mueva una rama protegid
 
 ## Programados, reglas y avisos
 
-Una sola tarea se ejecuta cada minuto y hace todo el trabajo periódico (`api/src/scheduled-work.ts`). En Cloudflare la lanza un cron y en Node, un temporizador. En cada vuelta sigue un despliegue en marcha, lanza hasta dos programados, reintenta hasta dos correos y comprueba una conexión, para no pasar de las 50 peticiones externas por ejecución del plan gratuito.
+Una sola tarea se ejecuta cada minuto y hace todo el trabajo periódico (`api/src/scheduled-work.ts`). En Cloudflare la lanza un cron y en Node, un temporizador. En cada vuelta sigue un despliegue en marcha, lanza hasta dos programados, reintenta hasta dos avisos y comprueba una conexión, para no pasar de las 50 peticiones externas por ejecución del plan gratuito.
 
 - **Horas:** se guardan en hora de Madrid, así que un despliegue a las 03:00 sigue a las 03:00 tras el cambio de hora.
 - **Condiciones:** cada programado tiene las suyas y se suman las reglas activas de sus proyectos. Se comprueban al llegar la hora, no al programar. Si el repositorio no tiene CI, esa condición no bloquea. Una versión fijada que ya no existe o apunta a otro commit no se despliega.
@@ -179,6 +179,7 @@ Una sola tarea se ejecuta cada minuto y hace todo el trabajo periódico (`api/sr
 - **Sin duplicados:** cada ejecución lleva una clave propia, y un reintento reconoce el despliegue que ya se lanzó.
 - **PRO:** programar o editar un despliegue en PRO pide escribir «PRO» e identidad reciente, como desplegar. Reanudarlo pide solo la identidad.
 - **Correos:** uno por cada fallo, por cada programado que no se despliega, por cada aprobación pendiente y, si se activa, por cada despliegue correcto. Hay hasta cinco reintentos si el envío falla. El contenido, registro incluido, se borra de la cola al terminar y queda en la auditoría.
+- **Telegram:** el superadmin pone un bot para toda la instalación y cada usuario conecta su cuenta con un enlace o un QR de un solo uso, que dura 10 minutos. Elige qué avisos recibe por cada canal, puede apagar Telegram en un proyecto o pausarlo entero. Los mensajes llevan los datos y un botón al detalle, pero nunca el registro. Correo y Telegram se envían y se reintentan por separado. Si el usuario bloquea el bot, Nexus deja de escribirle y se lo dice por correo. Telegram escribe en `/api/telegram/webhook`, la única ruta sin comprobación de origen: exige el secreto que Nexus crea al guardar el bot.
 
 ## Auditoría
 

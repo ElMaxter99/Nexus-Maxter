@@ -1,4 +1,4 @@
-import { Component, input, model } from '@angular/core';
+import { booleanAttribute, Component, input, model } from '@angular/core';
 
 @Component({
   selector: 'nx-toggle',
@@ -11,7 +11,7 @@ import { Component, input, model } from '@angular/core';
       [disabled]="disabled()"
       (click)="checked.set(!checked())"
     >
-      <span>{{ label() }}</span>
+      <span [class.visually-hidden]="bare()">{{ label() }}</span>
       <span class="switch"></span>
     </button>
   `,
@@ -20,4 +20,6 @@ export class Toggle {
   readonly label = input.required<string>();
   readonly checked = model.required<boolean>();
   readonly disabled = input(false);
+  /** The label is only read aloud, because it is already on screen. */
+  readonly bare = input(false, { transform: booleanAttribute });
 }

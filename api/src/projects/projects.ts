@@ -88,6 +88,7 @@ export const newComponent = z.discriminatedUnion('target', [
 ]);
 
 export const projectChanges = z.object({ name: projectName });
+export const projectSettings = projectChanges.extend({ telegramAlerts: z.boolean().optional() });
 export const componentChanges = z.object({
   name: projectName,
   environments: environmentList(
@@ -156,6 +157,7 @@ export async function describeProject({ database }: Services, userId: string, pr
   return {
     id: project.id,
     name: project.name,
+    telegramAlerts: project.telegramAlerts,
     components: project.components.map(publicComponent),
   };
 }
@@ -207,7 +209,7 @@ export async function changeProject(
   { database }: Services,
   userId: string,
   id: string,
-  { name }: z.infer<typeof projectChanges>,
+  { name, telegramAlerts }: z.infer<typeof projectSettings>,
 ) {
   const all = await listProjects(database, userId);
   const current = all.find((project) => project.id === id);
@@ -217,7 +219,7 @@ export async function changeProject(
   }
   await database
     .update(projects)
-    .set({ name })
+    .set({ name, telegramAlerts })
     .where(and(eq(projects.userId, userId), eq(projects.id, id)));
   return { previousName: current.name };
 }

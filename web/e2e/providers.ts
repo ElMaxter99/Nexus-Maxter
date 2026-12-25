@@ -99,6 +99,14 @@ const answers: [RegExp, Answer][] = [
     }),
   ],
   [
+    /^POST api.telegram.org\/bot[^/]+\/getMe$/,
+    ({ url }) =>
+      url.pathname.includes('valido')
+        ? { ok: true, result: { username: 'nexus_demo_bot' } }
+        : failure(401),
+  ],
+  [/^POST api.telegram.org/, () => ({ ok: true, result: true })],
+  [
     /^POST api.resend.com/,
     ({ token }) =>
       token === 're_unverified'
@@ -107,7 +115,7 @@ const answers: [RegExp, Answer][] = [
   ],
 ];
 
-/** Stands in for GitHub, Vercel, Render, npm and Resend, with a made-up shop. */
+/** Stands in for GitHub, Vercel, Render, npm, Telegram and Resend, with a made-up shop. */
 export function answerProviders(onMail: (address: string, text: string) => void) {
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
