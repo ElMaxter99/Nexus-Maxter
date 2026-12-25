@@ -1,7 +1,7 @@
 import { and, eq, gt, lte } from 'drizzle-orm';
 import { type codePurposes, oneTimeCodes, users } from '../db/schema';
 import { Problem } from '../http/problem';
-import { codeMessage, invitationMessage, type Message } from '../mail/messages';
+import { codeMessage, invitationMessage, type Message, passwordMessage } from '../mail/messages';
 import { sendMail } from '../mail/settings';
 import { randomDigits } from '../security/random';
 import type { Services } from '../services';
@@ -57,6 +57,17 @@ export async function mailCode(
 export async function mailInvitation(services: Services, user: User) {
   await deliver(services, user, 'access', INVITATION_MINUTES, (code, expiresAt) =>
     invitationMessage({
+      code,
+      expiresAt,
+      username: user.username,
+      origin: services.origin,
+    }),
+  );
+}
+
+export async function mailPasswordReset(services: Services, user: User) {
+  await deliver(services, user, 'recovery', INVITATION_MINUTES, (code, expiresAt) =>
+    passwordMessage({
       code,
       expiresAt,
       username: user.username,

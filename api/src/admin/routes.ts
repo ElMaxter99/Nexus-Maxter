@@ -25,8 +25,8 @@ import {
   inviteUser,
   listUserSessions,
   listUsers,
+  mailPassword,
   requirePasswordChange,
-  resetPassword,
   resetSecondFactor,
   setPassword,
 } from './users';
@@ -78,7 +78,6 @@ export function adminRoutes(services: Services) {
   );
 
   const actions = {
-    'reset-password': resetPassword,
     'reset-second-factor': resetSecondFactor,
     disable: disableUser,
     enable: enableUser,
@@ -100,6 +99,13 @@ export function adminRoutes(services: Services) {
     const { sessionId } = await readBody(context, z.object({ sessionId: z.uuid().optional() }));
     const user = await otherUser(context, context.req.param('id'));
     return context.json({ closed: await closeUserSessions(services, user, sessionId) });
+  });
+
+  routes.post('/users/:id/password/mail', async (context) => {
+    const options = await readBody(context, z.object({ closeSessions: z.boolean() }));
+    const user = await otherUser(context, context.req.param('id'));
+    await mailPassword(services, user, options);
+    return context.json(await getVisibleUser(services, user.id));
   });
 
   routes.put('/users/:id/password', async (context) => {

@@ -186,7 +186,9 @@ describe('entering with a passkey', () => {
     const visitor = new Browser(services);
     await services.database.update(users).set({ status: 'disabled' }).where(eq(users.id, 'ana-id'));
     const disabled = await device.sign(await challengeFor(visitor));
-    expect((await visitor.post('/auth/passkey/login', disabled)).status).toBe(401);
+    expect((await visitor.post('/auth/passkey/login', disabled)).body).toEqual({
+      code: 'accountSuspended',
+    });
 
     await services.database.update(users).set({ status: 'active' }).where(eq(users.id, 'ana-id'));
     await owner.delete(`/account/passkeys/${device.id}`);

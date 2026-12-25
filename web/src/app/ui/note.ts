@@ -1,5 +1,6 @@
 import { Component, input } from '@angular/core';
 import { Icon } from './icon';
+import type { IconName } from './icons';
 
 const noteIcons = {
   ok: 'check',
@@ -23,5 +24,5 @@ const noteIcons = {
 export class Note {
   readonly kind = input.required<keyof typeof noteIcons>();
   protected readonly icons = noteIcons;
-  readonly icon = input<'warning' | 'clock'>();
+  readonly icon = input<IconName>();
 }

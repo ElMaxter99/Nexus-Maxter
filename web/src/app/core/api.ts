@@ -1,6 +1,7 @@
 import { Injectable, InjectionToken, inject } from '@angular/core';
 
 export type ProblemCode =
+  | 'accountSuspended'
   | 'alreadyDone'
   | 'authorizationExpired'
   | 'checksFailed'
