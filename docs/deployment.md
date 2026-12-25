@@ -38,7 +38,7 @@ No cierres la terminal: el paso 4 usa `ACCESS_KEY`.
 
 ### 3. Permiso para desplegar
 
-En Cloudflare, *Manage Account → Account API Tokens → Create Token*, con la plantilla *Edit Cloudflare Workers*. Añade el permiso *D1: Edit*, que la plantilla no trae, y limítalo a tu cuenta.
+En Cloudflare, *Manage Account → Account API Tokens → Create Token*, con la plantilla *Edit Cloudflare Workers*. Añade el permiso *D1: Edit*, que la plantilla no trae, y limítalo a tu cuenta. En *Token expiration*, elige *1 year*. Cuando caduque, [se renueva con un comando](setup.md#el-token-caduca).
 
 En GitHub, *Settings → Environments → New environment* del repositorio, crea `production`. En *Deployment branches and tags*, elige *Selected branches and tags* y añade solo `master`. Así ninguna otra rama puede leer el permiso. En ese mismo entorno, en *Environment secrets*, crea dos secretos:
 

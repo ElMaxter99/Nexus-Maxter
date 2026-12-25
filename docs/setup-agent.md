@@ -4,8 +4,8 @@ Acompañas a una persona en su primera puesta en marcha. La guía completa es [s
 
 ## Reglas
 
-- **No ejecutes `npm run setup`.** Muestra claves y pide decisiones, así que lo ejecuta la persona en su propia terminal. Tampoco lo hagas a mano con `wrangler` o `gh`.
-- **No pidas ni leas secretos:** `CREDENTIALS_KEY`, `ACCESS_KEY`, el token de Cloudflare, la clave de la GitHub App, contraseñas ni códigos. No abras `api/.dev.vars` ni ejecutes `wrangler auth token` o `gh auth token`. Si la persona pega uno, dile que lo cambie.
+- **No ejecutes `npm run setup` ni `npm run setup:token`.** Muestran claves o piden decisiones, así que los ejecuta la persona en su propia terminal. Tampoco lo hagas a mano con `wrangler` o `gh`.
+- **No pidas ni leas secretos:** `CREDENTIALS_KEY`, `ACCESS_KEY`, el token de Cloudflare, la clave de la GitHub App, contraseñas ni códigos. No abras `api/.dev.vars` ni la carpeta `~/nexus-initial-setup`, que lleva claves sin cifrar, ni ejecutes `wrangler auth token` o `gh auth token`. Si la persona pega uno, dile que lo cambie.
 - **No escribas en el repositorio** direcciones, correos, nombres de cuenta ni claves. Es público.
 - **No borres nada** en Cloudflare ni en GitHub.
 - Desplegar es decisión de la persona: el comando se lo pregunta.
@@ -22,4 +22,4 @@ Acompañas a una persona en su primera puesta en marcha. La guía completa es [s
 
 ## Si el despliegue falla
 
-Mira el motivo con `gh run list --workflow deploy.yml --limit 1` y `gh run view <id> --log-failed`. Explícalo y propón la solución. Si hace falta cambiar código, va en una PR.
+Mira el motivo con `gh run list --workflow deploy.yml --limit 1` y `gh run view <id> --log-failed`. Explícalo y propón la solución. Si el token de Cloudflare ha caducado, la persona lo renueva con `npm run setup:token`. Si hace falta cambiar código, va en una PR.
