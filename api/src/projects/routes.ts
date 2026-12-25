@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { readBody } from '../http/request';
 import {
+  recordAction,
   requireRecentIdentity,
   requireRole,
   requireStage,
@@ -36,7 +37,12 @@ export function projectRoutes(services: Services) {
 
   routes.post('/', async (context) => {
     const { name } = await readBody(context, projectChanges);
-    return context.json(await createProject(services, context.get('session').userId, name), 201);
+    const project = await createProject(services, context.get('session').userId, name);
+    await recordAction(services, context, {
+      action: 'project',
+      summary: `Proyecto ${name} creado`,
+    });
+    return context.json(project, 201);
   });
 
   routes.get('/:id', async (context) =>
@@ -48,22 +54,50 @@ export function projectRoutes(services: Services) {
   routes.put('/:id', async (context) => {
     const { userId } = context.get('session');
     const changes = await readBody(context, projectChanges);
-    await changeProject(services, userId, context.req.param('id'), changes);
+    const { previousName } = await changeProject(
+      services,
+      userId,
+      context.req.param('id'),
+      changes,
+    );
+    await recordAction(services, context, {
+      action: 'project',
+      summary: 'Nombre de un proyecto cambiado',
+      change: { before: previousName, after: changes.name },
+    });
     return context.body(null, 204);
   });
 
   routes.delete('/:id', recent, async (context) => {
-    await removeProject(services, context.get('session').userId, context.req.param('id'));
+    const { name } = await removeProject(
+      services,
+      context.get('session').userId,
+      context.req.param('id'),
+    );
+    await recordAction(services, context, {
+      action: 'project',
+      summary: `Proyecto ${name} eliminado`,
+    });
     return context.body(null, 204);
   });
 
   routes.post('/:id/components', recent, async (context) => {
     const request = await readBody(context, newComponent);
     const { userId } = context.get('session');
-    return context.json(
-      await addComponents(services, userId, context.req.param('id'), request),
-      201,
+    const { project, added } = await addComponents(
+      services,
+      userId,
+      context.req.param('id'),
+      request,
     );
+    if (added.length > 0) {
+      const names = added.map(({ name }) => name).join(', ');
+      await recordAction(services, context, {
+        action: 'project',
+        summary: `Componentes añadidos a ${project}: ${names}`,
+      });
+    }
+    return context.json(added, 201);
   });
 
   return routes;
@@ -83,13 +117,27 @@ export function componentRoutes(services: Services) {
     const { userId } = context.get('session');
     const id = context.req.param('id');
     const changes = await readBody(context, componentChanges);
-    const { deploysChanged } = await changeComponent(services, userId, id, changes);
+    const { deploysChanged, previousName } = await changeComponent(services, userId, id, changes);
+    const renamed = previousName !== changes.name;
+    await recordAction(services, context, {
+      action: 'project',
+      summary: renamed ? 'Nombre de un componente cambiado' : `Componente ${changes.name} cambiado`,
+      ...(renamed && { change: { before: previousName, after: changes.name } }),
+    });
     if (deploysChanged) await refreshComponent(services, userId, id);
     return context.body(null, 204);
   });
 
   routes.delete('/:id', recent, async (context) => {
-    await removeComponent(services, context.get('session').userId, context.req.param('id'));
+    const { name } = await removeComponent(
+      services,
+      context.get('session').userId,
+      context.req.param('id'),
+    );
+    await recordAction(services, context, {
+      action: 'project',
+      summary: `Componente ${name} eliminado`,
+    });
     return context.body(null, 204);
   });
 

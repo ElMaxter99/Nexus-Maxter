@@ -112,7 +112,7 @@ Lo que se pierde al salir es la recuperación de la base a cualquier momento de 
 - **Passkeys:** opcionales, además de la contraseña. El dispositivo comprueba la huella, la cara o el PIN, así que cuentan como los dos factores y entran sin pedir código. Nexus guarda solo la clave pública. También valen para «Confirma que eres tú». Restablecer el segundo factor las borra. Quedan ligadas al dominio de `APP_ORIGIN`.
 - **Contraseña:** el navegador hace el cálculo pesado que la protege y el servidor guarda solo un resumen con clave. Así cabe en los 10 ms del plan gratuito, y una copia robada de la base no la revela.
 - **Intentos:** cinco fallos seguidos bloquean la entrada 15 minutos desde esa conexión. Las respuestas son iguales exista o no la cuenta, y los códigos se usan una sola vez.
-- **Superadmin:** gestiona usuarios, integraciones y correo. No ve los proyectos ni las credenciales de los demás.
+- **Superadmin:** gestiona usuarios, integraciones y correo, y consulta la auditoría. No entra en los proyectos de los demás ni ve sus credenciales, pero la auditoría sí le enseña el nombre de cada componente y el contenido de los avisos.
 - **Gestión de usuarios:** el superadmin puede suspender cuentas, cerrar sus sesiones, quitarles el segundo factor y exigir otra contraseña en el próximo acceso. Para cambiarla, Nexus envía un código por correo, que vale 24 horas y no anula la contraseña actual hasta que se elige otra, o genera una en el navegador del superadmin, que se muestra una sola vez y, si hay que cambiarla, caduca en 24 horas. Suspender cierra las sesiones y pausa los despliegues programados; la cuenta suspendida solo se le dice a quien acierta sus credenciales. Nadie se gestiona a sí mismo.
 - **Primeras cuentas:** un script crea un usuario y un superadmin con los nombres y correos que recibe como parámetros; el del superadmin es opcional. El superadmin entra con un código de un solo uso, define su contraseña y configura el correo. Después, el usuario entra pidiendo un código a su correo.
 - **Permisos de la App:** escritura en Actions, contenido, workflows, pull requests, secretos y despliegues; lectura del resto, incluidos los miembros de la organización.
@@ -166,7 +166,16 @@ Una sola tarea se ejecuta cada minuto y hace todo el trabajo periódico (`api/sr
 - **Retrasos:** si Nexus estaba caído y han pasado más de 30 minutos, no despliega fuera de hora.
 - **Sin duplicados:** cada ejecución lleva una clave propia, y un reintento reconoce el despliegue que ya se lanzó.
 - **PRO:** programar o editar un despliegue en PRO pide escribir «PRO» e identidad reciente, como desplegar. Reanudarlo pide solo la identidad.
-- **Correos:** uno por cada fallo, por cada programado que no se despliega, por cada aprobación pendiente y, si se activa, por cada despliegue correcto. Hay hasta cinco reintentos si el envío falla. El contenido, registro incluido, se borra de la base al terminar.
+- **Correos:** uno por cada fallo, por cada programado que no se despliega, por cada aprobación pendiente y, si se activa, por cada despliegue correcto. Hay hasta cinco reintentos si el envío falla. El contenido, registro incluido, se borra de la cola al terminar y queda en la auditoría.
+
+## Auditoría
+
+Dos tablas que solo lee el superadmin (`api/src/audit/`):
+
+- **Correos (`sent_mails`):** una fila por correo, con sus intentos y el motivo de cada fallo. Un aviso que se reintenta conserva su fila. De los códigos se guarda que se enviaron, nunca el código. «Enviado» quiere decir que lo aceptó el proveedor, no que llegara. Duran 90 días.
+- **Actividad (`activity`):** quién hizo qué, desde qué dispositivo y con qué resultado: entradas y fallos al entrar, cuenta, usuarios, configuración, conexiones, proyectos y despliegues. Un despliegue que acaba mal cambia el resultado de su fila. No se guarda la IP, ni lo que alguien escribió con un usuario que no existe. Dura un año.
+
+La tarea de cada minuto borra lo caducado una vez por hora. Si falla al apuntar algo, la acción sigue adelante. Una acción nueva se registra con `recordAction` desde su ruta. Un aviso fallido se puede volver a enviar; un código, no.
 
 ## Plantillas
 

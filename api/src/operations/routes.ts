@@ -2,11 +2,15 @@ import { type Context, Hono } from 'hono';
 import semver from 'semver';
 import { z } from 'zod';
 import { requireRecent } from '../account/routes';
+import { labelOf } from '../alerts/describe';
+import { describeRefusal } from '../audit/deployments';
 import type { Session } from '../auth/sessions';
 import { environmentNames } from '../db/schema';
 import { Problem } from '../http/problem';
 import { readBody } from '../http/request';
 import {
+  describeClient,
+  recordAction,
   requireRecentIdentity,
   requireRole,
   requireStage,
@@ -106,7 +110,12 @@ export function deploymentRoutes(services: Services) {
     } else {
       requireProConfirmation(services, session, body.environment, body.confirmation);
     }
-    const { operationId } = await startDeployment(services, { userId, componentId, ...body });
+    const { operationId } = await startDeployment(services, {
+      userId,
+      componentId,
+      ...body,
+      device: describeClient(services, context),
+    });
     return context.json({ operationId }, 202);
   });
 
@@ -134,6 +143,10 @@ export function deploymentRoutes(services: Services) {
     const { userId, componentId } = read(context);
     const { component } = await getComponent(services, userId, componentId);
     await resumeAutoDeploy({ services, component });
+    await recordAction(services, context, {
+      action: 'deployment',
+      summary: `Despliegue automático de ${await labelOf(services, component)} reanudado`,
+    });
     return context.body(null, 204);
   });
 
@@ -176,17 +189,27 @@ export function operationRoutes(services: Services) {
     const task = await taskOf(context);
     const { confirmation: typed } = await readBody(context, confirmation);
     requireProConfirmation(services, context.get('session'), task.operation.environment, typed);
-    await approveOperation(task);
+    await approveOperation(task, describeClient(services, context));
     return context.body(null, 202);
   });
 
   routes.post('/:id/reject', async (context) => {
-    await rejectOperation(await taskOf(context));
+    const task = await taskOf(context);
+    await rejectOperation(task);
+    await recordAction(services, context, {
+      action: 'deployment',
+      summary: await describeRefusal(task, 'rechazado'),
+    });
     return context.body(null, 204);
   });
 
   routes.post('/:id/cancel', async (context) => {
-    await cancelOperation(await taskOf(context));
+    const task = await taskOf(context);
+    await cancelOperation(task);
+    await recordAction(services, context, {
+      action: 'deployment',
+      summary: await describeRefusal(task, 'cancelado'),
+    });
     return context.body(null, 202);
   });
 
@@ -201,7 +224,7 @@ export function operationRoutes(services: Services) {
     } else {
       requireProConfirmation(services, session, task.operation.environment, typed);
     }
-    const { operationId } = await retryOperation(task);
+    const { operationId } = await retryOperation(task, describeClient(services, context));
     return context.json({ operationId }, 202);
   });
 

@@ -14,7 +14,7 @@ import { repetitions } from '../domain/calendar';
 import type { ReleaseNotes } from '../domain/release-notes';
 import { type Blocker, ruleKinds } from '../domain/rules';
 import type { Stage } from '../domain/stages';
-import type { AlertContent } from '../mail/messages';
+import type { AlertContent, Preview } from '../mail/messages';
 
 export const userRoles = ['user', 'superadmin'] as const;
 export const userStatuses = ['invited', 'active', 'disabled'] as const;
@@ -34,6 +34,29 @@ export const sessionStages = [
 ] as const;
 export const codePurposes = ['access', 'secondFactor', 'recovery'] as const;
 export const mailProviders = ['resend', 'smtp'] as const;
+export const mailKinds = ['alert', 'code', 'invitation', 'password', 'test'] as const;
+export const mailStatuses = ['queued', 'sent', 'failed'] as const;
+export const mailReasons = [
+  'credentials',
+  'sender',
+  'recipient',
+  'quota',
+  'encryption',
+  'unreachable',
+  'notConfigured',
+  'unexpected',
+] as const;
+export type MailReason = (typeof mailReasons)[number];
+export const activityAreas = [
+  'access',
+  'account',
+  'users',
+  'configuration',
+  'connections',
+  'projects',
+  'deployments',
+] as const;
+export const activityStatuses = ['succeeded', 'failed'] as const;
 export const environmentNames = ['pre', 'pro'] as const;
 export const branchComparisons = ['identical', 'ahead', 'behind', 'diverged'] as const;
 export const deploymentStatuses = ['running', 'succeeded', 'failed', 'cancelled'] as const;
@@ -488,5 +511,57 @@ export const alerts = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.userId, table.key] }),
     index('alerts_due').on(table.attemptAt),
+  ],
+);
+
+const madeBy = () => text('user_id').references(() => users.id, { onDelete: 'set null' });
+
+export const sentMails = sqliteTable(
+  'sent_mails',
+  {
+    id: text('id').primaryKey(),
+    userId: madeBy(),
+    recipient: text('recipient').notNull(),
+    kind: text('kind', { enum: mailKinds }).notNull(),
+    subject: text('subject').notNull(),
+    sender: text('sender'),
+    provider: text('provider', { enum: mailProviders }),
+    status: text('status', { enum: mailStatuses }).notNull(),
+    reason: text('reason', { enum: mailReasons }),
+    attempts: text('attempts', { mode: 'json' })
+      .$type<{ at: string; reason: MailReason | null }[]>()
+      .notNull(),
+    alertKey: text('alert_key'),
+    alert: text('alert', { mode: 'json' }).$type<AlertContent>(),
+    preview: text('preview', { mode: 'json' }).$type<Preview>(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('sent_mails_date').on(table.createdAt),
+    uniqueIndex('sent_mails_alert').on(table.userId, table.alertKey),
+  ],
+);
+
+export const activity = sqliteTable(
+  'activity',
+  {
+    id: text('id').primaryKey(),
+    userId: madeBy(),
+    action: text('action').notNull(),
+    area: text('area', { enum: activityAreas }).notNull(),
+    summary: text('summary').notNull(),
+    status: text('status', { enum: activityStatuses }).notNull(),
+    device: text('device'),
+    place: text('place'),
+    change: text('change', { mode: 'json' }).$type<{
+      before: string | null;
+      after: string | null;
+    }>(),
+    operationId: text('operation_id'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('activity_date').on(table.createdAt),
+    index('activity_operation').on(table.operationId),
   ],
 );

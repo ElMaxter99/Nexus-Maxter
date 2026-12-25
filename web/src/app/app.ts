@@ -1,6 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
-import { filter, skip } from 'rxjs';
+import { distinctUntilChanged, filter, map, skip } from 'rxjs';
 import { focusPage } from './core/focus';
 import { ToastView } from './ui/toast-view';
 
@@ -17,8 +17,10 @@ export class App {
     inject(Router)
       .events.pipe(
         filter((event) => event instanceof NavigationEnd),
+        map(({ urlAfterRedirects }) => urlAfterRedirects.split('?')[0]),
+        distinctUntilChanged(),
         skip(1),
       )
-      .subscribe(focusPage);
+      .subscribe(() => focusPage());
   }
 }
