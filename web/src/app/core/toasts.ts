@@ -6,6 +6,7 @@ export type Toast = {
   text: string;
   kind: 'ok' | 'bad';
   action?: { label: string; run: () => void } | undefined;
+  detail?: string | undefined;
 };
 
 @Injectable({ providedIn: 'root' })
@@ -15,9 +16,9 @@ export class Toasts {
 
   readonly current = this.state.asReadonly();
 
-  show(text: string, kind: Toast['kind'] = 'ok', action?: Toast['action']) {
+  show(text: string, kind: Toast['kind'] = 'ok', action?: Toast['action'], detail?: string) {
     clearTimeout(this.timer);
-    this.state.set({ text, kind, action });
+    this.state.set({ text, kind, action, detail });
     this.timer = setTimeout(() => this.close(), VISIBLE_FOR);
   }
 

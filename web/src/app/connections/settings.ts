@@ -12,6 +12,7 @@ import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { Segments } from '../ui/segments';
+import { expiryOf } from './expiry';
 import { FirstSteps } from './first-steps';
 import { type Connection, providers } from './providers';
 
@@ -42,9 +43,9 @@ import { type Connection, providers } from './providers';
                       <span class="label-main">{{ providers[connection.provider].name }}</span>
                       <span class="label-sub">{{ describe(connection) }}</span>
                     </span>
-                    <nx-badge [kind]="connection.account ? 'ok' : 'off'">
-                      {{ connection.account ? 'Conectado' : 'Sin conectar' }}
-                    </nx-badge>
+                    @if (statusOf(connection); as status) {
+                      <nx-badge [kind]="status.kind">{{ status.label }}</nx-badge>
+                    }
                     <nx-icon class="chevron" name="chevron" [size]="18" />
                   </a>
                 </li>
@@ -82,6 +83,13 @@ export class Settings {
 
   constructor() {
     inject(FirstSteps).finish();
+  }
+
+  protected statusOf(connection: Connection) {
+    if (!connection.account) return { kind: 'off', label: 'Sin conectar' } as const;
+    const expiry = expiryOf(connection);
+    if (!expiry || expiry.kind === 'ok') return { kind: 'ok', label: 'Conectado' } as const;
+    return expiry;
   }
 
   protected describe({ provider, account, accounts }: Connection) {

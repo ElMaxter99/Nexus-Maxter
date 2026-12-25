@@ -91,6 +91,8 @@ export function relativeDay(value: string | Date, now = new Date()) {
   return (date.getFullYear() === now.getFullYear() ? day : dayOfAnotherYear).format(date);
 }
 
+export const fullDay = (value: string | Date) => dayOfAnotherYear.format(new Date(value));
+
 /** The day as it goes after a verb: «Cambiada el 12 nov». */
 export function onDay(value: string | Date, now = new Date()) {
   const day = relativeDay(value, now);

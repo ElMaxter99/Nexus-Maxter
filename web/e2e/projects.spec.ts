@@ -187,6 +187,63 @@ test('connects a provider and keeps the ones in use', async ({ nexus, page }) =>
   await expect(title(page, 'Ajustes')).toBeVisible();
 });
 
+test('changes the Vercel token before and after it expires', async ({ nexus, page }) => {
+  await enter(nexus);
+  const connect = (token: string) =>
+    page.evaluate(
+      async (body) =>
+        (
+          await fetch('/api/connections/vercel/token', {
+            method: 'PUT',
+            headers: { 'content-type': 'application/json' },
+            body,
+          })
+        ).status,
+      JSON.stringify({ token }),
+    );
+  expect(await connect('vcp_3')).toBe(200);
+  await page.goto('/settings');
+  await expect(page.getByRole('link', { name: /Vercel/ })).toContainText('Quedan 3 días');
+  await expect(page.getByRole('switch', { name: 'Tokens y conexiones' })).toBeChecked();
+  await nexus.expectAccessible();
+  await page.goto('/projects');
+  await expect(page.getByRole('status').filter({ hasText: 'Token de Vercel' })).toContainText(
+    'Quedan 3 días',
+  );
+  await nexus.expectAccessible();
+
+  expect(await connect('vcp_-1')).toBe(200);
+  await page.goto('/projects');
+  await expect(page.getByRole('alert')).toContainText('Caducado');
+  await nexus.expectAccessible();
+  await page.goto('/connections/vercel');
+  await expect(page.getByText('Caducó')).toBeVisible();
+  await expect(page.getByText('Cambiar proyectos en Vercel')).toHaveCount(0);
+  await nexus.expectAccessible();
+
+  await page.getByRole('link', { name: 'Cambiar token' }).click();
+  await expect(title(page, 'Cambiar token')).toBeVisible();
+  await nexus.expectAccessible();
+  await page.getByLabel('Token de Vercel', { exact: true }).fill('vcp_malo');
+  await button(page, 'Guardar').click();
+  await expect(page.getByText('Vercel no acepta este token')).toBeVisible();
+  await nexus.expectAccessible();
+  await page.getByLabel('Token de Vercel', { exact: true }).fill('vcp_90');
+  await button(page, 'Guardar').click();
+  await expect(title(page, 'Vercel')).toBeVisible();
+  await expect(page.locator('.toast')).toContainText(/Token guardado\s*90 días/);
+  await expect(page.getByText('Quedan', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Cambiar token' })).toBeVisible();
+  await nexus.expectAccessible();
+  await page.goto('/projects');
+  await expect(title(page, 'Proyectos')).toBeVisible();
+  await expect(page.getByText('Token de Vercel')).toHaveCount(0);
+
+  expect(await connect('vcp_eterno')).toBe(200);
+  await page.goto('/connections/vercel');
+  await expect(page.getByText('Nunca')).toBeVisible();
+});
+
 test('does not disconnect what a component uses', async ({ nexus, page }) => {
   await openShop(nexus, page);
   await page.goto('/settings');

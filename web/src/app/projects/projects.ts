@@ -1,5 +1,7 @@
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { expiryOf } from '../connections/expiry';
+import type { Connection } from '../connections/providers';
 import { Api } from '../core/api';
 import { elapsed, plural } from '../core/text';
 import { Page } from '../shell/page';
@@ -41,6 +43,13 @@ import { Refresher } from './refresher';
           [busy]="refresher.pending().size > 0"
           (retry)="retry()"
         />
+        @if (expiring(); as expiry) {
+          <nx-note [kind]="expiry.kind">
+            <span class="label-main">Token de Vercel</span>
+            <span class="label-sub">{{ expiry.label }}</span>
+            <a action class="button" routerLink="/connections/vercel/token">Cambiar</a>
+          </nx-note>
+        }
         @for (approval of approvals(); track approval.id) {
           <nx-note kind="wait">
             <span class="label-main">{{ approval.name }}</span>
@@ -113,6 +122,12 @@ export class Projects {
   private readonly api = inject(Api);
   protected readonly refresher = new Refresher();
   protected readonly projects = createLoader(() => this.api.get<ProjectSummary[]>('/projects'));
+  private readonly connections = createLoader(() => this.api.get<Connection[]>('/connections'));
+  protected readonly expiring = computed(() => {
+    const vercel = this.connections.value()?.find(({ provider }) => provider === 'vercel');
+    const expiry = vercel && expiryOf(vercel);
+    return expiry && expiry.kind !== 'ok' ? expiry : undefined;
+  });
   protected readonly failing = computed(() => {
     const components = (this.projects.value() ?? []).flatMap((project) => project.components);
     const failing = components.filter(({ checkFailure }) => checkFailure);
