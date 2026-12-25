@@ -45,6 +45,7 @@ export const icons = {
   spinner: 'M12 3a9 9 0 109 9',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   usb: 'M8 9h8v12H8zM10 9V3h4v6M12 14v2',
+  triangle: 'M12 5l8 14H4z',
   user: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-5 15-5 16 0',
   users: 'M9 4a4 4 0 100 8 4 4 0 000-8zM2 21c1-5 13-5 14 0M16 4.5a4 4 0 010 7M18 16c2 .5 3.5 2 4 5',
   warning: 'M12 4L2.5 20h19zM12 10v4M12 17h.01',

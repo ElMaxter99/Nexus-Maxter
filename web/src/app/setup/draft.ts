@@ -1,16 +1,20 @@
-import { computed, Injectable, inject, signal } from '@angular/core';
+import { computed, effect, Injectable, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FirstSteps } from '../connections/first-steps';
 import { Api, ApiProblem } from '../core/api';
+import { focusPage } from '../core/focus';
 import { SessionStore } from '../core/session';
 import { createLoader } from '../ui/loader';
+import type { Target } from '../ui/target-icon';
+import { componentTypes } from './component-types';
 import {
   draftSettings,
   EnvironmentForm,
   newEnvironments,
   templateSettings,
 } from './environment-form';
+import { type Outcome, Round } from './round';
 import {
   type EnvironmentWorkflows,
   environmentNames,
@@ -26,8 +30,6 @@ import {
 export type SelfManagedTarget = 'server' | 'mobile';
 export type Review = { inspection: Inspection; preview: Preview };
 
-const targets = ['server', 'vercel', 'render', 'mobile'] as const;
-
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** What has been chosen so far. It outlives each step, so going back loses nothing. */
@@ -35,6 +37,7 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 export class Draft {
   private readonly api = inject(Api);
   private readonly session = inject(SessionStore);
+  private readonly round = inject(Round);
 
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -42,7 +45,26 @@ export class Draft {
 
   readonly projectId = this.route.snapshot.paramMap.get('projectId') ?? '';
   readonly path = `/projects/${this.projectId}/components/new`;
-  readonly target = computed(() => targets.find((target) => target === this.query().get('type')));
+  private readonly asked = computed(
+    () => componentTypes.find(({ target }) => target === this.query().get('type'))?.target,
+  );
+  readonly types = computed(() => {
+    const chosen = this.query().get('types')?.split(',') ?? [this.asked()];
+    return componentTypes.filter(({ target }) => chosen.includes(target));
+  });
+  /** Nothing once it is added: going back in the browser must not add it again. */
+  readonly target = computed(() => {
+    const asked = this.asked();
+    return asked && !untracked(() => this.round.isAdded(asked)) ? asked : undefined;
+  });
+  readonly next = computed(() =>
+    this.types().find(({ target }) => target !== this.target() && !this.round.outcomes()[target]),
+  );
+  readonly finished = computed(
+    () =>
+      this.query().has('done') && this.types().some(({ target }) => this.round.outcomes()[target]),
+  );
+  private startedTarget: Target | undefined;
   readonly step = computed(() => {
     const asked = Number(this.query().get('step') ?? 1);
     return Math.min(asked, this.furthestStep());
@@ -120,8 +142,14 @@ export class Draft {
   );
 
   constructor() {
+    if (!this.query().has('types')) this.round.clear();
+    this.startedTarget = this.target();
     const kept = inject(FirstSteps).takeRepository();
     if (kept) this.choose(kept);
+    effect(() => {
+      const target = this.target();
+      if (target && target !== this.startedTarget) untracked(() => this.startOver(target));
+    });
   }
 
   private furthestStep() {
@@ -139,8 +167,58 @@ export class Draft {
   });
 
   open(step: number) {
-    const queryParams = { type: this.target(), step };
-    return this.router.navigate([this.path], { queryParams });
+    const target = this.target();
+    if (!target) return;
+    return this.router.navigate([this.path], { queryParams: this.queryFor(target, step) });
+  }
+
+  listQuery(types = this.types().map(({ target }) => target)): Record<string, string> {
+    return types.length ? { types: types.join() } : {};
+  }
+
+  queryFor(
+    type: Target,
+    step = 1,
+    types = this.types().map(({ target }) => target),
+  ): Record<string, string> {
+    return {
+      ...(types.some((other) => other !== type) && { types: types.join() }),
+      type,
+      ...(step > 1 && { step: String(step) }),
+    };
+  }
+
+  /** Notes how the current component ended and goes on to the next one or to the summary. */
+  async settle(outcome: Outcome) {
+    const target = this.target();
+    if (!target) return;
+    const next = this.next();
+    this.round.settle(target, outcome);
+    this.startedTarget = undefined;
+    const queryParams = next ? this.queryFor(next.target) : { ...this.listQuery(), done: 'true' };
+    await this.router.navigate([this.path], { queryParams });
+    focusPage();
+    await this.project.load();
+  }
+
+  skip(problem: string, name = this.name().trim()) {
+    return this.settle({ state: 'failed', name, problem, repository: this.repository() });
+  }
+
+  startRound() {
+    this.round.clear();
+    this.startedTarget = undefined;
+  }
+
+  private startOver(target: Target) {
+    this.startedTarget = target;
+    this.repository.set(undefined);
+    this.name.set('');
+    this.environments.set([]);
+    this.ios.set(true);
+    this.forgetReview();
+    const previous = this.round.outcomes()[target];
+    if (previous?.state === 'failed' && previous.repository) this.choose(previous.repository);
   }
 
   choose(repository: Repository) {

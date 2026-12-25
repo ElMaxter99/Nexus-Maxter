@@ -8,10 +8,8 @@ import { Disconnected } from './disconnected';
 import { Draft } from './draft';
 import { GitHubAccess } from './github-access';
 import { isDisconnected, providerText } from './provider-text';
-import { shortName } from './setup';
+import { ownerOf, repositoryDetail, shortName } from './setup';
 import { SetupStep } from './setup-step';
-
-const ownerOf = (repository: string) => repository.split('/')[0] ?? '';
 
 @Component({
   selector: 'nx-choose-repository',
@@ -35,7 +33,7 @@ const ownerOf = (repository: string) => repository.split('/')[0] ?? '';
                   group="repository"
                   icon="git"
                   [label]="shortName(repository.name)"
-                  [detail]="detailOf(repository)"
+                  [detail]="repositoryDetail(repository)"
                   [checked]="repository.name === draft.repository()?.name"
                   (chosen)="draft.choose(repository)"
                 />
@@ -81,6 +79,7 @@ export class ChooseRepository {
   protected readonly owner = signal('');
   protected readonly search = signal('');
   protected readonly shortName = shortName;
+  protected readonly repositoryDetail = repositoryDetail;
   protected readonly providerText = providerText;
   protected readonly isDisconnected = isDisconnected;
 
@@ -98,8 +97,4 @@ export class ChooseRepository {
         (!this.owner() || ownerOf(name) === this.owner()) && name.toLowerCase().includes(search),
     );
   });
-
-  protected detailOf(repository: { name: string; private: boolean }) {
-    return `${ownerOf(repository.name)} · ${repository.private ? 'Privado' : 'Público'}`;
-  }
 }

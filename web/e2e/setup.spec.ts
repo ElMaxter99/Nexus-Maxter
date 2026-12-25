@@ -60,11 +60,13 @@ test('sets up a server from the template', async ({ page, nexus }) => {
   await enter(nexus);
   const api = await SetupApi.start(page);
   await page.goto(wizard);
-  await expect(page.getByRole('link', { name: /Servidor con Docker/ })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /Servidor con Docker/ })).toBeVisible();
+  await expect(page.locator('.skeleton')).toHaveCount(0);
   await nexus.expectAccessible();
   await look(page, '01-tipo');
 
-  await page.getByRole('link', { name: /Servidor con Docker/ }).click();
+  await page.getByRole('checkbox', { name: /Servidor con Docker/ }).check();
+  await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
   await page.getByLabel('Repositorio', { exact: true }).first().fill('api');
   await expect(page.getByRole('radio')).toHaveCount(1);
@@ -114,9 +116,8 @@ test('sets up a server from the template', async ({ page, nexus }) => {
   expect(JSON.stringify(api.requests)).not.toContain('CLAVE=');
 
   await page.getByRole('button', { name: 'Crear PR' }).click();
-  await expect(page.getByRole('heading', { name: 'PR abierta' })).toBeVisible();
-  await expect(page.getByText('#24 · 2 archivos')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Ver PR en GitHub' })).toHaveAttribute(
+  await expect(page.getByRole('heading', { name: 'Componente añadido' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver PR de tienda-api' })).toHaveAttribute(
     'href',
     'https://github.com/acme/tienda-api/pull/24',
   );
@@ -161,7 +162,7 @@ test('keeps the workflows a repository already has', async ({ page, nexus }) => 
   await nexus.expectAccessible();
   await look(page, '10-secretos-actuales');
   await page.getByRole('button', { name: 'Añadir', exact: true }).click();
-  await expect(page.getByText('tienda-api añadido')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Componente añadido' })).toBeVisible();
 
   const [component] = api.sent('POST /projects/p1/components');
   expect(component).not.toHaveProperty('templateSettings');
@@ -307,7 +308,7 @@ test('adds a mobile app', async ({ page, nexus }) => {
   await look(page, '21-movil');
   await next(page);
   await page.getByRole('button', { name: 'Crear PR' }).click();
-  await expect(page.getByRole('heading', { name: 'PR abierta' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Componente añadido' })).toBeVisible();
   expect(api.sent('POST /setup/pull-request')[0]).toMatchObject({
     template: 'mobile',
     settings: { ios: false, environments: { pre: { script: 'build:pre' } } },
@@ -323,7 +324,7 @@ test('adds a Vercel project', async ({ page, nexus }) => {
   await nexus.expectAccessible();
   await look(page, '22-vercel');
   await page.getByRole('button', { name: 'Añadir' }).click();
-  await expect(page.getByText('tienda-web añadido')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Componente añadido' })).toBeVisible();
   expect(api.sent('POST /projects/p1/components')).toEqual([
     {
       target: 'vercel',
@@ -455,4 +456,175 @@ test('offers the newer workflows in the settings of a component', async ({ page,
   await look(page, '27-ajustes');
   await workflows.click();
   await expect(page.getByRole('heading', { name: 'Actualizar workflows' })).toBeVisible();
+});
+
+const accounts = (...providers: string[]) =>
+  ['github', 'vercel', 'render', 'npm'].map((provider) => ({
+    provider,
+    account: providers.includes(provider) ? 'acme' : null,
+  }));
+
+const type = (page: Page, name: RegExp) => page.getByRole('checkbox', { name });
+const queue = (page: Page) => page.getByRole('list', { name: 'Componentes' });
+
+test('adds several components one after another', async ({ page, nexus }) => {
+  await enter(nexus);
+  const api = await SetupApi.start(page, {
+    'POST /setup/preview': { ...preview, secrets: [] },
+    'GET /connections/npm/packages': ['@acme/precios', '@acme/textos'],
+  });
+  await page.goto(wizard);
+  await expect(page.getByRole('button', { name: 'Continuar' })).toBeDisabled();
+  await type(page, /Servidor/).check();
+  await type(page, /App móvil/).check();
+  await type(page, /Web/).check();
+  await type(page, /Librerías/).check();
+  await type(page, /App móvil/).uncheck();
+  await nexus.expectAccessible();
+  await look(page, '30-varios');
+  await page.getByRole('button', { name: 'Continuar con 3' }).click();
+
+  await expect(queue(page).getByRole('listitem')).toHaveText([/Servidor/, /Web/, /Librerías/]);
+  await expect(queue(page).locator('[aria-current="step"]')).toHaveText('Servidor');
+  await page.getByRole('radio', { name: /tienda-api/ }).check({ force: true });
+  await look(page, '31-cola');
+  await next(page);
+  await next(page);
+  await next(page);
+  await page.getByRole('button', { name: 'Crear PR' }).click();
+
+  await expect(queue(page).locator('[aria-current="step"]')).toHaveText('Web');
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await expect(queue(page).getByText('Servidor')).toContainText('Añadido');
+  await expect(page.getByRole('radio', { name: /tienda-web/ })).toBeChecked();
+  await page
+    .getByRole('link', { name: /^(Tipo de componente|Volver)$/ })
+    .filter({ visible: true })
+    .click();
+  await expect(type(page, /Servidor/)).toHaveCount(0);
+  await expect(type(page, /Web/)).toBeChecked();
+  await nexus.expectAccessible();
+  await look(page, '32-de-vuelta');
+  await page.getByRole('button', { name: 'Continuar con 2' }).click();
+  await next(page);
+  await page.getByRole('button', { name: 'Añadir', exact: true }).click();
+  await page.getByRole('button', { name: 'Añadir 2' }).click();
+
+  await expect(page.getByRole('heading', { name: '3 componentes añadidos' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver PR de tienda-api' })).toBeVisible();
+  await expect(page.getByText('2 librerías', { exact: true })).toBeVisible();
+  await nexus.expectAccessible();
+  await look(page, '33-resumen');
+  expect(api.sent('POST /projects/p1/components').map(({ target }) => target)).toEqual([
+    'server',
+    'vercel',
+    'npm',
+    'npm',
+  ]);
+
+  await page.goBack();
+  await expect(page.getByText('Añadido', { exact: true })).toHaveCount(3);
+  await page.goForward();
+  await page.getByRole('link', { name: 'Añadir más' }).click();
+  await expect(type(page, /./)).toHaveCount(5);
+  await expect(type(page, /Servidor/)).not.toBeChecked();
+});
+
+test('goes on with the next component when one fails', async ({ page, nexus }) => {
+  await enter(nexus);
+  const api = await SetupApi.start(page, {
+    'POST /setup/preview': { ...preview, secrets: [] },
+    'POST /setup/branch': failure('providerRejected', { reason: 'permissions' }),
+  });
+  await page.goto(`${wizard}?types=server,render&type=server`);
+  await page.getByRole('radio', { name: /tienda-api/ }).check({ force: true });
+  await next(page);
+  await next(page);
+  await next(page);
+  await page.getByRole('button', { name: 'Crear PR' }).click();
+  await expect(page.getByText('Falta permiso para escribir en el repositorio')).toBeVisible();
+  await expect(queue(page).getByText('Servidor')).toContainText('Falla');
+  await nexus.expectAccessible();
+  await look(page, '34-falla');
+  await page.getByRole('button', { name: 'Seguir con Backend' }).click();
+  await page.getByRole('button', { name: 'Añadir', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '1 de 2 añadidos' })).toBeVisible();
+  await expect(page.getByText('Falta permiso', { exact: true })).toBeVisible();
+  await nexus.expectAccessible();
+  await look(page, '35-resumen-con-fallo');
+
+  await page.reload();
+  api.answer('POST /setup/branch', { branch: 'nexus/setup', files: 2 });
+  await page.getByRole('link', { name: 'Reintentar tienda-api' }).click();
+  await expect(page.getByRole('radio', { name: /tienda-api/ })).toBeChecked();
+  await next(page);
+  await next(page);
+  await next(page);
+  await page.getByRole('button', { name: 'Crear PR' }).click();
+  await expect(page.getByRole('heading', { name: '2 componentes añadidos' })).toBeVisible();
+});
+
+test('does not offer the types whose account is not connected', async ({ page, nexus }) => {
+  await enter(nexus);
+  const api = await SetupApi.start(page, { 'GET /connections': accounts('github') });
+  await page.goto(wizard);
+  await expect(page.getByText('Vercel sin conectar')).toBeVisible();
+  await expect(page.getByText('Render sin conectar')).toBeVisible();
+  await expect(type(page, /./)).toHaveCount(3);
+  await nexus.expectAccessible();
+  await look(page, '36-sin-conectar');
+  api.answer('GET /connections', failure('providerRejected'));
+  await page.reload();
+  await expect(type(page, /./)).toHaveCount(5);
+});
+
+test('puts first the repositories linked to Vercel', async ({ page, nexus }) => {
+  await enter(nexus);
+  const projects = 'GET /connections/vercel/projects';
+  const repository = (name: string) => ({ name, private: true, defaultBranch: 'main' });
+  const api = await SetupApi.start(page, {
+    [projects]: 'pending',
+    'GET /connections/github/repositories': [
+      ...Array.from({ length: 30 }, (_, index) => repository(`acme/servicio-${index + 1}`)),
+      repository('acme/tienda-web'),
+    ],
+  });
+  await page.goto(`${wizard}?type=vercel`);
+  await expect(page.locator('.skeleton').first()).toBeVisible();
+  await look(page, '37-web-cargando');
+
+  api.answer(projects, [
+    { id: 'v1', name: 'escaparate', repository: 'Acme/Tienda-Web', productionBranch: 'main' },
+    { id: 'v2', name: 'suelto', repository: null, productionBranch: null },
+  ]);
+  await page.reload();
+  const radios = page.getByRole('radio');
+  await expect(radios).toHaveCount(4);
+  await expect(radios.first()).toHaveAccessibleName(/tienda-web escaparate/);
+  await expect(radios.first()).toBeChecked();
+  await nexus.expectAccessible();
+  await look(page, '38-web-enlazados');
+  await page.getByRole('button', { name: 'Mostrar más' }).click();
+  await expect(radios).toHaveCount(24);
+
+  const search = page.getByLabel('Repositorio', { exact: true }).first();
+  await search.fill('escapa');
+  await expect(radios).toHaveCount(1);
+  await search.fill('servicio-30');
+  await expect(page.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
+  await search.fill('nada');
+  await expect(page.getByRole('heading', { name: 'Sin resultados' })).toBeVisible();
+  await look(page, '39-web-sin-resultados');
+  await page.getByRole('button', { name: 'Borrar búsqueda' }).click();
+  await expect(page.getByRole('button', { name: 'Siguiente' })).toBeEnabled();
+
+  api.answer(projects, failure('providerRejected'));
+  await page.reload();
+  await expect(page.getByText('Vercel no responde')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Repositorios' })).toBeVisible();
+  await nexus.expectAccessible();
+  await look(page, '40-web-vercel-no-responde');
+  api.answer(projects, []);
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(page.getByRole('heading', { name: 'Otros repositorios' })).toBeVisible();
 });

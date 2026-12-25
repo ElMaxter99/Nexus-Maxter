@@ -1,4 +1,5 @@
-import type { Routes, UrlSegment } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, type Routes, type UrlSegment } from '@angular/router';
 import { isProvider } from './connections/providers';
 import { goHome, inStage, signedInFirst, signedOut } from './core/guards';
 
@@ -334,9 +335,13 @@ export const routes: Routes = [
           },
           {
             path: 'projects/:projectId/libraries/new',
-            title: 'Añadir componente',
-            loadComponent: () =>
-              import('./projects/add-libraries').then((file) => file.AddLibraries),
+            redirectTo: ({ params }) =>
+              inject(Router).createUrlTree(
+                ['/projects', params['projectId'], 'components', 'new'],
+                {
+                  queryParams: { type: 'npm' },
+                },
+              ),
           },
           {
             path: 'libraries',

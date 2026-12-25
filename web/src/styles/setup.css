@@ -1,5 +1,8 @@
 nx-choose-target,
 nx-choose-repository,
+nx-choose-linked-repository,
+nx-add-libraries,
+nx-round-summary,
 nx-choose-provider,
 nx-choose-provider > form,
 nx-review-repository,
@@ -11,6 +14,138 @@ nx-creating,
 nx-disconnected,
 nx-pull-request-opened {
   display: contents;
+}
+
+nx-component-queue:empty {
+  display: none;
+}
+
+.queue {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+}
+
+.queue li {
+  height: 32px;
+  padding: 0 12px 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background-color var(--fast),
+    color var(--fast);
+}
+
+.queue .added {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.queue .current {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.queue .failed {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+.queue .pending {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+.selectable {
+  cursor: pointer;
+}
+
+.selectable:has(:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.selectable:has(:checked) .tile {
+  background: var(--surface);
+}
+
+.option.locked {
+  border: 1px dashed var(--border-strong);
+  background: var(--background);
+  color: var(--text-muted);
+}
+
+.option.locked .tile {
+  background: var(--sunken);
+  color: var(--text-muted);
+}
+
+.repositories {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.section-head,
+.creating-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+:is(.section-head, .creating-head) span {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.creating-head h2 {
+  overflow-wrap: anywhere;
+}
+
+.creating .progress span {
+  background: var(--accent);
+}
+
+.creating .checks {
+  padding: 0;
+  border: 0;
+}
+
+.button.more {
+  align-self: flex-start;
+}
+
+.choice .label-sub nx-icon {
+  margin-right: 6px;
+  display: inline-flex;
+  vertical-align: -1px;
+}
+
+.round-result {
+  padding: 20px 0 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.round-result h2 {
+  font-size: 20px;
 }
 
 nx-setup-step .page-body > .steps {
@@ -181,6 +316,14 @@ nx-github-access {
 }
 
 @media (min-width: 768px) {
+  nx-component-queue {
+    order: -2;
+  }
+
+  .round-result {
+    align-items: flex-start;
+  }
+
   .step-names {
     display: flex !important;
     flex-wrap: wrap;

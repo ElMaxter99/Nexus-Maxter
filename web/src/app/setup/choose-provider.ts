@@ -1,9 +1,7 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { Router } from '@angular/router';
 import { Attempt } from '../access/attempt';
 import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
-import { Toasts } from '../core/toasts';
 import { EnvironmentTag } from '../ui/environment-tag';
 import { Field } from '../ui/field';
 import { Icon } from '../ui/icon';
@@ -60,6 +58,7 @@ const texts = {
         [step]="provider() === 'vercel' ? 2 : 1"
         [total]="provider() === 'vercel' ? 2 : 1"
         [locked]="attempt.busy()"
+        [failing]="!!failure()"
       >
         @if (resources.failure(); as failure) {
           @if (isDisconnected(failure)) {
@@ -155,8 +154,8 @@ const texts = {
           }
         }
         @if (!resources.failure() && resources.value()?.length !== 0) {
+          <ng-container ngProjectAs="[foot]">
           <button
-            foot
             nxSubmit
             busyLabel="Añadiendo"
             [busy]="attempt.busy()"
@@ -164,6 +163,19 @@ const texts = {
           >
             Añadir
           </button>
+          @if (failure(); as problem) {
+            @if (draft.next(); as next) {
+              <button
+                class="button"
+                type="button"
+                [disabled]="attempt.busy()"
+                (click)="draft.skip(problem, name().trim())"
+              >
+                Seguir con {{ next.short }}
+              </button>
+            }
+          }
+          </ng-container>
         }
       </nx-setup-step>
     </form>
@@ -171,8 +183,6 @@ const texts = {
 })
 export class ChooseProvider {
   private readonly api = inject(Api);
-  private readonly router = inject(Router);
-  private readonly toasts = inject(Toasts);
   private readonly confirmation = inject(Confirmation);
   protected readonly draft = inject(Draft);
   readonly provider = input.required<'vercel' | 'render'>();
@@ -268,8 +278,7 @@ export class ChooseProvider {
       }
     });
     if (!added || !confirmed) return;
-    await this.router.navigateByUrl(`/projects/${this.draft.projectId}`);
-    this.toasts.show(`${name} añadido`);
+    await this.draft.settle({ state: 'added', name });
   }
 
   /** Without them «Resto de ramas» still works, so a failure is not worth stopping for. */
