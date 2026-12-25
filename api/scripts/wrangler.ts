@@ -1,4 +1,5 @@
-import { type SpawnSyncReturns, spawnSync } from 'node:child_process';
+import { type SpawnSyncReturns, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
@@ -10,16 +11,33 @@ const wranglerPath = join(
   'bin/wrangler.js',
 );
 
+const wranglerOptions = () => ({
+  cwd: apiDirectory,
+  env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+});
+
 export function runWrangler(
   args: string[],
-  { input, interactive = false }: { input?: string; interactive?: boolean } = {},
+  { input = '' }: { input?: string } = {},
 ): SpawnSyncReturns<string> {
   return spawnSync(process.execPath, [wranglerPath, ...args], {
-    cwd: apiDirectory,
+    ...wranglerOptions(),
     encoding: 'utf8',
-    env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
-    ...(interactive ? { stdio: 'inherit' as const } : { input: input ?? '' }),
+    input,
   });
+}
+
+/** Gives every piece of output while the command is still running. */
+export async function followWrangler(args: string[], onOutput: (text: string) => void) {
+  const child = spawn(process.execPath, [wranglerPath, ...args], {
+    ...wranglerOptions(),
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.setEncoding('utf8').on('data', onOutput);
+  }
+  const [status] = await once(child, 'close');
+  return status as number | null;
 }
 
 export function wrangler(args: string[], input?: string): string {

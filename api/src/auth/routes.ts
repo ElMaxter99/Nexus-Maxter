@@ -195,7 +195,9 @@ export function authRoutes(services: Services) {
     return context.json({ stage });
   });
 
-  routes.put('/password', requireStage(services, 'setup', 'newPassword'), async (context) => {
+  const choosesPassword = requireStage(services, 'setup', 'newPassword', 'changePassword');
+
+  routes.put('/password', choosesPassword, async (context) => {
     const session = context.get('session');
     const password = await readBody(context, newPassword);
     if (session.stage === 'newPassword') {
@@ -203,6 +205,12 @@ export function authRoutes(services: Services) {
       await closeSessions(services, session.userId);
       forgetCookie(context);
       return context.body(null, 204);
+    }
+    if (session.stage === 'changePassword') {
+      await savePassword(services, session.userId, password, { resetByEmail: false });
+      await closeSessions(services, session.userId, session.id);
+      await advanceSession(services, context, session, 'active');
+      return context.json({ stage: 'active' });
     }
     if (await hasPassword(database, session.userId)) throw new Problem('alreadyDone');
     await savePassword(services, session.userId, password, { resetByEmail: false });
@@ -235,7 +243,7 @@ export function authRoutes(services: Services) {
     const refreshed = await findUser(database, session.user.username);
     if (!refreshed) throw new Problem('signedOut');
     const stage = await stageAfterSecondFactor(database, refreshed.user);
-    if (stage === 'active') await advanceSession(services, context, session, stage);
+    if (stage !== 'setup') await advanceSession(services, context, session, stage);
     return stage;
   }
 

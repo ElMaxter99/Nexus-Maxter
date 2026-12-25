@@ -205,7 +205,7 @@ test('signs in on the phone before approving', async ({ nexus, openComputer, pag
   await page.getByLabel('Usuario o correo').fill(username);
   await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
   await button(page, 'Entrar').click();
-  await page.getByLabel('Código').fill(await nexus.authenticator(secret));
+  await page.getByRole('textbox', { name: 'Código' }).fill(await nexus.authenticator(secret));
   await button(page, 'Entrar').click();
   await expect(heading(page, /^¿Entrar en .+\?$/)).toBeVisible();
 

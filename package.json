@@ -10,8 +10,9 @@
     "web"
   ],
   "scripts": {
-    "setup": "npm ci --no-audit --no-fund && tsx api/scripts/setup/index.ts",
+    "setup": "npm ci --no-audit --no-fund --loglevel=error && tsx api/scripts/setup/index.ts",
     "setup:check": "tsx api/scripts/setup/index.ts --check",
+    "setup:token": "tsx api/scripts/setup/index.ts --token",
     "lint": "biome check api web package.json biome.json",
     "typecheck": "npm run typecheck -w api && npm run typecheck -w web",
     "test": "npm test -w api && npm test -w web",

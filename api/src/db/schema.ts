@@ -32,7 +32,13 @@ export const phoneAccessStatuses = [
   'rejected',
   'mismatched',
 ] as const;
-export const sessionStages = ['secondFactor', 'setup', 'newPassword', 'active'] as const;
+export const sessionStages = [
+  'secondFactor',
+  'setup',
+  'newPassword',
+  'changePassword',
+  'active',
+] as const;
 export const codePurposes = ['access', 'secondFactor', 'recovery'] as const;
 export const mailProviders = ['resend', 'smtp'] as const;
 export const environmentNames = ['pre', 'pro'] as const;
@@ -76,6 +82,8 @@ export const passwords = sqliteTable('passwords', {
   salt: text('salt').notNull(),
   verifier: text('verifier').notNull(),
   resetByEmail: integer('reset_by_email', { mode: 'boolean' }).notNull(),
+  mustChange: integer('must_change', { mode: 'boolean' }).notNull().default(false),
+  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
 });
 
