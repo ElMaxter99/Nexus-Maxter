@@ -1,9 +1,9 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Attempt } from '../access/attempt';
 import { Api } from '../core/api';
 import { Toasts } from '../core/toasts';
-import { Page } from '../shell/page';
+import { type BackLink, Page } from '../shell/page';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
@@ -28,10 +28,11 @@ const optionsOf = (values: string[], current: string) => [
 ];
 
 @Component({
+  selector: 'nx-version-settings',
   imports: [Icon, LoadError, Note, Page, SelectField, SubmitButton],
   template: `
     <form (submit)="$event.preventDefault(); save()">
-      <nx-page heading="Versiones" [back]="back()" [task]="true">
+      <nx-page [heading]="creates() ? 'Crear versión' : 'Versiones'" [back]="back()" [task]="true">
         @if (settings(); as current) {
           @if (attempt.notice(); as notice) {
             <nx-note [kind]="notice.kind">{{ notice.text }}</nx-note>
@@ -138,7 +139,7 @@ const optionsOf = (values: string[], current: string) => [
               [busy]="attempt.busy()"
               [disabled]="!current.workflow"
             >
-              Guardar
+              {{ creates() ? 'Guardar y ensayar' : 'Guardar' }}
             </button>
           </ng-container>
         }
@@ -151,6 +152,9 @@ export class VersionSettingsPage {
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
   readonly id = input.required<string>();
+  /** Where to go back to when it is the first step of creating a version. */
+  readonly creates = input<BackLink>();
+  readonly saved = output();
 
   protected readonly attempt = new Attempt();
   protected readonly adding = signal(false);
@@ -160,10 +164,9 @@ export class VersionSettingsPage {
     this.settings.set(choices.settings);
     return choices;
   });
-  protected readonly back = computed(() => ({
-    path: `/components/${this.id()}/settings`,
-    label: 'Ajustes',
-  }));
+  protected readonly back = computed(
+    () => this.creates() ?? { path: `/components/${this.id()}/settings`, label: 'Ajustes' },
+  );
   protected readonly manifests = computed(() =>
     optionsOf(this.choices.value()?.manifests ?? [], this.settings()?.manifest ?? ''),
   );
@@ -211,6 +214,7 @@ export class VersionSettingsPage {
   protected save() {
     return this.attempt.run(async () => {
       await this.api.put(this.path(), this.settings());
+      if (this.creates()) return this.saved.emit();
       this.toasts.show('Versiones guardadas');
       await this.router.navigateByUrl(this.back().path);
     });

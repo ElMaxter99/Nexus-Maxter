@@ -3,12 +3,14 @@ import { RouterLink } from '@angular/router';
 import { relativeTime } from '../core/text';
 import { Badge } from '../ui/badge';
 import { EnvironmentTag } from '../ui/environment-tag';
+import type { IconName } from '../ui/icons';
 import { TargetIcon } from '../ui/target-icon';
 import {
   type ComponentDetails,
   deployedLabel,
   hasFailedCheck,
   lastCheck,
+  type StateBadge,
   stateBadge,
   targetNames,
 } from './project-details';
@@ -26,7 +28,7 @@ import {
       @if (checking() && !checkedAt()) {
         <span class="skeleton pill"></span>
       } @else {
-        <nx-badge [kind]="badge().kind">{{ badge().label }}</nx-badge>
+        <nx-badge [kind]="badge().kind" [icon]="badge().icon">{{ badge().label }}</nx-badge>
       }
       @if (versions().length) {
         <span class="version-pairs">
@@ -44,11 +46,18 @@ import {
 export class ComponentRow {
   readonly component = input.required<ComponentDetails>();
   readonly checking = input(false);
+  readonly prepared = input<string>();
   protected readonly checkedAt = computed(() => lastCheck(this.component()));
   private readonly failed = computed(() => hasFailedCheck(this.component()));
-  protected readonly badge = computed(() =>
-    this.failed() ? stateBadge({ kind: 'unknown' }) : stateBadge(this.component().state),
-  );
+  protected readonly badge = computed((): StateBadge & { icon?: IconName } => {
+    if (this.failed()) return stateBadge({ kind: 'unknown' });
+    const { state } = this.component();
+    const urgent = ['running', 'failed', 'awaitingApproval'].includes(state.kind);
+    const prepared = this.prepared();
+    return prepared && !urgent
+      ? { kind: 'wait', label: `${prepared} lista`, icon: 'tag' }
+      : stateBadge(state);
+  });
   protected readonly detail = computed(() => {
     const checkedAt = this.checkedAt();
     if (!this.failed() || !checkedAt) return targetNames[this.component().target];

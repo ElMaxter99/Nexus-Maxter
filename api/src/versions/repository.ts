@@ -88,19 +88,24 @@ function versionIn(content: string) {
   }
 }
 
-export async function listManifests(token: string, repository: string, branch: string) {
+export async function listFiles(token: string, repository: string, ref: string) {
   const { tree } = await read(
     await request(
       token,
       'GET',
-      `/repos/${repository}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+      `/repos/${repository}/git/trees/${encodeURIComponent(ref)}?recursive=1`,
     ),
     z.object({ tree: z.array(z.object({ path: z.string(), type: z.string() })) }),
   );
   return tree
-    .filter(({ path, type }) => type === 'blob' && /(^|\/)package\.json$/.test(path))
-    .map(({ path }) => path)
-    .filter((path) => !path.includes('node_modules/'))
+    .filter(({ path, type }) => type === 'blob' && !path.includes('node_modules/'))
+    .map(({ path }) => path);
+}
+
+export async function listManifests(token: string, repository: string, branch: string) {
+  const files = await listFiles(token, repository, branch);
+  return files
+    .filter((path) => /(^|\/)package\.json$/.test(path))
     .sort((one, other) => one.split('/').length - other.split('/').length);
 }
 

@@ -13,7 +13,7 @@ import {
 import { requireProConfirmation } from '../operations/routes';
 import type { Services } from '../services';
 import { advanceVersion, createVersion, describeVersion } from './creation';
-import { describeNext, startRehearsal } from './rehearsal';
+import { describeNext, listPrepared, startRehearsal } from './rehearsal';
 import { describeSettings, findSettings, saveSettings, settingsChanges } from './settings';
 
 const rehearsal = z.object({ level: z.enum(levels).default('minor') });
@@ -57,6 +57,18 @@ export function componentVersionRoutes(services: Services) {
     const { level } = await readBody(context, rehearsal);
     const { id, choices } = await startRehearsal(services, userId, context.req.param('id'), level);
     return context.json({ ...(await describeVersion(services, userId, id)), choices }, 201);
+  });
+
+  return routes;
+}
+
+export function projectVersionRoutes(services: Services) {
+  const routes = new Hono<SessionVariables>();
+  routes.use(requireStage(services, 'active'), requireRole('user'));
+
+  routes.get('/:id/versions', async (context) => {
+    const { userId } = context.get('session');
+    return context.json(await listPrepared(services, userId, context.req.param('id')));
   });
 
   return routes;

@@ -362,22 +362,85 @@ test('has nothing to create without changes', async ({ nexus, page }) => {
   await nexus.expectAccessible();
 });
 
+test('configures the versions the first time and goes on to the rehearsal', async ({
+  nexus,
+  page,
+}) => {
+  const sent: unknown[] = [];
+  const answers = await answer(nexus, {
+    'GET /components/api/version': null,
+    'GET /components/api/version/settings': { ...settings, saved: false },
+    'GET /components/api/pending': next().commits,
+    'POST /components/api/version/rehearsals': { code: 'notSupported', reason: 'settings' },
+    'PUT /components/api/version/settings': (request: Request) => {
+      sent.push(request.postDataJSON());
+      answers['POST /components/api/version/rehearsals'] = version();
+      return {};
+    },
+  });
+  await page.goto('/components/api');
+  await expect(page.getByRole('heading', { name: '2 cambios sin desplegar' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Desplegar' })).toHaveCount(2);
+  await nexus.expectAccessible();
+  await page.getByRole('link', { name: 'Crear versión' }).filter({ visible: true }).click();
+
+  await expect(page.getByLabel('Se publica en')).toHaveValue('main');
+  await expect(page.getByRole('heading', { name: 'Crear versión' })).toBeVisible();
+  await nexus.expectAccessible();
+  await page.getByRole('button', { name: 'Guardar y ensayar' }).click();
+  await expect(page.getByLabel('Escribe PRO')).toBeEnabled();
+  expect(sent).toEqual([settings.settings]);
+});
+
+test('brings the number of Android and iOS up to date', async ({ nexus, page }) => {
+  const native = (status: string) => ({
+    name: 'native',
+    status,
+    blocking: false,
+    platforms: ['android', 'ios'],
+  });
+  const answers = await answer(nexus, {
+    'POST /components/api/version/rehearsals': version({
+      checks: [native('none'), ...checks()],
+      merges: [],
+    }),
+  });
+  await page.goto('/components/api/versions/new');
+  await expect(page.getByText('Subir Android e iOS a 1.3.0')).toBeVisible();
+  await expect(page.getByLabel('Escribe PRO')).toBeEnabled();
+  await nexus.expectAccessible();
+  answers['POST /components/api/version/rehearsals'] = version({
+    checks: [native('passed'), ...checks()],
+  });
+  await page.reload();
+  await expect(page.getByText('Versión 1.3.0 en Android e iOS')).toBeVisible();
+});
+
+test('says in the project which versions are ready', async ({ nexus, page }) => {
+  const other = { ...component, id: 'worker', name: 'tienda-worker', state: { kind: 'failed' } };
+  await page.route('**/api/projects/shop', (route) =>
+    route.fulfill({ json: { id: 'shop', name: 'Tienda', components: [component, other] } }),
+  );
+  await page.route('**/api/projects/shop/versions', (route) =>
+    route.fulfill({ json: { api: 'v1.3.0', worker: 'v2.0.0' } }),
+  );
+  await page.goto('/projects/shop');
+  await expect(page.getByRole('link', { name: /tienda-api.*v1\.3\.0 lista/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /tienda-worker.*Fallo/ })).toBeVisible();
+  await nexus.expectAccessible();
+});
+
 test('configures how versions are created', async ({ nexus, page }) => {
   const sent: unknown[] = [];
   const answers = await answer(nexus, {
     'GET /components/api/version': null,
     'GET /components/api/version/summary': null,
-    'POST /components/api/version/rehearsals': { code: 'notSupported', reason: 'settings' },
     'PUT /components/api/version/settings': (request: Request) => {
       sent.push(request.postDataJSON());
       answers['GET /components/api/version/summary'] = request.postDataJSON();
       return {};
     },
   });
-  await page.goto('/components/api');
-  await expect(page.getByRole('link', { name: 'Desplegar' })).toHaveCount(2);
-  await page.goto('/components/api/versions/new');
-  await expect(page.getByRole('heading', { name: 'Versiones sin configurar' })).toBeVisible();
   await page.goto('/components/api/settings');
   await page.getByRole('link', { name: 'Sin configurar' }).click();
 

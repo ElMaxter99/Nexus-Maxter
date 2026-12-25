@@ -29,9 +29,10 @@ export type Merge = {
 };
 
 export type VersionCheck = {
-  name: 'package' | 'tag' | 'ci' | 'tagWorkflow';
+  name: 'package' | 'native' | 'tag' | 'ci' | 'tagWorkflow';
   status: CheckStatus;
   blocking: Check['blocking'];
+  platforms?: ('android' | 'ios')[];
 };
 
 export type Version = {
@@ -58,12 +59,20 @@ export type Rehearsal = Version & { choices: Record<Level, string> | null };
 
 const numberOf = (tag: string) => tag.replace(/^v/, '');
 
-export function versionCheckText({ name, status }: VersionCheck, tag: string) {
+const platformNames = { android: 'Android', ios: 'iOS' };
+
+export function versionCheckText({ name, status, platforms = [] }: VersionCheck, tag: string) {
   switch (name) {
     case 'package':
       return status === 'passed'
         ? `Versión ${numberOf(tag)} en package.json`
         : `Subir package.json a ${numberOf(tag)}`;
+    case 'native': {
+      const projects = listNames(platforms.map((platform) => platformNames[platform]));
+      return status === 'passed'
+        ? `Versión ${numberOf(tag)} en ${projects}`
+        : `Subir ${projects} a ${numberOf(tag)}`;
+    }
     case 'tag':
       return status === 'passed' ? `Tag ${tag} libre` : `Tag ${tag} ya existe`;
     case 'tagWorkflow':

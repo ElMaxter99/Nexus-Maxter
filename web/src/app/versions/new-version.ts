@@ -21,6 +21,7 @@ import { TargetIcon } from '../ui/target-icon';
 import { Toggle } from '../ui/toggle';
 import { Merges } from './merges';
 import { type Level, type Rehearsal, type Version, versionCheckText } from './version';
+import { VersionSettingsPage } from './version-settings';
 
 const RECHECK_EVERY = 15_000;
 
@@ -41,168 +42,167 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
     Segments,
     TargetIcon,
     Toggle,
+    VersionSettingsPage,
   ],
   template: `
-    <nx-page heading="Crear versión" [back]="back()" [task]="true">
-      @if (component.failure() && !component.value()) {
-        <nx-load-error (retry)="component.load()" />
-      } @else if (unconfigured()) {
-        <div class="empty">
-          <span class="emblem accent"><nx-icon name="tag" [size]="32" /></span>
-          <h2>Versiones sin configurar</h2>
-          <a class="button primary" [routerLink]="settingsPath()">Configurar</a>
-        </div>
-      } @else {
-        <div class="publish">
-          <div class="column">
-            <div class="component-row phone-only">
-              @if (component.value(); as details) {
-                <nx-target-icon [target]="details.target" />
-                <strong>{{ details.name }}</strong>
-              } @else {
-                <span class="skeleton tile"></span>
-                <span class="skeleton text"></span>
-              }
-            </div>
-            <p class="from-to mono">
-              @if (version(); as current) {
-                @if (current.previousTag) {
-                  <span class="muted">{{ current.previousTag }}</span>
-                  <nx-icon name="chevron" [size]="16" />
+    @if (unconfigured()) {
+      <nx-version-settings [id]="id()" [creates]="back()" (saved)="rehearse()" />
+    } @else {
+      <nx-page heading="Crear versión" [back]="back()" [task]="true">
+        @if (component.failure() && !component.value()) {
+          <nx-load-error (retry)="component.load()" />
+        } @else {
+          <div class="publish">
+            <div class="column">
+              <div class="component-row phone-only">
+                @if (component.value(); as details) {
+                  <nx-target-icon [target]="details.target" />
+                  <strong>{{ details.name }}</strong>
+                } @else {
+                  <span class="skeleton tile"></span>
+                  <span class="skeleton text"></span>
                 }
-                <strong>{{ current.tag }}</strong>
-              } @else if (!problem()) {
-                <span class="skeleton text"></span>
-              }
-            </p>
-            @if (levels(); as options) {
-              <nx-segments
-                label="Versión"
-                [options]="options"
-                [value]="level()"
-                (valueChange)="choose($event)"
-                [disabled]="creating()"
-              />
-            }
-            @if (problem(); as text) {
-              <nx-note kind="bad">{{ text }}</nx-note>
-            } @else if (conflict(); as merge) {
-              <nx-note kind="bad">{{ merge.into }} choca con {{ merge.from }}</nx-note>
-              <a class="button" [href]="compareUrl()" target="_blank" rel="noopener">
-                <nx-icon name="external" [size]="18" />
-                Comparar en GitHub
-              </a>
-            } @else if (rehearsing()) {
-              <nx-progress label="Ensayo" [done]="done()" [total]="total()" />
-            } @else if (version()?.canDeployPre) {
-              <div class="card tight">
-                <nx-toggle
-                  label="Desplegar también en PRE"
-                  [(checked)]="deployPre"
+              </div>
+              <p class="from-to mono">
+                @if (version(); as current) {
+                  @if (current.previousTag) {
+                    <span class="muted">{{ current.previousTag }}</span>
+                    <nx-icon name="chevron" [size]="16" />
+                  }
+                  <strong>{{ current.tag }}</strong>
+                } @else if (!problem()) {
+                  <span class="skeleton text"></span>
+                }
+              </p>
+              @if (levels(); as options) {
+                <nx-segments
+                  label="Versión"
+                  [options]="options"
+                  [value]="level()"
+                  (valueChange)="choose($event)"
                   [disabled]="creating()"
                 />
-              </div>
-            }
-          </div>
-          <div class="column publish-checks">
-            @if (version(); as current) {
-              @if (!conflict()) {
-                <section class="column">
-                  <h2>Comprobaciones</h2>
-                  <ul class="list checks">
-                    @for (check of checks(); track check.name) {
-                      <li>
-                        <nx-dot [status]="check.dot" />
-                        <span class="lines" [class.muted]="check.dot === 'none' || check.dot === 'unknown'">
-                          {{ check.text }}
-                        </span>
-                        @if (check.name === 'ci' && check.pending) {
-                          <a class="button ghost" [href]="ciUrl()" target="_blank" rel="noopener">Ver</a>
-                        } @else if (check.name === 'tagWorkflow' && check.pending) {
-                          <a class="button ghost" [routerLink]="settingsPath()">Elegir</a>
-                        }
-                      </li>
-                    }
-                  </ul>
-                </section>
               }
-              @if (current.merges.length) {
-                <section class="column">
-                  <h2>Ensayo de ramas</h2>
-                  <nx-merges [merges]="current.merges" [rehearsing]="rehearsing()" />
-                </section>
+              @if (problem(); as text) {
+                <nx-note kind="bad">{{ text }}</nx-note>
+              } @else if (conflict(); as merge) {
+                <nx-note kind="bad">{{ merge.into }} choca con {{ merge.from }}</nx-note>
+                <a class="button" [href]="compareUrl()" target="_blank" rel="noopener">
+                  <nx-icon name="external" [size]="18" />
+                  Comparar en GitHub
+                </a>
+              } @else if (rehearsing()) {
+                <nx-progress label="Ensayo" [done]="done()" [total]="total()" />
+              } @else if (version()?.canDeployPre) {
+                <div class="card tight">
+                  <nx-toggle
+                    label="Desplegar también en PRE"
+                    [(checked)]="deployPre"
+                    [disabled]="creating()"
+                  />
+                </div>
               }
-              @if (conflict()?.files; as files) {
-                @if (files.length) {
+            </div>
+            <div class="column publish-checks">
+              @if (version(); as current) {
+                @if (!conflict()) {
                   <section class="column">
-                    <h2>Cambiados en las dos ramas</h2>
+                    <h2>Comprobaciones</h2>
                     <ul class="list checks">
-                      @for (file of files; track file) {
+                      @for (check of checks(); track check.name) {
                         <li>
-                          <nx-icon class="clash" name="close" [size]="16" />
-                          <span class="lines mono">{{ file }}</span>
+                          <nx-dot [status]="check.dot" />
+                          <span class="lines" [class.muted]="check.dot === 'none' || check.dot === 'unknown'">
+                            {{ check.text }}
+                          </span>
+                          @if (check.name === 'ci' && check.pending) {
+                            <a class="button ghost" [href]="ciUrl()" target="_blank" rel="noopener">Ver</a>
+                          } @else if (check.name === 'tagWorkflow' && check.pending) {
+                            <a class="button ghost" [routerLink]="settingsPath()">Elegir</a>
+                          }
                         </li>
                       }
                     </ul>
                   </section>
                 }
-              }
-            } @else if (!problem()) {
-              <section class="column" aria-busy="true">
-                <h2>Comprobaciones</h2>
-                <ul class="list checks" aria-hidden="true">
-                  @for (row of [1, 2, 3, 4]; track row) {
-                    <li><span class="skeleton dot"></span><span class="skeleton text"></span></li>
+                @if (current.merges.length) {
+                  <section class="column">
+                    <h2>Ensayo de ramas</h2>
+                    <nx-merges [merges]="current.merges" [rehearsing]="rehearsing()" />
+                  </section>
+                }
+                @if (conflict()?.files; as files) {
+                  @if (files.length) {
+                    <section class="column">
+                      <h2>Cambiados en las dos ramas</h2>
+                      <ul class="list checks">
+                        @for (file of files; track file) {
+                          <li>
+                            <nx-icon class="clash" name="close" [size]="16" />
+                            <span class="lines mono">{{ file }}</span>
+                          </li>
+                        }
+                      </ul>
+                    </section>
                   }
-                </ul>
-              </section>
+                }
+              } @else if (!problem()) {
+                <section class="column" aria-busy="true">
+                  <h2>Comprobaciones</h2>
+                  <ul class="list checks" aria-hidden="true">
+                    @for (row of [1, 2, 3, 4]; track row) {
+                      <li><span class="skeleton dot"></span><span class="skeleton text"></span></li>
+                    }
+                  </ul>
+                </section>
+              }
+            </div>
+            @if (repeatable()) {
+              <div class="column wide-only">
+                <button class="button primary" type="button" nxNeedsConnection (click)="rehearse()">
+                  <nx-icon name="retry" [size]="18" />
+                  Volver a ensayar
+                </button>
+              </div>
+            } @else {
+              <form id="create" class="column" (submit)="$event.preventDefault(); create()">
+                <nx-field
+                  label="Escribe PRO"
+                  [mono]="true"
+                  [(value)]="typed"
+                  [disabled]="!ready() || creating()"
+                />
+                <button nxNeedsConnection class="button primary wide-only" type="submit" [disabled]="!confirmed()">
+                  <nx-icon [name]="working() ? 'spinner' : 'tag'" [size]="18" />
+                  {{ label() }}
+                </button>
+              </form>
             }
           </div>
-          @if (repeatable()) {
-            <div class="column wide-only">
-              <button class="button primary" type="button" nxNeedsConnection (click)="rehearse()">
+        }
+        @if (component.value()) {
+          <ng-container foot>
+            @if (repeatable()) {
+              <button class="button primary phone-only" type="button" nxNeedsConnection (click)="rehearse()">
                 <nx-icon name="retry" [size]="18" />
                 Volver a ensayar
               </button>
-            </div>
-          } @else {
-            <form id="create" class="column" (submit)="$event.preventDefault(); create()">
-              <nx-field
-                label="Escribe PRO"
-                [mono]="true"
-                [(value)]="typed"
-                [disabled]="!ready() || creating()"
-              />
-              <button nxNeedsConnection class="button primary wide-only" type="submit" [disabled]="!confirmed()">
+            } @else {
+              <button
+                nxNeedsConnection
+                class="button primary phone-only"
+                type="submit"
+                form="create"
+                [disabled]="!confirmed()"
+              >
                 <nx-icon [name]="working() ? 'spinner' : 'tag'" [size]="18" />
                 {{ label() }}
               </button>
-            </form>
-          }
-        </div>
-      }
-      @if (component.value() && !unconfigured()) {
-        <ng-container foot>
-          @if (repeatable()) {
-            <button class="button primary phone-only" type="button" nxNeedsConnection (click)="rehearse()">
-              <nx-icon name="retry" [size]="18" />
-              Volver a ensayar
-            </button>
-          } @else {
-            <button
-              nxNeedsConnection
-              class="button primary phone-only"
-              type="submit"
-              form="create"
-              [disabled]="!confirmed()"
-            >
-              <nx-icon [name]="working() ? 'spinner' : 'tag'" [size]="18" />
-              {{ label() }}
-            </button>
-          }
-        </ng-container>
-      }
-    </nx-page>
+            }
+          </ng-container>
+        }
+      </nx-page>
+    }
   `,
 })
 export class NewVersion {
@@ -261,7 +261,7 @@ export class NewVersion {
     const { checks = [], tag = '' } = this.version() ?? {};
     return checks.map((check) => ({
       ...check,
-      dot: (check.name === 'package' && check.status === 'none'
+      dot: (['package', 'native'].includes(check.name) && check.status === 'none'
         ? 'approval'
         : check.status) as DotStatus,
       text: versionCheckText(check, tag),

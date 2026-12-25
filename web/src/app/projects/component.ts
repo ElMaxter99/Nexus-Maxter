@@ -66,7 +66,7 @@ import { isOpen, RunningOperation } from './running-operation';
             <nx-icon name="gear" [size]="18" />
             Ajustes
           </a>
-          @if (next.value()) {
+          @if (usesWorkflows()) {
             @if (creatable()) {
               <a nxNeedsConnection class="button primary wide-only" routerLink="versions/new">
                 <nx-icon name="tag" [size]="18" />
@@ -82,7 +82,7 @@ import { isOpen, RunningOperation } from './running-operation';
         </ng-container>
       }
       @if (component.value(); as current) {
-        <div [class.columns]="listsPending() && !createsVersions()">
+        <div [class.columns]="listsBeside()">
           <div class="column">
             @if (failedCheck()) {
               <nx-check-failures
@@ -97,7 +97,7 @@ import { isOpen, RunningOperation } from './running-operation';
                   {{ version.tag }} está lista en {{ version.source }}
                 </nx-note>
               }
-            } @else if (ahead()) {
+            } @else if (ahead() && !listsBelow()) {
               <nx-note kind="wait" icon="warning">{{ ahead() }}</nx-note>
             }
             @if (activity.value()?.autoDeployPaused) {
@@ -144,7 +144,6 @@ import { isOpen, RunningOperation } from './running-operation';
                         @if (environment.name === 'pre' || !createsVersions()) {
                           <a nxNeedsConnection
                             class="button"
-                            [class.primary]="environment.name === 'pre' && !createsVersions()"
                             routerLink="deploy"
                             [queryParams]="{ environment: environment.name }"
                           >
@@ -190,13 +189,19 @@ import { isOpen, RunningOperation } from './running-operation';
               }
             </div>
           </div>
-            @if (listsPending() && !createsVersions()) {
+            @if (listsBeside()) {
               <section class="column">
                 <h2>{{ pendingText() }}</h2>
                 <nx-commits [commits]="pending.value() ?? []" />
               </section>
             }
         </div>
+        @if (listsBelow()) {
+          <section class="column">
+            <h2>{{ pendingText() }}</h2>
+            <nx-commits [commits]="pending.value() ?? []" />
+          </section>
+        }
         @if (next.value(); as version) {
           <section class="column">
             @if (version.commits.length) {
@@ -238,7 +243,7 @@ import { isOpen, RunningOperation } from './running-operation';
         <span class="skeleton heading"></span>
         <span class="skeleton half-block"></span>
       }
-      @if (component.value() && next.value()) {
+      @if (component.value() && usesWorkflows()) {
         <ng-container foot>
           @if (creatable()) {
             <a nxNeedsConnection class="button primary phone-only" routerLink="versions/new">
@@ -288,7 +293,8 @@ export class ComponentPage {
   );
   protected readonly creatable = computed(() => {
     const next = this.next.value();
-    return !!next && !this.busy() && (next.tag !== null || next.commits.length > 0);
+    if (this.busy() || (next === undefined && !this.next.failure())) return false;
+    return !next || next.tag !== null || next.commits.length > 0;
   });
   protected readonly createLabel = computed(() => `Crear ${this.next.value()?.tag ?? 'versión'}`);
   protected readonly unreleased = computed(() =>
@@ -358,9 +364,13 @@ export class ComponentPage {
     const changes = plural(pro.state.commits, 'cambio', 'cambios');
     return `${source} va ${changes} por delante de PRO`;
   });
+  protected readonly listsBelow = computed(
+    () => this.usesWorkflows() && !this.createsVersions() && !!this.pending.value()?.length,
+  );
   /** With a PRE environment, its card already tells what is waiting. */
-  protected readonly listsPending = computed(
-    () => this.environments().length === 1 && !!this.pending.value()?.length,
+  protected readonly listsBeside = computed(
+    () =>
+      !this.usesWorkflows() && this.environments().length === 1 && !!this.pending.value()?.length,
   );
   protected readonly pendingText = computed(() =>
     plural(this.pending.value()?.length ?? 0, 'cambio sin desplegar', 'cambios sin desplegar'),
