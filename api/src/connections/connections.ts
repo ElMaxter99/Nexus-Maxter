@@ -42,23 +42,38 @@ export async function listConnections(services: Services, userId: string) {
         account: row?.account ?? null,
         ...(credential && { accounts: credential.installations.length }),
         ...(integration && { integrationConfigured: integration.configured }),
+        ...(row && describeExpiry(row)),
+        ...(row?.lostAccessAt && { lostAccess: true }),
       };
     }),
   );
 }
 
 export async function describeConnection(services: Services, userId: string, provider: Provider) {
-  const { account } = await requireConnection(services, userId, provider);
+  const connection = await requireConnection(services, userId, provider);
   const [inUse, details] = await Promise.all([
     listUses(services, userId, provider),
     describe[provider](services, userId).catch(lostAccess),
   ]);
-  return { provider, account, inUse, ...details };
+  return {
+    provider,
+    account: connection.account,
+    inUse,
+    ...describeExpiry(connection),
+    ...details,
+  };
+}
+
+const describeExpiry = ({ expiryKnown, expiresAt }: Connection) =>
+  expiryKnown ? { expiresAt: expiresAt?.toISOString() ?? null } : {};
+
+export function losesAccess(error: unknown) {
+  const { reason } = error instanceof Problem ? error.details : {};
+  return reason === 'credentials' || reason === 'permissions';
 }
 
 function lostAccess(error: unknown) {
-  const { reason } = error instanceof Problem ? error.details : {};
-  if (reason === 'credentials' || reason === 'permissions') return { lostAccess: true };
+  if (losesAccess(error)) return { lostAccess: true };
   throw error;
 }
 
@@ -110,6 +125,7 @@ export async function saveConnection<Name extends Provider>(
   provider: Name,
   account: string,
   credential: Credentials[Name],
+  expiry?: Date | null,
 ) {
   const { database, cipher, now } = services;
   const current = await findConnection(services, userId, provider);
@@ -121,14 +137,26 @@ export async function saveConnection<Name extends Provider>(
     userId,
     connectionId: provider,
   });
+  const saved = {
+    account,
+    encryptedCredential,
+    ...expiryColumns(expiry),
+    checkedAt: now(),
+    lostAccessAt: null,
+  };
   await database
     .insert(connections)
-    .values({ userId, id: provider, provider, account, encryptedCredential, createdAt: now() })
+    .values({ userId, id: provider, provider, createdAt: now(), ...saved })
     .onConflictDoUpdate({
       target: [connections.userId, connections.id],
-      set: { account, encryptedCredential },
+      set: saved,
     });
 }
+
+export const expiryColumns = (expiry: Date | null | undefined) => ({
+  expiryKnown: expiry !== undefined,
+  expiresAt: expiry ?? null,
+});
 
 export async function removeConnection(services: Services, userId: string, provider: Provider) {
   const connection = await requireConnection(services, userId, provider);

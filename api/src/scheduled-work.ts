@@ -1,4 +1,5 @@
 import { deliverAlerts } from './alerts/outbox';
+import { checkOldestConnection } from './connections/check';
 import { refreshRunning } from './operations/operations';
 import { refreshOldest } from './projects/refresh-oldest';
 import { deploymentGateway } from './schedules/gateway';
@@ -10,6 +11,7 @@ const tasks = {
   schedules: (services: Services) => runDueSchedules(services, deploymentGateway),
   alerts: deliverAlerts,
   components: refreshOldest,
+  connections: checkOldestConnection,
 };
 
 export async function runScheduledWork(services: Services) {

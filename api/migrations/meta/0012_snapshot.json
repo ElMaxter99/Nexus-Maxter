@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "01047752-e384-4779-ad58-6410a826680c",
+  "id": "53350d0b-09b0-42df-9e06-58897b9b291d",
   "prevId": "12d1c348-4772-4555-a4d1-83ad290078ce",
   "tables": {
     "alert_preferences": {
@@ -479,6 +479,35 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "expiry_known": {
+          "name": "expiry_known",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "checked_at": {
+          "name": "checked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "lost_access_at": {
+          "name": "lost_access_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "created_at": {
@@ -1470,122 +1499,6 @@
           "tableTo": "users",
           "columnsFrom": [
             "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "phone_access_requests": {
-      "name": "phone_access_requests",
-      "columns": {
-        "code_hash": {
-          "name": "code_hash",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "secret_hash": {
-          "name": "secret_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "number": {
-          "name": "number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "device": {
-          "name": "device",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "place": {
-          "name": "place",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "network_hash": {
-          "name": "network_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "same_network": {
-          "name": "same_network",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "phone_session_id": {
-          "name": "phone_session_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "phone_access_requests_secret_hash_unique": {
-          "name": "phone_access_requests_secret_hash_unique",
-          "columns": [
-            "secret_hash"
-          ],
-          "isUnique": true
-        },
-        "phone_access_requests_session": {
-          "name": "phone_access_requests_session",
-          "columns": [
-            "phone_session_id"
-          ],
-          "isUnique": false
-        },
-        "phone_access_requests_expiry": {
-          "name": "phone_access_requests_expiry",
-          "columns": [
-            "expires_at"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "phone_access_requests_phone_session_id_sessions_id_fk": {
-          "name": "phone_access_requests_phone_session_id_sessions_id_fk",
-          "tableFrom": "phone_access_requests",
-          "tableTo": "sessions",
-          "columnsFrom": [
-            "phone_session_id"
           ],
           "columnsTo": [
             "id"
