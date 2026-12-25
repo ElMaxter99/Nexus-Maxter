@@ -7,6 +7,7 @@ import { Badge } from '../ui/badge';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
+import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
 import { TargetIcon } from '../ui/target-icon';
 import { CheckFailures } from './check-failures';
@@ -20,15 +21,25 @@ import {
 import { Refresher } from './refresher';
 
 @Component({
-  imports: [Badge, CheckFailures, Icon, LoadError, Note, Page, RouterLink, TargetIcon],
+  imports: [
+    NeedsConnection,
+    Badge,
+    CheckFailures,
+    Icon,
+    LoadError,
+    Note,
+    Page,
+    RouterLink,
+    TargetIcon,
+  ],
   template: `
     <nx-page heading="Proyectos">
       @if (!projects.failure() && projects.value()?.length !== 0) {
         <ng-container action>
-          <a class="icon-button filled phone-only" routerLink="new" aria-label="Nuevo proyecto">
+          <a nxNeedsConnection class="icon-button filled phone-only" routerLink="new" aria-label="Nuevo proyecto">
             <nx-icon name="plus" [size]="22" />
           </a>
-          <a class="button primary wide-only" routerLink="new">
+          <a nxNeedsConnection class="button primary wide-only" routerLink="new">
             <nx-icon name="plus" [size]="18" />
             Nuevo proyecto
           </a>
@@ -45,7 +56,7 @@ import { Refresher } from './refresher';
           <nx-note kind="wait">
             <span class="label-main">{{ approval.name }}</span>
             <span class="label-sub"><span class="mono">{{ approval.version }}</span> para PRO</span>
-            <a action class="button" [routerLink]="['/operations', approval.id]">Revisar</a>
+            <a nxNeedsConnection action class="button" [routerLink]="['/operations', approval.id]">Revisar</a>
           </nx-note>
         }
         @if (cards(); as cards) {
@@ -81,7 +92,7 @@ import { Refresher } from './refresher';
             <div class="empty">
               <span class="emblem accent"><nx-icon name="package" [size]="32" /></span>
               <h2>Sin proyectos</h2>
-              <a class="button primary" routerLink="new">
+              <a nxNeedsConnection class="button primary" routerLink="new">
                 <nx-icon name="plus" [size]="18" />
                 Crear proyecto
               </a>

@@ -12,6 +12,7 @@ import { EnvironmentTag } from '../ui/environment-tag';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
+import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
 import { TargetIcon } from '../ui/target-icon';
 import {
@@ -31,6 +32,7 @@ const REFRESH_WHILE_WAITING = 30_000;
 
 @Component({
   imports: [
+    NeedsConnection,
     Badge,
     Dialog,
     EnvironmentTag,
@@ -56,13 +58,13 @@ const REFRESH_WHILE_WAITING = 30_000;
           <nx-note kind="bad">
             {{ schedule.missed }}
             @if (schedule.checksUrl; as url) {
-              <a action class="button wide-only" [href]="url" target="_blank" rel="noopener"
+              <a nxNeedsConnection action class="button wide-only" [href]="url" target="_blank" rel="noopener"
                 >Ver ejecución</a
               >
             }
           </nx-note>
           @if (schedule.checksUrl; as url) {
-            <a class="button phone-only" [href]="url" target="_blank" rel="noopener"
+            <a nxNeedsConnection class="button phone-only" [href]="url" target="_blank" rel="noopener"
               >Ver ejecución</a
             >
           }
@@ -130,21 +132,21 @@ const REFRESH_WHILE_WAITING = 30_000;
     </nx-page>
     <ng-template #actions let-schedule="schedule">
       @if (schedule.status === 'active') {
-        <button class="button" type="button" [disabled]="busy()" (click)="pause()">
+        <button nxNeedsConnection class="button" type="button" [disabled]="busy()" (click)="pause()">
           <nx-icon [name]="busy() === 'pause' ? 'spinner' : 'pause'" [size]="18" />
           Pausar
         </button>
       } @else if (schedule.status === 'paused') {
-        <button class="button primary" type="button" [disabled]="busy()" (click)="resume()">
+        <button nxNeedsConnection class="button primary" type="button" [disabled]="busy()" (click)="resume()">
           <nx-icon [name]="busy() === 'resume' ? 'spinner' : 'play'" [size]="18" />
           Reanudar
         </button>
       }
-      <a class="button" [routerLink]="['/schedules', id(), 'edit']">
+      <a nxNeedsConnection class="button" [routerLink]="['/schedules', id(), 'edit']">
         <nx-icon name="edit" [size]="18" />
         {{ schedule.status === 'blocked' || schedule.status === 'done' ? 'Reprogramar' : 'Editar' }}
       </a>
-      <button class="button ghost" type="button" [disabled]="busy()" (click)="asking.set(true)">
+      <button nxNeedsConnection class="button ghost" type="button" [disabled]="busy()" (click)="asking.set(true)">
         <nx-icon name="trash" [size]="18" />
         Borrar
       </button>

@@ -7,6 +7,7 @@ import { EnvironmentTag } from '../ui/environment-tag';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
+import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
 import { TargetIcon } from '../ui/target-icon';
 import { reasonsOf, releaseName, type Schedule, stateOf, summary } from './schedule';
@@ -17,6 +18,7 @@ const REFRESH_WHILE_WAITING = 30_000;
 
 @Component({
   imports: [
+    NeedsConnection,
     Badge,
     EnvironmentTag,
     Icon,
@@ -31,10 +33,10 @@ const REFRESH_WHILE_WAITING = 30_000;
     <nx-page heading="Programados">
       @if (!unreachable() && !empty()) {
         <ng-container action>
-          <a class="icon-button filled phone-only" routerLink="/schedules/new" aria-label="Programar">
+          <a nxNeedsConnection class="icon-button filled phone-only" routerLink="/schedules/new" aria-label="Programar">
             <nx-icon name="plus" [size]="22" />
           </a>
-          <a class="button primary wide-only" routerLink="/schedules/new">
+          <a nxNeedsConnection class="button primary wide-only" routerLink="/schedules/new">
             <nx-icon name="plus" [size]="18" />
             Programar
           </a>
@@ -47,7 +49,7 @@ const REFRESH_WHILE_WAITING = 30_000;
         <div class="empty">
           <span class="emblem accent"><nx-icon name="clock" [size]="32" /></span>
           <h2>Nada programado</h2>
-          <a class="button primary" routerLink="/schedules/new">
+          <a nxNeedsConnection class="button primary" routerLink="/schedules/new">
             <nx-icon name="plus" [size]="18" />
             Programar
           </a>
@@ -59,9 +61,9 @@ const REFRESH_WHILE_WAITING = 30_000;
               {{ schedule.component }} no se ha desplegado: {{ reasonsOf(schedule) }}
               <ng-container action>
                 @if (schedule.checksUrl; as url) {
-                  <a class="button" [href]="url" target="_blank" rel="noopener">Ver ejecución</a>
+                  <a nxNeedsConnection class="button" [href]="url" target="_blank" rel="noopener">Ver ejecución</a>
                 }
-                <a class="button primary" [routerLink]="['/schedules', schedule.id, 'edit']">
+                <a nxNeedsConnection class="button primary" [routerLink]="['/schedules', schedule.id, 'edit']">
                   Reprogramar
                 </a>
               </ng-container>
@@ -85,9 +87,9 @@ const REFRESH_WHILE_WAITING = 30_000;
                 <nx-note kind="bad">{{ reasonsOf(schedule) }}</nx-note>
                 <div class="actions">
                   @if (schedule.checksUrl; as url) {
-                    <a class="button" [href]="url" target="_blank" rel="noopener">Ver ejecución</a>
+                    <a nxNeedsConnection class="button" [href]="url" target="_blank" rel="noopener">Ver ejecución</a>
                   }
-                  <a class="button primary" [routerLink]="['/schedules', schedule.id, 'edit']">
+                  <a nxNeedsConnection class="button primary" [routerLink]="['/schedules', schedule.id, 'edit']">
                     Reprogramar
                   </a>
                 </div>
