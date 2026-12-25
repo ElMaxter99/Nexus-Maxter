@@ -83,6 +83,17 @@ export async function describeToken(
   };
 }
 
+export async function tokenExpiry(token: string): Promise<Date | null | undefined> {
+  const metadata = z.object({ token: z.object({ expiresAt: z.number().nullish() }) });
+  try {
+    const { expiresAt } = (await read(await get('/v5/user/tokens/current', token, null), metadata))
+      .token;
+    return expiresAt ? new Date(expiresAt) : null;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function accountName(token: string, teamId: string | null): Promise<string> {
   if (teamId) {
     const team = await get(`/v2/teams/${encodeURIComponent(teamId)}`, token, null);

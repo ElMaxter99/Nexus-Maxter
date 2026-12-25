@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
+import { checkOldestConnection } from '../src/connections/check';
 import { components, connections, integrations, projects } from '../src/db/schema';
 import { rejection } from '../src/providers/request';
 import { encodeBase64 } from '../src/security/encoding';
@@ -256,6 +257,23 @@ describe('connections', () => {
     });
   });
 
+  it('lose GitHub only when no account is left', async () => {
+    gitHubAnswers();
+    await configure('github', gitHubSettings());
+    const ana = await signedIn('ana');
+    const { state } = await authorize(ana, 'github');
+    await ana.post('/connections/github', { code: 'valido', state });
+    const checkLater = async () => {
+      clock.now = new Date(clock.now.getTime() + 60 * 60_000);
+      await checkOldestConnection(services);
+      return (await ana.get('/connections')).body[0].lostAccess;
+    };
+    replies['POST https://api.github.com/app/installations/1/access_tokens'] = () => failure(403);
+    expect(await checkLater()).toBeUndefined();
+    replies['POST https://api.github.com/app/installations/2/access_tokens'] = () => failure(404);
+    expect(await checkLater()).toBe(true);
+  });
+
   it('send to install the app when it is nowhere yet', async () => {
     gitHubAnswers();
     replies['GET https://api.github.com/user/installations'] = { installations: [] };
@@ -343,6 +361,89 @@ describe('connections', () => {
     expect((await ana.put('/connections/vercel/token', { token: 'malo' })).body).toEqual({
       code: 'providerRejected',
       reason: 'permissions',
+    });
+  });
+
+  describe('with a Vercel token', () => {
+    const CURRENT = 'GET https://api.vercel.com/v5/user/tokens/current';
+    const USER = 'GET https://api.vercel.com/v2/user';
+    const expiresAt = '2027-03-23T20:00:00.000Z';
+    const hour = 60 * 60_000;
+    const later = (hours: number) => {
+      clock.now = new Date(clock.now.getTime() + hours * hour);
+    };
+    const vercelIn = async (browser: Browser) => (await browser.get('/connections')).body[1];
+
+    beforeEach(() => {
+      Object.assign(replies, {
+        [USER]: { user: { username: 'ana' } },
+        'GET https://api.vercel.com/v2/teams': { teams: [] },
+        [CURRENT]: { token: { expiresAt: Date.parse(expiresAt) } },
+      });
+    });
+
+    it('find out when it expires', async () => {
+      const ana = await signedIn('ana');
+      await ana.put('/connections/vercel/token', { token: 'vcp_demo' });
+      expect(await vercelIn(ana)).toMatchObject({ account: 'ana', expiresAt });
+
+      replies[CURRENT] = { token: {} };
+      await ana.put('/connections/vercel/token', { token: 'vcp_eterno' });
+      expect((await vercelIn(ana)).expiresAt).toBeNull();
+    });
+
+    it('connect anyway when Vercel does not say, and ask again later', async () => {
+      replies[CURRENT] = () => failure(500);
+      const ana = await signedIn('ana');
+      await ana.put('/connections/vercel/token', { token: 'vcp_demo' });
+      expect(await vercelIn(ana)).not.toHaveProperty('expiresAt');
+
+      replies[CURRENT] = { token: { expiresAt: Date.parse(expiresAt) } };
+      calls.length = 0;
+      await checkOldestConnection(services);
+      expect(calls).toHaveLength(0);
+      later(1);
+      await checkOldestConnection(services);
+      expect((await vercelIn(ana)).expiresAt).toBe(expiresAt);
+    });
+
+    it('notice when it stops working and when it is replaced', async () => {
+      const ana = await signedIn('ana');
+      await ana.put('/connections/vercel/token', { token: 'vcp_demo' });
+      const lostAt = async () =>
+        (await services.database.select().from(connections))[0]?.lostAccessAt;
+
+      replies[USER] = () => failure(500);
+      later(1);
+      await checkOldestConnection(services);
+      expect(await lostAt()).toBeNull();
+
+      replies[USER] = () => failure(403);
+      later(1);
+      const since = clock.now;
+      await checkOldestConnection(services);
+      later(1);
+      await checkOldestConnection(services);
+      expect(await lostAt()).toEqual(since);
+      expect(await vercelIn(ana)).toMatchObject({ lostAccess: true, expiresAt });
+
+      replies[USER] = { user: { username: 'ana' } };
+      await ana.put('/connections/vercel/token', { token: 'vcp_nuevo' });
+      expect(await vercelIn(ana)).not.toHaveProperty('lostAccess');
+    });
+
+    it('keep a new token when the old one was being checked', async () => {
+      const ana = await signedIn('ana');
+      await ana.put('/connections/vercel/token', { token: 'vcp_demo' });
+      later(1);
+      replies[USER] = async ({ headers }: Call) => {
+        if (headers.get('authorization') === 'Bearer vcp_nuevo')
+          return { user: { username: 'ana' } };
+        await ana.put('/connections/vercel/token', { token: 'vcp_nuevo' });
+        return failure(403);
+      };
+      await checkOldestConnection(services);
+      expect(await vercelIn(ana)).not.toHaveProperty('lostAccess');
     });
   });
 

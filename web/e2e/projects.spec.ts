@@ -219,7 +219,10 @@ test('offers to retry when the projects do not load', async ({ nexus, page }) =>
 test('shows the integrations to the superadmin only', async ({ nexus, page }) => {
   await enter(nexus, 'superadmin');
   await page.goto('/integrations');
-  await expect(page.locator('.skeleton')).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('listitem')).toContainText([
+    /GitHub.*App de Nexus/s,
+    /Vercel.*Integración de Nexus/s,
+  ]);
   await nexus.expectAccessible();
   await page.goto('/integrations/github');
   await expect(title(page, 'GitHub')).toBeVisible();

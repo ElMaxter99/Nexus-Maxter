@@ -85,6 +85,13 @@
       "when": 1798195257044,
       "tag": "0011_manage_users",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798197757003,
+      "tag": "0012_token_expiry",
+      "breakpoints": true
     }
   ]
 }

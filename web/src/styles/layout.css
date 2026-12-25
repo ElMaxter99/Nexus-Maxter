@@ -483,6 +483,10 @@ nx-page {
     background: none;
   }
 
+  .settings-list {
+    max-width: 640px;
+  }
+
   .page.open .foot {
     max-width: 640px;
     margin-top: 0;
