@@ -21,6 +21,7 @@ import { Badge } from '../ui/badge';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
+import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
 import { TargetIcon } from '../ui/target-icon';
 import { libraryVersions } from './library-versions';
@@ -30,6 +31,7 @@ const FOLLOW_EVERY = 10_000;
 
 @Component({
   imports: [
+    NeedsConnection,
     Badge,
     CheckFailures,
     Commits,
@@ -45,26 +47,26 @@ const FOLLOW_EVERY = 10_000;
     <nx-page [heading]="library.value()?.name ?? 'Librería'" [back]="back">
       @if (library.value()) {
         <ng-container action>
-          <a class="icon-button phone-only" routerLink="settings" aria-label="Ajustes">
+          <a nxNeedsConnection class="icon-button phone-only" routerLink="settings" aria-label="Ajustes">
             <nx-icon name="gear" [size]="22" />
           </a>
           @if (changesUrl(); as url) {
-            <a class="button wide-only" [href]="url" target="_blank" rel="noopener">
+            <a nxNeedsConnection class="button wide-only" [href]="url" target="_blank" rel="noopener">
               <nx-icon name="external" [size]="18" />
               Ver cambios en GitHub
             </a>
           }
-          <a class="button wide-only" routerLink="settings">
+          <a nxNeedsConnection class="button wide-only" routerLink="settings">
             <nx-icon name="gear" [size]="18" />
             Ajustes
           </a>
           @if (publication(); as active) {
-            <a class="button primary wide-only" [routerLink]="['publications', active.id]">
+            <a nxNeedsConnection class="button primary wide-only" [routerLink]="['publications', active.id]">
               Ver publicación
               <nx-icon name="chevron" [size]="18" />
             </a>
           } @else if (publishable()) {
-            <a class="button primary wide-only" routerLink="publish">
+            <a nxNeedsConnection class="button primary wide-only" routerLink="publish">
               <nx-icon name="rocket" [size]="18" />
               Publicar {{ versions().repository }}
             </a>
@@ -138,7 +140,7 @@ const FOLLOW_EVERY = 10_000;
         <ng-container foot>
           @if (changesUrl(); as url) {
             @if (publication() || publishable()) {
-              <a
+              <a nxNeedsConnection
                 class="button phone-only"
                 aria-label="Ver cambios en GitHub"
                 [href]="url"
@@ -148,19 +150,19 @@ const FOLLOW_EVERY = 10_000;
                 <nx-icon name="external" [size]="18" />
               </a>
             } @else {
-              <a class="button wide phone-only" [href]="url" target="_blank" rel="noopener">
+              <a nxNeedsConnection class="button wide phone-only" [href]="url" target="_blank" rel="noopener">
                 <nx-icon name="external" [size]="18" />
                 Ver cambios en GitHub
               </a>
             }
           }
           @if (publication(); as active) {
-            <a class="button primary phone-only" [routerLink]="['publications', active.id]">
+            <a nxNeedsConnection class="button primary phone-only" [routerLink]="['publications', active.id]">
               Ver publicación
               <nx-icon name="chevron" [size]="18" />
             </a>
           } @else if (publishable()) {
-            <a class="button primary phone-only" routerLink="publish">
+            <a nxNeedsConnection class="button primary phone-only" routerLink="publish">
               <nx-icon name="rocket" [size]="18" />
               Publicar {{ versions().repository }}
             </a>

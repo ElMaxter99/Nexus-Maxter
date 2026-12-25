@@ -1,5 +1,6 @@
-import { effect, inject, type Signal, signal } from '@angular/core';
+import { DestroyRef, effect, inject, type Signal, signal } from '@angular/core';
 import { Api, ApiProblem } from '../core/api';
+import { Connection } from '../core/connection';
 import { SessionStore } from '../core/session';
 
 const LARGEST_PAGE = 200;
@@ -69,6 +70,15 @@ export function createPages<Page extends Entries<{ id: string }>>(
   }
 
   effect(() => void load(query()));
+
+  const failed = () => failure() !== undefined;
+  const unregister = inject(Connection).register({
+    load: async () => {
+      if (failed()) await load();
+    },
+    failed,
+  });
+  inject(DestroyRef).onDestroy(unregister);
 
   return {
     value: value.asReadonly(),

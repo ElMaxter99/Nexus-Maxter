@@ -1,10 +1,10 @@
-import { Injectable, signal } from '@angular/core';
+import { computed, Injectable, signal } from '@angular/core';
 
 const VISIBLE_FOR = 6_000;
 
 export type Toast = {
   text: string;
-  kind: 'ok' | 'bad';
+  kind: 'ok' | 'bad' | 'update';
   action?: { label: string; run: () => void } | undefined;
 };
 
@@ -13,12 +13,19 @@ export class Toasts {
   private readonly state = signal<Toast | null>(null);
   private timer?: ReturnType<typeof setTimeout>;
 
-  readonly current = this.state.asReadonly();
+  private readonly kept = signal<Toast | null>(null);
+
+  readonly current = computed(() => this.state() ?? this.kept());
 
   show(text: string, kind: Toast['kind'] = 'ok', action?: Toast['action']) {
     clearTimeout(this.timer);
     this.state.set({ text, kind, action });
     this.timer = setTimeout(() => this.close(), VISIBLE_FOR);
+  }
+
+  /** Stays until it is attended, behind any other. */
+  keep(text: string, action: NonNullable<Toast['action']>) {
+    this.kept.set({ text, kind: 'update', action });
   }
 
   close() {

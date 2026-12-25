@@ -126,7 +126,7 @@ test('tells what a schedule waits for and why it was not deployed', async ({ nex
 });
 
 test('says when the schedules cannot be loaded', async ({ nexus, page }) => {
-  await page.route('**/api/schedules', (route) => route.abort(), { times: 1 });
+  await page.route('**/api/schedules', (route) => route.fulfill({ status: 500 }), { times: 1 });
   await page.goto('/schedules');
   await expect(page.getByText('No se ha podido cargar')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Programar' })).toHaveCount(0);

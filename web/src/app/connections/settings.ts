@@ -12,14 +12,15 @@ import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { Segments } from '../ui/segments';
+import { AppSettings } from './app-settings';
 import { FirstSteps } from './first-steps';
 import { type Connection, providers } from './providers';
 
 @Component({
-  imports: [Badge, Brand, Icon, LoadError, MailAlerts, Page, RouterLink, Segments],
+  imports: [AppSettings, Badge, Brand, Icon, LoadError, MailAlerts, Page, RouterLink, Segments],
   template: `
     <nx-page heading="Ajustes">
-      <div class="columns">
+      <div class="columns settings">
         <div class="column">
           <a class="option" routerLink="/account">
             <span class="tile round"><nx-icon name="user" [size]="24" /></span>
@@ -51,11 +52,12 @@ import { type Connection, providers } from './providers';
               }
             </ul>
           } @else if (connections.failure()) {
-            <nx-load-error (retry)="connections.load()" />
+            <nx-load-error partial (retry)="connections.load()" />
           } @else {
             <span class="skeleton block" aria-busy="true"></span>
           }
         </div>
+        <nx-app-settings />
         <div class="column">
           <nx-mail-alerts />
           <h2>Tema</h2>
