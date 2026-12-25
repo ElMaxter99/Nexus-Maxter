@@ -677,11 +677,33 @@ describe('libraries', () => {
     expect(body.map(({ name }: { name: string }) => name)).toEqual(['loose', 'parser']);
   });
 
-  it('must belong to the connected account', async () => {
-    const request = { target: 'npm', packages: ['left-pad'] };
-    const response = await ana.post(`/projects/${await newProject()}/components`, request);
-    expect(response.status).toBe(400);
+  it('are added without asking npm, and learn their repository when checked', async () => {
+    const latest = 'GET https://registry.npmjs.org/@ana%2fparser/latest';
+    const answer = replies[latest];
+    replies[latest] = () => failure(429);
+    const npmCalls = () => calls.filter(({ url }) => url.includes('registry.npmjs.org')).length;
+    const project = await newProject();
+    calls.length = 0;
+    const id = await add(project, { target: 'npm', packages: ['@ana/parser'] });
+    expect(npmCalls()).toBe(0);
+    expect((await refresh(id)).environments[0].checkFailure).toBe('quota');
+
+    replies[latest] = answer;
+    expect(await refresh(id)).toMatchObject({
+      repository: 'ana/parser',
+      state: { kind: 'readyToPublish', version: '1.0.7' },
+    });
+    expect(npmCalls()).toBe(2);
   });
+
+  it.each(['left-pad', '@ana/../left-pad'])(
+    'must belong to the connected account: %s',
+    async (name) => {
+      const request = { target: 'npm', packages: [name] };
+      const response = await ana.post(`/projects/${await newProject()}/components`, request);
+      expect(response.status).toBe(400);
+    },
+  );
 
   describe('the background check', () => {
     const library = (name: string) => ({ target: 'npm', packages: [`@ana/${name}`] });
