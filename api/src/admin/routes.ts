@@ -17,6 +17,7 @@ import {
 import { testMessage } from '../mail/messages';
 import { mailRequest, publicMailSettings, saveMailSettings, sendTest } from '../mail/settings';
 import type { Services } from '../services';
+import { removeBot, saveBot } from '../telegram/bot';
 import { describeIntegrationChange, describeMailChange } from './changes';
 import {
   closeUserSessions,
@@ -189,17 +190,29 @@ export function adminRoutes(services: Services) {
     routes.put(path, async (context) => {
       const request = await readRequest(context);
       const before = await publicIntegration(services, provider);
-      await saveIntegration(services, request);
+      if (request.provider === 'telegram') await saveBot(services, request);
+      else await saveIntegration(services, request);
       const after = await publicIntegration(services, provider);
       await recordAction(services, context, describeIntegrationChange(provider, before, after));
       return context.json(after);
     });
 
     routes.post(`${path}/test`, async (context) => {
-      await verifyIntegration(services, await readRequest(context));
-      return context.body(null, 204);
+      const verified = await verifyIntegration(services, await readRequest(context));
+      return 'username' in verified
+        ? context.json({ username: verified.username })
+        : context.body(null, 204);
     });
   }
+
+  routes.delete('/integrations/telegram', async (context) => {
+    const { username } = await removeBot(services);
+    await recordAction(services, context, {
+      action: 'settings',
+      summary: `Bot @${username} de Telegram quitado`,
+    });
+    return context.body(null, 204);
+  });
 
   routes.route('/audit', auditRoutes(services));
 

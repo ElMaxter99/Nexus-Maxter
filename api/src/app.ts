@@ -12,6 +12,8 @@ import { componentRoutes, libraryRoutes, projectRoutes } from './projects/routes
 import { ruleRoutes, scheduleRoutes } from './schedules/routes';
 import type { Services } from './services';
 import { setupRoutes } from './setup/routes';
+import { telegramRoutes } from './telegram/routes';
+import { telegramWebhook } from './telegram/webhook';
 
 const MAX_BODY_BYTES = 32_000;
 
@@ -28,6 +30,8 @@ export function createApp(services: Services) {
     }
   });
 
+  app.route('/api/telegram/webhook', telegramWebhook(services));
+
   app.use('/api/*', async (context, next) => {
     const reading = context.req.method === 'GET' || context.req.method === 'HEAD';
     if (!reading && context.req.header('origin') !== services.origin) {
@@ -43,6 +47,7 @@ export function createApp(services: Services) {
   app.route('/api/schedules', scheduleRoutes(services));
   app.route('/api/rules', ruleRoutes(services));
   app.route('/api/alerts', alertRoutes(services));
+  app.route('/api/telegram', telegramRoutes(services));
   app.route('/api/projects', projectRoutes(services));
   app.route('/api/components', componentRoutes(services));
   app.route('/api/components', deploymentRoutes(services));

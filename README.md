@@ -30,7 +30,7 @@ Nexus es un panel personal de CI/CD. Reúne servidores propios, webs, apps móvi
 | 🗓️ **Programados y reglas** | Despliega a su hora y solo si se cumplen tus condiciones: CI en verde, probado en PRE, nada de PRO en fin de semana |
 | 🧩 **Plantillas** | Prepara los workflows de un repositorio y los propone en una PR |
 | 📚 **Librerías npm** | Compara npm con el repositorio y publica sin guardar ninguna clave de npm |
-| ✉️ **Avisos** | Un correo cuando algo falla o espera aprobación, con enlace al detalle |
+| ✉️ **Avisos** | Un correo o un mensaje de Telegram cuando algo falla o espera aprobación, con enlace al detalle |
 | 🔐 **Acceso propio** | Contraseña con segundo factor o passkey, y varios usuarios con sus cuentas separadas |
 
 ### De PRE a PRO
@@ -68,7 +68,7 @@ flowchart LR
 
   nexus <-->|lanza y consulta| actions["GitHub Actions"]
   nexus <-->|despliega y consulta| providers["Vercel y Render"]
-  nexus -->|avisa| mail["Correo"]
+  nexus -->|avisa| mail["Correo o Telegram"]
   actions --> server["Servidor propio"]
   actions --> releases["GitHub Releases"]
   actions --> npm["npm"]
@@ -83,7 +83,7 @@ flowchart LR
 | Quiero… | Guía |
 | --- | --- |
 | **Tener mi propio Nexus** | [Poner Nexus en marcha](docs/setup.md) con un comando, solo o con la ayuda de un agente |
-| Conectar GitHub, Vercel y npm | [Dar de alta las integraciones](docs/integrations.md) |
+| Conectar GitHub, Vercel, Telegram y npm | [Dar de alta las integraciones](docs/integrations.md) |
 | Probarlo en mi ordenador | Los pasos de abajo |
 
 ```bash

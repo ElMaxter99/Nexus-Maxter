@@ -10,6 +10,7 @@ import {
   unique,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
+import type { Preferences } from '../alerts/preferences';
 import { repetitions } from '../domain/calendar';
 import type { ReleaseNotes } from '../domain/release-notes';
 import { type Blocker, ruleKinds } from '../domain/rules';
@@ -19,7 +20,8 @@ import type { AlertContent, Preview } from '../mail/messages';
 export const userRoles = ['user', 'superadmin'] as const;
 export const userStatuses = ['invited', 'active', 'disabled'] as const;
 export const providers = ['github', 'vercel', 'render', 'npm'] as const;
-export const integrationProviders = ['github', 'vercel'] as const;
+export const integrationProviders = ['github', 'vercel', 'telegram'] as const;
+export const alertChannels = ['mail', 'telegram'] as const;
 export const targets = ['server', 'vercel', 'render', 'npm', 'mobile'] as const;
 export const secondFactors = ['app', 'email'] as const;
 export const firstFactors = ['password', 'emailCode', 'passkey', 'phone'] as const;
@@ -264,6 +266,7 @@ export const projects = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     id: text('id').notNull(),
     name: text('name').notNull(),
+    telegramAlerts: integer('telegram_alerts', { mode: 'boolean' }).notNull().default(true),
     createdAt: createdAt(),
   },
   (table) => [
@@ -532,6 +535,7 @@ export const alerts = sqliteTable(
   'alerts',
   {
     userId: ownerId(),
+    channel: text('channel', { enum: alertChannels }).notNull().default('mail'),
     key: text('key').notNull(),
     content: text('content', { mode: 'json' }).$type<AlertContent>(),
     attempts: integer('attempts').notNull(),
@@ -539,10 +543,31 @@ export const alerts = sqliteTable(
     createdAt: createdAt(),
   },
   (table) => [
-    primaryKey({ columns: [table.userId, table.key] }),
+    primaryKey({ columns: [table.userId, table.channel, table.key] }),
     index('alerts_due').on(table.attemptAt),
   ],
 );
+
+export const telegramAccounts = sqliteTable(
+  'telegram_accounts',
+  {
+    userId: ownerId().primaryKey(),
+    chatId: text('chat_id').notNull(),
+    name: text('name').notNull(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    alerts: text('alerts', { mode: 'json' }).$type<Preferences>().notNull(),
+    lastAlertAt: integer('last_alert_at', { mode: 'timestamp_ms' }),
+    lostAccessAt: integer('lost_access_at', { mode: 'timestamp_ms' }),
+    createdAt: createdAt(),
+  },
+  (table) => [index('telegram_accounts_chat').on(table.chatId)],
+);
+
+export const telegramLinks = sqliteTable('telegram_links', {
+  userId: ownerId().primaryKey(),
+  codeHash: text('code_hash').notNull().unique(),
+  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+});
 
 const madeBy = () => text('user_id').references(() => users.id, { onDelete: 'set null' });
 

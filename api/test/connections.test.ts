@@ -120,6 +120,7 @@ describe('integrations', () => {
     expect((await admin.get('/admin/integrations')).body).toEqual([
       { provider: 'github', configured: false },
       { provider: 'vercel', configured: false },
+      { provider: 'telegram', configured: false },
     ]);
     expect((await admin.post('/admin/integrations/github/test', gitHubSettings())).status).toBe(
       204,

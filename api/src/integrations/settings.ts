@@ -3,10 +3,13 @@ import { z } from 'zod';
 import { integrationProviders, integrations } from '../db/schema';
 import { Problem } from '../http/problem';
 import { type GitHubApp, verifyApp } from '../providers/github';
+import { readBot, type TelegramBot } from '../providers/telegram';
 import { type VercelIntegration, verifyIntegration as verifyVercel } from '../providers/vercel';
+import { randomToken } from '../security/random';
 import type { Services } from '../services';
+import { countAccounts } from '../telegram/accounts';
 
-type Configurations = { github: GitHubApp; vercel: VercelIntegration };
+type Configurations = { github: GitHubApp; vercel: VercelIntegration; telegram: TelegramBot };
 type Provider = keyof Configurations;
 
 const identifier = z.string().trim().min(1).max(100);
@@ -34,9 +37,18 @@ const vercel = z.object({
   clientSecret: secret,
 });
 
-export const integrationRequests = { github, vercel };
+const telegram = z.object({
+  provider: z.literal('telegram').default('telegram'),
+  token: z
+    .string()
+    .trim()
+    .regex(/^\d{5,20}:[\w-]{20,100}$/)
+    .optional(),
+});
 
-type IntegrationRequest = z.infer<typeof github> | z.infer<typeof vercel>;
+export const integrationRequests = { github, vercel, telegram };
+
+type IntegrationRequest = z.infer<(typeof integrationRequests)[Provider]>;
 
 export async function readIntegration<Name extends Provider>(
   { database, cipher }: Services,
@@ -69,6 +81,10 @@ export async function publicIntegration(services: Services, provider: Provider) 
     const app = await readIntegration(services, provider);
     return app ? { appId: app.appId, clientId: app.clientId } : null;
   }
+  if (provider === 'telegram') {
+    const bot = await readIntegration(services, provider);
+    return bot ? { username: bot.username, accounts: await countAccounts(services) } : null;
+  }
   const integration = await readIntegration(services, provider);
   return integration ? { slug: integration.slug, clientId: integration.clientId } : null;
 }
@@ -78,6 +94,11 @@ export async function verifyIntegration(services: Services, request: Integration
     const app = await completeGitHub(services, request);
     return { ...app, slug: await verifyApp(app, services.now()) };
   }
+  if (request.provider === 'telegram') {
+    const stored = await readIntegration(services, 'telegram');
+    const token = required(request.token, stored?.token ?? false);
+    return { ...(await readBot(token)), webhookSecret: randomToken() };
+  }
   const integration = await completeVercel(services, request);
   await verifyVercel(integration);
   return integration;
@@ -85,16 +106,24 @@ export async function verifyIntegration(services: Services, request: Integration
 
 export async function saveIntegration(services: Services, request: IntegrationRequest) {
   const configuration = await verifyIntegration(services, request);
+  await storeIntegration(services, request.provider, configuration);
+}
+
+export async function storeIntegration(
+  services: Services,
+  provider: Provider,
+  configuration: Configurations[Provider],
+) {
   const values = {
     encryptedConfiguration: await services.cipher.encrypt(
       JSON.stringify(configuration),
-      contextOf(request.provider),
+      contextOf(provider),
     ),
     updatedAt: services.now(),
   };
   await services.database
     .insert(integrations)
-    .values({ provider: request.provider, ...values })
+    .values({ provider, ...values })
     .onConflictDoUpdate({ target: integrations.provider, set: values });
 }
 

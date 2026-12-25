@@ -20,6 +20,7 @@ import {
   schedules,
   users,
 } from '../../api/src/db/schema';
+import { requireIntegration } from '../../api/src/integrations/settings';
 import { saveMailSettings } from '../../api/src/mail/settings';
 import { serveWeb } from '../../api/src/runtime/node-assets';
 import { openDatabase } from '../../api/src/runtime/node-database';
@@ -164,6 +165,17 @@ app.patch('/test/schedules/:userId', async (context) => {
     })
     .where(eq(schedules.userId, context.req.param('userId')));
   return context.body(null, 204);
+});
+app.post('/test/telegram', async (context) => {
+  const bot = await requireIntegration(services, 'telegram');
+  return createApp(services).request('/api/telegram/webhook', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-telegram-bot-api-secret-token': bot.webhookSecret,
+    },
+    body: await context.req.text(),
+  });
 });
 app.get('/test/authenticator/:secret', async (context) =>
   context.text(await currentCode(context.req.param('secret'))),

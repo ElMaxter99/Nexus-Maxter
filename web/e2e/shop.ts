@@ -36,6 +36,11 @@ export async function configureIntegrations({ database, cipher, now }: Services)
     privateKey,
     webhookSecret: 'demo',
   };
+  const telegram = {
+    token: '700000:valido-valido-valido',
+    username: 'nexus_demo_bot',
+    webhookSecret: 'demo',
+  };
   const vercel = { slug: 'nexus-demo', clientId: 'oac_demo', clientSecret: 'demo' };
   await database.insert(integrations).values([
     {
@@ -49,6 +54,13 @@ export async function configureIntegrations({ database, cipher, now }: Services)
       provider: 'vercel',
       encryptedConfiguration: await cipher.encrypt(JSON.stringify(vercel), {
         use: 'vercelIntegration',
+      }),
+      updatedAt: now(),
+    },
+    {
+      provider: 'telegram',
+      encryptedConfiguration: await cipher.encrypt(JSON.stringify(telegram), {
+        use: 'telegramIntegration',
       }),
       updatedAt: now(),
     },

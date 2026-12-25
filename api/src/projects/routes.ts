@@ -21,6 +21,7 @@ import {
   listPendingCommits,
   newComponent,
   projectChanges,
+  projectSettings,
   removeComponent,
   removeProject,
   summarizeProjects,
@@ -53,17 +54,18 @@ export function projectRoutes(services: Services) {
 
   routes.put('/:id', async (context) => {
     const { userId } = context.get('session');
-    const changes = await readBody(context, projectChanges);
+    const changes = await readBody(context, projectSettings);
     const { previousName } = await changeProject(
       services,
       userId,
       context.req.param('id'),
       changes,
     );
+    const renamed = previousName !== changes.name;
     await recordAction(services, context, {
       action: 'project',
-      summary: 'Nombre de un proyecto cambiado',
-      change: { before: previousName, after: changes.name },
+      summary: renamed ? 'Nombre de un proyecto cambiado' : `Proyecto ${changes.name} cambiado`,
+      ...(renamed && { change: { before: previousName, after: changes.name } }),
     });
     return context.body(null, 204);
   });
