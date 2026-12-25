@@ -43,10 +43,13 @@ export class Passkeys {
     WebAuthnAbortService.cancelCeremony();
   }
 
-  private async use(optionsPath: string, answerPath: string) {
+  async answer(optionsPath: string) {
     const optionsJSON = await this.api.post<PublicKeyCredentialRequestOptionsJSON>(optionsPath);
-    const answer = await startAuthentication({ optionsJSON }).catch(explain);
-    await this.api.post(answerPath, answer);
+    return startAuthentication({ optionsJSON }).catch(explain);
+  }
+
+  private async use(optionsPath: string, answerPath: string) {
+    await this.api.post(answerPath, await this.answer(optionsPath));
   }
 }
 

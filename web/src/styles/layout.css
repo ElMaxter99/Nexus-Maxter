@@ -311,6 +311,19 @@ nx-page {
   gap: 14px;
 }
 
+.column-head {
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.column-head .button {
+  margin-right: -10px;
+  padding: 0 14px;
+}
+
 .column {
   min-width: 0;
   display: flex;

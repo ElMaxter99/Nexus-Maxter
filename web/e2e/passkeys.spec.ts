@@ -184,6 +184,56 @@ for (const secondFactor of ['app', 'email'] as const) {
   });
 }
 
+test('closes a session with a passkey or the password', async ({ nexus, page }) => {
+  await enter(nexus);
+  const device = await connectDevice(page);
+  await create(page, 'Móvil');
+  const session = (id: string, name: string, current = false) => ({
+    id,
+    device: name,
+    place: 'Málaga',
+    lastSeenAt: new Date(),
+    current,
+  });
+  await page.route('**/api/account/sessions', (route) =>
+    route.fulfill({
+      json: [
+        session('5f0c7a52-3d59-4d3b-8f5e-0c4b8a3f9d10', 'Android, Chrome', true),
+        session('8b1f2c63-4e6a-4c1d-9a7f-1d5c9b4e0a21', 'iPad, Safari'),
+        session('9c2a3d74-5f7b-4d2e-8b80-2e6dac5f1b32', 'Windows, Edge'),
+      ],
+    }),
+  );
+  await page.goto('/account');
+  const closeRest = page.getByRole('button', { name: 'Cerrar las demás' });
+  await closeRest.click();
+  const closing = page.getByRole('dialog', { name: '¿Cerrar las otras 2 sesiones?' });
+  await expect(closing.getByRole('button', { name: 'Usar passkey' })).toBeFocused();
+  await nexus.expectAccessible();
+
+  await device.refuse();
+  await closing.getByRole('button', { name: 'Usar passkey' }).click();
+  await expect(closing.getByText('No se ha usado la passkey')).toBeVisible({ timeout: 20_000 });
+  await nexus.expectAccessible();
+  await closing.getByRole('button', { name: 'Usar contraseña' }).click();
+  await expect(closing.getByLabel('Contraseña', { exact: true })).toBeFocused();
+  await nexus.expectAccessible();
+  await closing.getByRole('button', { name: 'Usar passkey' }).click();
+  await expect(closing.getByRole('button', { name: 'Usar passkey' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(closing).toHaveCount(0);
+  await expect(closeRest).toBeFocused();
+
+  await device.accept();
+  await page.getByRole('button', { name: 'Cerrar iPad, Safari' }).click();
+  await page
+    .getByRole('dialog', { name: '¿Cerrar la sesión de iPad?' })
+    .getByRole('button', { name: 'Usar passkey' })
+    .click();
+  await expect(page.getByText('Sesión de iPad cerrada')).toBeVisible();
+  await expect(page.getByText('iPad, Safari')).toHaveCount(0);
+});
+
 test('offers to retry when the passkeys do not load', async ({ nexus, page }) => {
   await enter(nexus);
   await page.route('**/api/account/passkeys', (route) => route.abort(), { times: 1 });

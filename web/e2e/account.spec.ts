@@ -1,4 +1,5 @@
-import { expect, PASSWORD, test } from './fixtures';
+import type { Browser, Page } from '@playwright/test';
+import { expect, type Nexus, PASSWORD, test } from './fixtures';
 
 test('chooses the alerts that arrive by email', async ({ nexus, page }) => {
   await nexus.signIn(
@@ -50,30 +51,69 @@ test('changes the password and leaves', async ({ nexus, page }) => {
   await expect(page).toHaveURL(/\/login$/);
 });
 
-test('closes another session', async ({ nexus, page }) => {
-  await page.route('**/api/account/sessions', (route) =>
-    route.fulfill({
-      json: [
-        { id: 'one', device: 'iPhone, Safari', place: null, lastSeenAt: new Date(), current: true },
-        {
-          id: 'two',
-          device: 'Mac, Chrome',
-          place: 'Málaga',
-          lastSeenAt: new Date(Date.now() - 86_400_000),
-          current: false,
-        },
-      ],
-    }),
-  );
-  await page.route('**/api/account/sessions/two', (route) => route.fulfill({ status: 204 }));
-  await nexus.signIn(
-    await nexus.account({ username: 'maxter', password: PASSWORD, secondFactor: 'email' }),
-  );
+async function openElsewhere(browser: Browser, nexus: Nexus, username: string) {
+  const page = await (await browser.newContext()).newPage();
+  const previous = await nexus.mailed(username);
+  await page.goto('/login');
+  await page.getByLabel('Usuario o correo').fill(username);
+  await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page.getByLabel('Código').fill(await nexus.mailed(username, previous));
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('navigation', { name: 'Principal' })).toBeAttached();
+  return page;
+}
+
+test('closes one session and then the rest with the password', async ({ nexus, page, browser }) => {
+  const account = await nexus.account({
+    username: 'maxter',
+    password: PASSWORD,
+    secondFactor: 'email',
+  });
+  await nexus.signIn(account);
+  const others: Page[] = [];
+  for (let opened = 0; opened < 3; opened++) {
+    others.push(await openElsewhere(browser, nexus, account.username));
+  }
   await page.goto('/account');
-  await expect(page.getByText(/Málaga · ayer, \d\d:\d\d/)).toBeVisible();
-  await page.getByRole('button', { name: 'Cerrar Mac, Chrome' }).click();
-  await expect(page.getByText('Sesión de Mac cerrada')).toBeVisible();
-  await expect(page.getByText('Mac, Chrome')).toHaveCount(0);
+  const closeOne = page.getByRole('button', { name: /^Cerrar .+, / });
+  const closeRest = page.getByRole('button', { name: 'Cerrar las demás' });
+  await expect(closeOne).toHaveCount(3);
+  await nexus.expectAccessible();
+
+  await closeOne.first().click();
+  const one = page.getByRole('dialog', { name: /¿Cerrar la sesión de .+\?/ });
+  await expect(one.getByLabel('Contraseña', { exact: true })).toBeFocused();
+  await one.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
+  await one.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await expect(page.getByText(/^Sesión de .+ cerrada$/)).toBeVisible();
+  await expect(closeOne).toHaveCount(2);
+
+  await closeRest.click();
+  const rest = page.getByRole('dialog', { name: '¿Cerrar las otras 2 sesiones?' });
+  await expect(rest.getByRole('button', { name: 'Usar passkey' })).toHaveCount(0);
+  await rest.getByLabel('Contraseña', { exact: true }).fill('no es esta');
+  await rest.getByRole('button', { name: 'Cerrar sesiones' }).click();
+  await expect(rest.getByText('Contraseña incorrecta. Quedan 4 intentos')).toBeVisible();
+  await nexus.expectAccessible();
+  await rest.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
+  await page.route('**/api/account/sessions/close', (route) => route.abort(), { times: 1 });
+  await rest.getByRole('button', { name: 'Cerrar sesiones' }).click();
+  await expect(rest.getByText('Sin conexión con Nexus')).toBeVisible();
+  await rest.getByRole('button', { name: 'Cerrar sesiones' }).click();
+  await expect(page.getByText('2 sesiones cerradas')).toBeVisible();
+  await expect(closeOne).toHaveCount(0);
+  await expect(closeRest).toHaveCount(0);
+  await nexus.expectAccessible();
+
+  for (const other of others) {
+    await other.getByRole('link', { name: 'Ajustes' }).first().click();
+    await expect(other).toHaveURL(/\/login$/);
+    await expect(other.getByText('Se ha cerrado tu sesión')).toBeVisible();
+    await other.context().close();
+  }
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Sesiones' })).toBeVisible();
 });
 
 test('renews the recovery codes after confirming who you are', async ({ nexus, page }) => {

@@ -37,10 +37,7 @@ const providerReasons: Partial<Record<string, string>> = {
 export function problemText(error: unknown, service?: string) {
   if (!(error instanceof ApiProblem)) return 'Algo ha fallado';
   const { attemptsLeft, reason } = error.details;
-  if (error.code === 'invalidCode') {
-    if (!attemptsLeft) return 'Código incorrecto';
-    return `Código incorrecto. ${attemptsLeft === 1 ? 'Queda 1 intento' : `Quedan ${attemptsLeft} intentos`}`;
-  }
+  if (error.code === 'invalidCode') return `Código incorrecto${attemptsText(attemptsLeft)}`;
   if (error.code === 'mailRejected') {
     return `${service ?? 'El correo'} ${mailReasons[reason ?? ''] ?? 'rechaza el envío'}`;
   }
@@ -49,6 +46,11 @@ export function problemText(error: unknown, service?: string) {
     return `${service ?? 'El proveedor'} ${providerReasons[reason ?? ''] ?? 'no responde'}`;
   }
   return messages[error.code] ?? 'Algo ha fallado';
+}
+
+export function attemptsText(left?: number) {
+  if (!left) return '';
+  return left === 1 ? '. Queda 1 intento' : `. Quedan ${left} intentos`;
 }
 
 export const plural = (count: number, one: string, many: string) =>
