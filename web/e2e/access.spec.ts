@@ -1,4 +1,30 @@
+import root from '../../package.json' with { type: 'json' };
 import { expect, PASSWORD, test } from './fixtures';
+
+test('shows the version before and after signing in', async ({ nexus, page }) => {
+  const visible = page.getByText(`v${root.version}`).filter({ visible: true });
+  await page.goto('/login');
+  await expect(visible).toHaveCount(1);
+
+  await nexus.signIn(
+    await nexus.account({ username: 'maxter', password: PASSWORD, secondFactor: 'app' }),
+  );
+  await page.goto('/settings');
+  await expect(visible).toHaveCount(1);
+  await page.context().clearCookies();
+
+  await nexus.signIn(
+    await nexus.account({
+      username: 'admin',
+      role: 'superadmin',
+      password: PASSWORD,
+      secondFactor: 'app',
+    }),
+  );
+  await page.goto('/account');
+  await expect(visible).toHaveCount(1);
+  await nexus.expectAccessible();
+});
 
 test('signs in with a password and the authenticator', async ({ nexus, page }) => {
   const account = await nexus.account({

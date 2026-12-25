@@ -24,7 +24,7 @@ import { componentState, environmentState } from '../domain/pending';
 import { Problem } from '../http/problem';
 import { resumeAutoDeploy } from '../operations/auto-deploy';
 import { listCommits, readRepository } from '../providers/github';
-import { listPackages, readLatest } from '../providers/npm';
+import { listPackages } from '../providers/npm';
 import { readService } from '../providers/render';
 import { readProject } from '../providers/vercel';
 import { randomToken } from '../security/random';
@@ -408,19 +408,23 @@ async function describeLibraries(
   packages: string[],
 ): Promise<ComponentValues[]> {
   const { account } = await getConnection(services, userId, 'npm');
-  const available = new Set(await listPackages(account));
+  const scope = `@${account}/`;
   const chosen = [...new Set(packages)];
-  if (chosen.some((name) => !available.has(name))) throw new Problem('invalidRequest');
-  return Promise.all(
-    chosen.map(async (name) => ({
-      name: name.replace(`@${account}/`, ''),
-      repository: (await readLatest(name)).repository ?? '',
-      target: 'npm' as const,
-      connectionId: 'npm',
-      externalId: name,
-      environments: [{ name: 'pro' as const }],
-    })),
-  );
+  const inScope = (name: string) =>
+    name.startsWith(scope) && /^[\w.~-]+$/.test(name.slice(scope.length));
+  const others = chosen.filter((name) => !inScope(name));
+  if (others.length > 0) {
+    const available = new Set(await listPackages(account));
+    if (others.some((name) => !available.has(name))) throw new Problem('invalidRequest');
+  }
+  return chosen.map((name) => ({
+    name: name.replace(scope, ''),
+    repository: '',
+    target: 'npm' as const,
+    connectionId: 'npm',
+    externalId: name,
+    environments: [{ name: 'pro' as const }],
+  }));
 }
 
 function canChooseBranch(

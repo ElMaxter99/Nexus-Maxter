@@ -6,6 +6,7 @@ import { Confirmation } from '../core/confirmation';
 import { SessionStore } from '../core/session';
 import { Icon } from '../ui/icon';
 import type { IconName } from '../ui/icons';
+import { Brand } from './brand';
 import { Chrome } from './chrome';
 import { ConfirmIdentity } from './confirm-identity';
 
@@ -38,14 +39,11 @@ const destinations: Record<'user' | 'superadmin', Destination[]> = {
 };
 
 @Component({
-  imports: [ConfirmIdentity, Icon, RouterLink, RouterOutlet],
+  imports: [Brand, ConfirmIdentity, Icon, RouterLink, RouterOutlet],
   template: `
     <div class="shell">
       <nav class="nav" [class.focused-task]="chrome.focusedTask()" aria-label="Principal">
-        <span class="nav-brand">
-          <span class="logo"><nx-icon name="logo" [size]="19" [weight]="2.5" /></span>
-          Nexus
-        </span>
+        <nx-brand class="nav-brand" />
         @for (destination of destinations(); track destination.path) {
           <a [routerLink]="destination.path" [attr.aria-current]="isCurrent(destination) ? 'page' : null">
             <nx-icon [name]="destination.icon" [size]="21" />
