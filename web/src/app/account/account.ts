@@ -115,6 +115,16 @@ import { CloseSessions } from './close-sessions';
                 }
               </div>
               <ul class="list">
+                <li class="phone-only">
+                  <a class="row" routerLink="/account/scan">
+                    <span class="tile"><nx-icon name="qr" [size]="19" /></span>
+                    <span class="lines">
+                      <span class="label-main">Entrar en un ordenador</span>
+                      <span class="label-sub">Escanear QR</span>
+                    </span>
+                    <nx-icon class="chevron" name="chevron" [size]="18" />
+                  </a>
+                </li>
                 @for (session of sessions(); track session.id) {
                   <li class="row">
                     <span class="tile">

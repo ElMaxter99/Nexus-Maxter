@@ -1,6 +1,6 @@
 import type { Routes, UrlSegment } from '@angular/router';
 import { isProvider } from './connections/providers';
-import { goHome, inStage, signedOut } from './core/guards';
+import { goHome, inStage, signedInFirst, signedOut } from './core/guards';
 
 const knownProvider = (_: unknown, [, provider]: UrlSegment[]) => isProvider(provider?.path ?? '');
 
@@ -87,6 +87,12 @@ export const routes: Routes = [
     loadComponent: () => import('./shell/shell').then((file) => file.Shell),
     children: [
       {
+        path: 'approve',
+        title: 'Entrar en un ordenador',
+        canActivate: [signedInFirst],
+        loadComponent: () => import('./phone/approve-page').then((file) => file.ApprovePage),
+      },
+      {
         path: 'account',
         canActivate: [inStage('active')],
         children: [
@@ -105,6 +111,11 @@ export const routes: Routes = [
             path: 'passkeys',
             title: 'Passkeys',
             loadComponent: () => import('./account/passkeys').then((file) => file.PasskeysPage),
+          },
+          {
+            path: 'scan',
+            title: 'Escanear QR',
+            loadComponent: () => import('./phone/scan-page').then((file) => file.ScanPage),
           },
           {
             path: 'app',

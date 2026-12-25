@@ -41,6 +41,7 @@ import type { IconName } from '../ui/icons';
         }
         <ng-content />
       </div>
+      <ng-content select="[aside]" />
     </main>
   `,
 })

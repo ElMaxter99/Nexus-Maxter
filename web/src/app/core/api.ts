@@ -1,6 +1,7 @@
 import { Injectable, InjectionToken, inject } from '@angular/core';
 
 export type ProblemCode =
+  | 'accessRequestExpired'
   | 'alreadyDone'
   | 'authorizationExpired'
   | 'checksFailed'
@@ -19,6 +20,7 @@ export type ProblemCode =
   | 'nameTaken'
   | 'notFound'
   | 'notSupported'
+  | 'numberMismatch'
   | 'offline'
   | 'passkeyDismissed'
   | 'passkeyRejected'

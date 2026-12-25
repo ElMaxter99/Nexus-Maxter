@@ -10,10 +10,14 @@ export type BackLink = { path: string; label: string; query?: Record<string, str
   imports: [Icon, RouterLink],
   template: `
     <div class="page" [class.form]="form()" [class.open]="form() === 'open'">
-      <header class="page-header" [class.with-back]="back()">
+      <header class="page-header" [class.with-back]="back() || close()">
         @if (back(); as link) {
           <a class="icon-button back" [routerLink]="link.path" [queryParams]="link.query" aria-label="Volver">
             <nx-icon name="back" [size]="22" />
+          </a>
+        } @else if (close()) {
+          <a class="icon-button back" [routerLink]="close()" aria-label="Cerrar">
+            <nx-icon name="close" [size]="22" />
           </a>
         }
         <div class="page-title">
@@ -32,6 +36,7 @@ export type BackLink = { path: string; label: string; query?: Record<string, str
 export class Page {
   readonly heading = input.required<string>();
   readonly back = input<BackLink>();
+  readonly close = input<string>();
   /** An open form lays its cards on the page instead of being a card itself. */
   readonly form = input<boolean | 'open'>(false);
   readonly task = input(false);
