@@ -1,6 +1,14 @@
 import type { Page } from '@playwright/test';
-import { expect, type Nexus, PASSWORD, test } from './fixtures';
+import { test as base, expect, type Nexus, PASSWORD } from './fixtures';
+import { openRelay } from './relay';
 
+const test = base.extend<{ relay: Awaited<ReturnType<typeof openRelay>> }>({
+  relay: async ({ baseURL }, use) => {
+    const relay = await openRelay(baseURL as string);
+    await use(relay);
+    await relay.cut();
+  },
+});
 test.use({ serviceWorkers: 'allow' });
 
 const title = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 });
@@ -15,7 +23,17 @@ async function openShop(nexus: Nexus, page: Page) {
   return { project, web };
 }
 
-async function seeShop(page: Page, { project, web }: { project: string; web: string }) {
+function setOnline(online: boolean) {
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: online });
+  window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+}
+
+async function seeShop(
+  page: Page,
+  { project, web }: { project: string; web: string },
+  origin = '',
+) {
+  await page.goto(`${origin}/projects`);
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
@@ -24,19 +42,20 @@ async function seeShop(page: Page, { project, web }: { project: string; web: str
     [`/projects/${project}`, 'Tienda'],
     [`/components/${web}`, 'Web'],
   ] as const) {
-    await page.goto(path);
+    await page.goto(`${origin}${path}`);
     await expect(title(page, name)).toBeVisible();
     await expect(page.locator('.skeleton')).toHaveCount(0);
     await page.waitForLoadState('networkidle');
   }
 }
 
-test('opens without connection and shows what was last seen', async ({ nexus, page, context }) => {
+test('opens without connection and shows what was last seen', async ({ nexus, page, relay }) => {
   const shop = await openShop(nexus, page);
-  await seeShop(page, shop);
+  await seeShop(page, shop, relay.origin);
 
-  await context.setOffline(true);
-  await page.goto('/projects');
+  await relay.cut();
+  await page.addInitScript(setOnline, false);
+  await page.goto(`${relay.origin}/projects`);
   await expect(page.getByText('Sin conexión', { exact: true })).toBeVisible();
   await expect(page.getByText(/^Hoy, \d/)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Nuevo proyecto' })).toHaveAttribute(
@@ -50,7 +69,7 @@ test('opens without connection and shows what was last seen', async ({ nexus, pa
   await page.getByRole('link', { name: /Tienda/ }).click();
   await expect(title(page, 'Tienda')).toBeVisible();
   await nexus.expectAccessible();
-  await page.goto(`/components/${shop.web}`);
+  await page.goto(`${relay.origin}/components/${shop.web}`);
   await expect(page.getByRole('button', { name: 'Pasar a PRO' })).toHaveAttribute(
     'aria-disabled',
     'true',
@@ -61,15 +80,16 @@ test('opens without connection and shows what was last seen', async ({ nexus, pa
   await expect(page.getByRole('heading', { name: 'Esta página no está guardada' })).toBeVisible();
   await nexus.expectAccessible();
 
-  await context.setOffline(false);
+  await relay.restore();
+  await page.evaluate(setOnline, true);
   await expect(page.getByText('Actualizado', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Nada programado' })).toBeVisible();
   await expect(page.getByText('Actualizado', { exact: true })).toBeHidden();
 });
 
-test('chooses what stays on the device', async ({ nexus, page, context }) => {
-  await seeShop(page, await openShop(nexus, page));
-  await page.goto('/settings');
+test('chooses what stays on the device', async ({ nexus, page, relay }) => {
+  await seeShop(page, await openShop(nexus, page), relay.origin);
+  await page.goto(`${relay.origin}/settings`);
   await expect(appSection(page).getByText(/^Hoy, .* kB$/)).toBeVisible();
   await nexus.expectAccessible();
   await appSection(page).getByRole('button', { name: 'Borrar copia guardada' }).click();
@@ -78,8 +98,8 @@ test('chooses what stays on the device', async ({ nexus, page, context }) => {
 
   await appSection(page).getByRole('switch', { name: 'Ver sin conexión' }).click();
   await expect(appSection(page).getByText('Copia guardada')).toBeHidden();
-  await context.setOffline(true);
-  await page.goto('/projects');
+  await relay.cut();
+  await page.goto(`${relay.origin}/projects`);
   await expect(page.getByText('Sin conexión con Nexus')).toBeVisible();
 });
 
@@ -94,14 +114,14 @@ test('erases the copy at sign-out', async ({ nexus, page }) => {
   expect(copies).toEqual([]);
 });
 
-test('says that Nexus does not answer and tries again', async ({ nexus, page }) => {
-  await seeShop(page, await openShop(nexus, page));
-  await page.route('**/api/**', (route) => route.fulfill({ status: 522, body: 'error code: 522' }));
-  await page.goto('/projects');
+test('says that Nexus does not answer and tries again', async ({ nexus, page, relay }) => {
+  await seeShop(page, await openShop(nexus, page), relay.origin);
+  await relay.cut();
+  await page.goto(`${relay.origin}/projects`);
   await expect(page.getByText('Nexus no responde')).toBeVisible();
   await expect(page.getByRole('link', { name: /Tienda/ })).toBeVisible();
   await nexus.expectAccessible();
-  await page.unroute('**/api/**');
+  await relay.restore();
   await page.getByRole('button', { name: 'Reintentar' }).click();
   await expect(page.getByText('Actualizado', { exact: true })).toBeVisible();
 });

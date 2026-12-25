@@ -9,6 +9,7 @@ import { Dialog } from '../ui/dialog';
 import { EnvironmentTag } from '../ui/environment-tag';
 import { Field } from '../ui/field';
 import { Icon } from '../ui/icon';
+import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
 import { Checks } from './checks';
 import {
@@ -41,7 +42,7 @@ const actions = {
 
 @Component({
   selector: 'nx-release-sheet',
-  imports: [Badge, Checks, Dialog, Dot, EnvironmentTag, Field, Icon, Note],
+  imports: [NeedsConnection, Badge, Checks, Dialog, Dot, EnvironmentTag, Field, Icon, Note],
   template: `
     <nx-dialog [label]="heading()" (closed)="leave()">
       <form (submit)="$event.preventDefault(); launch()">
@@ -82,7 +83,7 @@ const actions = {
           }
           <div class="actions">
             <button class="button" type="button" (click)="openLog()">Ver registro</button>
-            <button class="button primary grow" type="button" (click)="prepare()">
+            <button nxNeedsConnection class="button primary grow" type="button" (click)="prepare()">
               <nx-icon name="retry" [size]="18" />
               Reintentar
             </button>
@@ -155,12 +156,12 @@ const actions = {
           <div class="actions">
             <button class="button" type="button" (click)="leave()">Cancelar</button>
             @if (problem() || (plan() && !plan()!.ready)) {
-              <button class="button primary grow" type="button" (click)="prepare()">
+              <button nxNeedsConnection class="button primary grow" type="button" (click)="prepare()">
                 <nx-icon name="retry" [size]="18" />
                 Volver a comprobar
               </button>
             } @else {
-              <button class="button primary grow" type="submit" [disabled]="!allowed() || launching()">
+              <button nxNeedsConnection class="button primary grow" type="submit" [disabled]="!allowed() || launching()">
                 @if (launching()) {
                   <nx-icon name="spinner" [size]="18" />
                   Lanzando
