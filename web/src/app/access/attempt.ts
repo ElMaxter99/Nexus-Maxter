@@ -25,11 +25,15 @@ export class Attempt {
 
   readonly notice = computed(() => {
     if (this.locked())
-      return { kind: 'wait' as const, text: `Demasiados intentos. Espera ${this.lock.text()}` };
+      return {
+        kind: 'wait' as const,
+        text: `Demasiados intentos. Espera ${this.lock.text()}`,
+        icon: undefined,
+      };
     const failure = this.failure();
     if (!failure || this.codeError() || isLock(failure)) return undefined;
     const kind = isDismissal(failure) ? ('plain' as const) : ('bad' as const);
-    return { kind, text: problemText(failure, this.service) };
+    return { kind, text: problemText(failure, this.service), icon: iconOf(failure) };
   });
 
   clear() {
@@ -62,6 +66,12 @@ export class Attempt {
 
 function isLock(error: unknown): error is ApiProblem {
   return error instanceof ApiProblem && error.code === 'tooManyAttempts';
+}
+
+function iconOf(error: unknown) {
+  return error instanceof ApiProblem && error.code === 'accountSuspended'
+    ? ('pause' as const)
+    : undefined;
 }
 
 function isDismissal(error: unknown) {

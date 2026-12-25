@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { passwords } from '../db/schema';
 import { sameHash } from '../security/hashing';
 import type { Services } from '../services';
-import { findUser, normalize } from './users';
+import { findAccount, normalize } from './users';
 
 export const KEY_ITERATIONS = 600_000;
 
@@ -10,7 +10,7 @@ export type NewPassword = { salt: string; proof: string };
 
 export async function passwordChallenge({ database, hasher }: Services, identifier: string) {
   const [found, unknownSalt] = await Promise.all([
-    findUser(database, identifier),
+    findAccount(database, identifier),
     hasher.salt(normalize(identifier)),
   ]);
   return { salt: found?.password?.salt ?? unknownSalt, iterations: KEY_ITERATIONS };

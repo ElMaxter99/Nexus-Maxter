@@ -6,7 +6,7 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
-import { and, count, desc, eq, gt, isNull, lte, ne } from 'drizzle-orm';
+import { and, count, desc, eq, gt, isNull, lte } from 'drizzle-orm';
 import type { z } from 'zod';
 import {
   passkeyChallenges,
@@ -200,7 +200,7 @@ async function checkPasskey(
     .select({ passkey: passkeys, user: users })
     .from(passkeys)
     .innerJoin(users, eq(users.id, passkeys.userId))
-    .where(and(eq(passkeys.id, answer.id), ne(users.status, 'disabled')));
+    .where(eq(passkeys.id, answer.id));
   if (!found || (owner && found.user.id !== owner)) throw new Problem('passkeyRejected');
   const { passkey, user } = found;
   const { authenticationInfo } = await verified<VerifiedAuthenticationResponse>(() =>

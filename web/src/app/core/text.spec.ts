@@ -1,5 +1,5 @@
 import { ApiProblem } from './api';
-import { displayName, problemText, relativeDay, relativeTime } from './text';
+import { displayName, onDay, problemText, relativeDay, relativeTime } from './text';
 
 const now = new Date(2026, 11, 23, 9, 30);
 
@@ -13,8 +13,14 @@ describe('text', () => {
     [new Date(2026, 11, 22, 23, 59), 'ayer'],
     [new Date(2026, 9, 12), '12 oct'],
     [new Date(2025, 9, 12), '12 oct 2025'],
+    [new Date(2026, 11, 24, 23, 59), 'mañana'],
   ])('says %s as %s', (date, expected) => {
     expect(relativeDay(date, now)).toBe(expected);
+  });
+
+  it('puts the article before a date', () => {
+    expect(onDay(new Date(2026, 10, 12), now)).toBe('el 12 nov');
+    expect(onDay(new Date(2026, 11, 22), now)).toBe('ayer');
   });
 
   it('adds the time', () => {

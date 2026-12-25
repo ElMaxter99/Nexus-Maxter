@@ -53,6 +53,12 @@ export const routes: Routes = [
     loadComponent: () => import('./access/new-password').then((file) => file.NewPassword),
   },
   {
+    path: 'change-password',
+    title: 'Contraseña nueva',
+    canActivate: [inStage('changePassword')],
+    loadComponent: () => import('./access/new-password').then((file) => file.NewPassword),
+  },
+  {
     path: 'setup',
     canActivate: [inStage('setup')],
     children: [
