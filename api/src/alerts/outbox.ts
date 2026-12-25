@@ -27,7 +27,16 @@ export async function sendAlert(services: Services, { userId, key, content }: Al
   if (alert) await deliver(services, alert);
 }
 
-function preferenceFor({ kind, environment }: AlertContent): keyof Preferences {
+export async function skipAlert({ database, now }: Services, userId: string, key: string) {
+  await database
+    .insert(alerts)
+    .values({ userId, key, content: null, attempts: 0, attemptAt: null, createdAt: now() })
+    .onConflictDoNothing();
+}
+
+function preferenceFor(content: AlertContent): keyof Preferences {
+  if (content.kind === 'connection') return 'connections';
+  const { kind, environment } = content;
   if (kind === 'approval') return 'approvalPending';
   if (kind === 'success') return 'success';
   return environment === 'pro' ? 'proFailure' : 'preFailure';

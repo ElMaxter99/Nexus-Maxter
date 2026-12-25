@@ -27,7 +27,7 @@ type Question = { account?: string };
               </span>
               <nx-badge kind="ok">Conectado</nx-badge>
             </div>
-            <dl class="facts plain">
+            <dl class="facts text">
               <div>
                 <dt>Librerías</dt>
                 <dd>{{ connection.libraries }}</dd>

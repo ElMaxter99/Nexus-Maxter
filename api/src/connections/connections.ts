@@ -11,7 +11,7 @@ import { listUses } from './uses';
 
 export type Provider = (typeof providers)[number];
 type CredentialProvider = Exclude<Provider, 'npm'>;
-type Connection = typeof connections.$inferSelect;
+export type Connection = typeof connections.$inferSelect;
 
 type Credentials = {
   github: { installations: github.Installation[] };
@@ -69,7 +69,10 @@ export async function describeConnection(services: Services, userId: string, pro
   };
 }
 
-const describeExpiry = ({ expiryKnown, expiresAt }: Connection) =>
+export const describeExpiry = ({
+  expiryKnown,
+  expiresAt,
+}: Pick<Connection, 'expiryKnown' | 'expiresAt'>) =>
   expiryKnown ? { expiresAt: expiresAt?.toISOString() ?? null } : {};
 
 export function losesAccess(error: unknown) {

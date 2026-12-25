@@ -7,6 +7,7 @@ export const preferencesRequest = z.object({
   proFailure: z.boolean(),
   preFailure: z.boolean(),
   approvalPending: z.boolean(),
+  connections: z.boolean().default(true),
   success: z.boolean(),
 });
 
@@ -16,6 +17,7 @@ const defaults: Preferences = {
   proFailure: true,
   preFailure: true,
   approvalPending: true,
+  connections: true,
   success: false,
 };
 

@@ -12,6 +12,7 @@ const alertNames = {
   proFailure: 'Fallos en PRO',
   preFailure: 'Fallos en PRE',
   approvalPending: 'Pendiente de aprobar',
+  connections: 'Tokens y conexiones',
   success: 'Despliegue correcto',
 };
 

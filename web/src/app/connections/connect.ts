@@ -4,13 +4,14 @@ import { Attempt } from '../access/attempt';
 import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { Toasts } from '../core/toasts';
-import { Page } from '../shell/page';
+import { type BackLink, Page } from '../shell/page';
 import { Field } from '../ui/field';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { Note } from '../ui/note';
 import { SubmitButton } from '../ui/submit-button';
+import { expiryOf } from './expiry';
 import { FirstSteps } from './first-steps';
 import { goTo } from './go-to';
 import { type Connection, isProvider, npmRejection, providers } from './providers';
@@ -21,7 +22,7 @@ export type Outcome = 'cancelled' | 'expired' | 'failed';
   imports: [Field, Icon, LoadError, Note, Page, SubmitButton],
   template: `
     <form (submit)="$event.preventDefault(); connect()">
-      <nx-page [heading]="'Conectar ' + info().name" [back]="back" [form]="withSecret() || provider() === 'npm' || 'open'" [task]="true">
+      <nx-page [heading]="replacing() ? 'Cambiar token' : 'Conectar ' + info().name" [back]="back()" [form]="withSecret() || provider() === 'npm' || 'open'" [task]="true">
         @if (attempt.notice(); as notice) {
           <nx-note [kind]="notice.kind">{{ notice.text }}</nx-note>
         } @else if (outcomeText()) {
@@ -86,11 +87,11 @@ export type Outcome = 'cancelled' | 'expired' | 'failed';
           @if (withSecret() || provider() === 'npm') {
             <button
               nxSubmit
-              busyLabel="Conectando"
+              [busyLabel]="replacing() ? 'Guardando' : 'Conectando'"
               [busy]="attempt.busy()"
               [disabled]="!(withSecret() ? secret() : account()).trim()"
             >
-              Conectar
+              {{ replacing() ? 'Guardar' : 'Conectar' }}
             </button>
           } @else if (configured.value()) {
             <div class="stacked">
@@ -123,13 +124,21 @@ export class Connect {
   private readonly confirmation = inject(Confirmation);
   readonly provider = input.required<string>();
   readonly outcome = input<Outcome>();
-  protected readonly back = inject(FirstSteps).home;
+  readonly replacing = input(false);
+  private readonly home = inject(FirstSteps).home;
+  protected readonly back = computed(() =>
+    this.replacing()
+      ? { path: `/connections/${this.provider()}`, label: this.info().name }
+      : this.home,
+  );
   protected readonly info = computed(() => {
     const provider = this.provider();
     return providers[isProvider(provider) ? provider : 'github'];
   });
   protected readonly usingToken = signal(false);
-  protected readonly withSecret = computed(() => this.provider() === 'render' || this.usingToken());
+  protected readonly withSecret = computed(
+    () => this.provider() === 'render' || this.replacing() || this.usingToken(),
+  );
   protected readonly secret = signal('');
   protected readonly account = signal('');
   protected readonly fieldError = signal<string | undefined>(undefined);
@@ -163,14 +172,20 @@ export class Connect {
 
   private async save() {
     let confirmed = true;
+    let expiry: ReturnType<typeof expiryOf>;
     const connected = await this.attempt.run(async () => {
       try {
         const outcome = await this.confirmation.guard(() =>
           this.withSecret()
-            ? this.api.put(this.info().secret?.path ?? '', { token: this.secret().trim() })
-            : this.api.put('/connections/npm', { account: this.account().trim() }),
+            ? this.api.put<{ expiresAt?: string | null }>(this.info().secret?.path ?? '', {
+                token: this.secret().trim(),
+              })
+            : this.api.put<{ expiresAt?: null }>('/connections/npm', {
+                account: this.account().trim(),
+              }),
         );
-        confirmed = outcome !== cancelled;
+        if (outcome === cancelled) confirmed = false;
+        else expiry = expiryOf(outcome);
       } catch (error) {
         const text = this.rejection(error);
         if (!text) throw error;
@@ -178,8 +193,10 @@ export class Connect {
       }
     }, this.info().name);
     if (!connected || !confirmed || this.fieldError()) return;
-    this.toasts.show(`${this.info().name} conectado`);
-    await this.router.navigate([this.back.path], { queryParams: this.back.query });
+    if (this.replacing()) this.toasts.show('Token guardado', 'ok', undefined, expiry?.left);
+    else this.toasts.show(`${this.info().name} conectado`);
+    const { path, query }: BackLink = this.back();
+    await this.router.navigate([path], { queryParams: query });
   }
 
   private rejection(error: unknown) {

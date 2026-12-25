@@ -12,13 +12,22 @@ type AlertBase = {
   at: string;
   path: `/${string}`;
 };
-export type AlertContent = AlertBase &
+type DeploymentAlert = AlertBase &
   (
     | { kind: 'failure'; stage: string; activeVersion: string | null; log: LogLine[] }
     | { kind: 'notDeployed'; reasons: Blocker[]; activeVersion: string | null }
     | { kind: 'approval'; activeVersion: string | null }
     | { kind: 'success'; previousVersion: string | null }
   );
+export type ConnectionAlert = {
+  kind: 'connection';
+  provider: 'github' | 'vercel' | 'render' | 'npm';
+  account: string;
+  uses: string[];
+  at: string;
+  path: `/${string}`;
+} & ({ event: 'expiring'; daysLeft: number } | { event: 'expired' | 'lostAccess' });
+export type AlertContent = DeploymentAlert | ConnectionAlert;
 
 type Label = EnvironmentName | 'npm';
 type Row = { label: string; value: string; monospace?: boolean };
@@ -115,6 +124,7 @@ export function alertMessage(
   content: AlertContent,
   { origin, now }: { origin: string; now: Date },
 ): Message {
+  if (content.kind === 'connection') return connectionMessage(content, { origin, now });
   const { component, library, path } = content;
   const label = library ? 'npm' : content.environment;
   const at = dayAndTime(new Date(content.at), now);
@@ -166,6 +176,49 @@ export function alertMessage(
         button: button(library ? 'Ver publicación' : 'Ver el despliegue'),
       });
   }
+}
+
+const providerNames = { github: 'GitHub', vercel: 'Vercel', render: 'Render', npm: 'npm' };
+const SHOWN_USES = 3;
+
+function connectionMessage(
+  content: ConnectionAlert,
+  { origin, now }: { origin: string; now: Date },
+): Message {
+  const { event, provider, account, uses, path } = content;
+  const name = providerNames[provider];
+  const at = new Date(content.at);
+  const lost = event === 'lostAccess';
+  const moment = {
+    expiring: { label: 'Caduca', value: fullDay(at) },
+    expired: { label: 'Caducó', value: dayAndTime(at, now) },
+    lostAccess: { label: 'Desde', value: dayAndTime(at, now) },
+  }[event];
+  return compose({
+    title: connectionTitle(content, name),
+    rows: [
+      { label: 'Cuenta', value: account },
+      moment,
+      ...(uses.length > 0 ? [{ label: 'En uso', value: listed(uses) }] : []),
+    ],
+    button: { label: lost ? 'Volver a conectar' : 'Cambiar token', url: `${origin}${path}` },
+  });
+}
+
+function connectionTitle(content: ConnectionAlert, name: string) {
+  if (content.event === 'expiring') {
+    const { daysLeft } = content;
+    return `El token de ${name} caduca en ${daysLeft} ${daysLeft === 1 ? 'día' : 'días'}`;
+  }
+  return content.event === 'expired'
+    ? `El token de ${name} ha caducado`
+    : `Nexus ha perdido el acceso a ${name}`;
+}
+
+function listed(names: string[]) {
+  const hidden = names.length - SHOWN_USES;
+  const shown = hidden > 0 ? [...names.slice(0, SHOWN_USES), `${hidden} más`] : names;
+  return new Intl.ListFormat('es').format(shown);
 }
 
 export function testMessage(): Message {
@@ -232,6 +285,15 @@ function time(moment: Date) {
   return moment.toLocaleTimeString('es-ES', {
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: TIME_ZONE,
+  });
+}
+
+function fullDay(moment: Date) {
+  return moment.toLocaleDateString('es-ES', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
     timeZone: TIME_ZONE,
   });
 }

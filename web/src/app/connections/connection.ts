@@ -2,7 +2,7 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
-import { plural, problemText } from '../core/text';
+import { fullDay, plural, problemText } from '../core/text';
 import { Toasts } from '../core/toasts';
 import { Page } from '../shell/page';
 import { Badge } from '../ui/badge';
@@ -10,6 +10,7 @@ import { Dialog } from '../ui/dialog';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
+import { expiryOf } from './expiry';
 import { type ConnectionDetails, isProvider, providers } from './providers';
 
 @Component({
@@ -21,21 +22,27 @@ import { type ConnectionDetails, isProvider, providers } from './providers';
           <div class="card">
             <div class="identity-row">
               <span class="lines label-main">{{ connection.account }}</span>
-              @if (connection.lostAccess) {
-                <nx-badge kind="bad">Sin acceso</nx-badge>
-              } @else {
-                <nx-badge kind="ok">Conectado</nx-badge>
-              }
+              <nx-badge [kind]="status().kind">{{ status().label }}</nx-badge>
             </div>
-            @if (connection.lostAccess) {
-              <a class="button primary" routerLink="connect">Volver a conectar</a>
-            } @else if (count(); as counted) {
-              <dl class="facts plain">
-                <div>
-                  <dt>{{ counted.label }}</dt>
-                  <dd>{{ counted.value }}</dd>
-                </div>
+            @if (facts().length) {
+              <dl class="facts text">
+                @for (fact of facts(); track fact.label) {
+                  <div>
+                    <dt>{{ fact.label }}</dt>
+                    <dd>{{ fact.value }}</dd>
+                  </div>
+                }
               </dl>
+            }
+            @if (status() === expiry()) {
+              <a class="button primary" routerLink="token">Cambiar token</a>
+            } @else if (connection.lostAccess) {
+              <a
+                class="button primary"
+                [routerLink]="connection.expiresAt === undefined ? 'connect' : 'token'"
+              >
+                Volver a conectar
+              </a>
             }
           </div>
           <div class="column compact">
@@ -77,7 +84,7 @@ import { type ConnectionDetails, isProvider, providers } from './providers';
                 }
               </ul>
             }
-            @if (!connection.lostAccess) {
+            @if (works()) {
               @if (connection.provider === 'github') {
                 <a class="button" [href]="connection.manageUrl">
                   <nx-icon name="plus" [size]="18" />
@@ -88,6 +95,9 @@ import { type ConnectionDetails, isProvider, providers } from './providers';
                   Cambiar repositorios en GitHub
                 </a>
               } @else if (connection.provider === 'vercel') {
+                @if (connection.expiresAt !== undefined && status().kind === 'ok') {
+                  <a class="button" routerLink="token">Cambiar token</a>
+                }
                 <a class="button" [href]="connection.manageUrl" target="_blank" rel="noopener">
                   <nx-icon name="external" [size]="18" />
                   Cambiar proyectos en Vercel
@@ -96,7 +106,7 @@ import { type ConnectionDetails, isProvider, providers } from './providers';
                 <a class="button" routerLink="connect">Cambiar clave</a>
               }
             }
-            @if (!connection.lostAccess || !connection.inUse.length) {
+            @if (works() || !connection.inUse.length) {
               <button class="button ghost" type="button" (click)="asking.set(true)">
                 Desconectar
               </button>
@@ -189,7 +199,30 @@ export class ConnectionPage {
   protected readonly failureText = computed(() =>
     problemText(this.details.failure(), this.info().name),
   );
-  protected readonly count = computed(() => {
+  protected readonly expiry = computed(() => expiryOf(this.details.value() ?? {}));
+  protected readonly status = computed(() => {
+    const expiry = this.expiry();
+    if (expiry?.kind === 'bad') return expiry;
+    if (this.details.value()?.lostAccess) return { kind: 'bad', label: 'Sin acceso' } as const;
+    return expiry?.kind === 'wait' ? expiry : ({ kind: 'ok', label: 'Conectado' } as const);
+  });
+  protected readonly works = computed(() => this.status().kind !== 'bad');
+  protected readonly facts = computed(() => {
+    const { expiresAt } = this.details.value() ?? {};
+    const expiry = this.expiry();
+    if (expiresAt && expiry?.kind === 'bad')
+      return [{ label: 'Caducó', value: fullDay(expiresAt) }];
+    if (!this.works()) return [];
+    const count = this.count();
+    return [
+      ...(expiresAt === undefined
+        ? []
+        : [{ label: 'Caduca', value: expiresAt ? fullDay(expiresAt) : 'Nunca' }]),
+      ...(expiry?.kind === 'ok' ? [{ label: 'Quedan', value: expiry.left }] : []),
+      ...(count ? [count] : []),
+    ];
+  });
+  private readonly count = computed(() => {
     const { projects, services } = this.details.value() ?? {};
     if (projects !== undefined) return { label: 'Proyectos', value: projects };
     if (services !== undefined) return { label: 'Servicios', value: services };

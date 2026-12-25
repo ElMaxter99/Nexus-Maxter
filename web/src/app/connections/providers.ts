@@ -55,6 +55,8 @@ export type Connection = {
   account: string | null;
   accounts?: number;
   integrationConfigured?: boolean;
+  lostAccess?: boolean;
+  expiresAt?: string | null;
 };
 
 export type Use = { component: string; project: string };
@@ -64,6 +66,7 @@ export type ConnectionDetails = {
   account: string;
   inUse: Use[];
   lostAccess?: boolean;
+  expiresAt?: string | null;
   accounts?: { name: string; kind: 'personal' | 'organization'; repositories: number }[];
   projects?: number;
   services?: number;

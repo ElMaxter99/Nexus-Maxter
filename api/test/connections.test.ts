@@ -6,7 +6,15 @@ import { rejection } from '../src/providers/request';
 import { encodeBase64 } from '../src/security/encoding';
 import type { Services } from '../src/services';
 import { answerCalls, type Call, failure, pem, type Reply } from './network';
-import { type Browser, createTestServices, ORIGIN, signIn } from './support';
+import {
+  type Browser,
+  captureResend,
+  configureMail,
+  createTestServices,
+  type Mail,
+  ORIGIN,
+  signIn,
+} from './support';
 
 let services: Services;
 let clock: { now: Date };
@@ -430,6 +438,79 @@ describe('connections', () => {
       replies[USER] = { user: { username: 'ana' } };
       await ana.put('/connections/vercel/token', { token: 'vcp_nuevo' });
       expect(await vercelIn(ana)).not.toHaveProperty('lostAccess');
+    });
+
+    describe('and mail', () => {
+      let outbox: Mail[];
+      const subjects = () => outbox.map(({ subject }) => subject);
+      const checkAt = async (moment: string) => {
+        clock.now = new Date(moment);
+        await checkOldestConnection(services);
+      };
+
+      beforeEach(async () => {
+        await configureMail(services);
+        outbox = [];
+        replies['POST https://api.resend.com/emails'] = ({ body }: Call) =>
+          captureResend(outbox)(null, { body });
+      });
+
+      it('warn 14 and 3 days before, and once it has expired', async () => {
+        const ana = await signedIn('ana');
+        await ana.put('/connections/vercel/token', { token: 'vcp_demo' });
+        await useConnection('ana-id', 'vercel');
+        await checkAt('2027-03-09T19:00:00Z');
+        expect(outbox).toEqual([]);
+        await checkAt('2027-03-09T20:30:00Z');
+        await checkAt('2027-03-12T20:30:00Z');
+        await checkAt('2027-03-20T21:00:00Z');
+        replies[USER] = () => failure(403);
+        await checkAt('2027-03-23T20:10:00Z');
+        await checkAt('2027-03-23T21:10:00Z');
+        expect(subjects()).toEqual([
+          'El token de Vercel caduca en 14 días',
+          'El token de Vercel caduca en 3 días',
+          'El token de Vercel ha caducado',
+        ]);
+        expect(outbox[0]?.text).toContain('Caduca: 23 mar 2027');
+        expect(outbox[0]?.text).toContain('En uso: Web');
+        expect(outbox[2]?.text).toContain('Caducó: Hoy, 21:00');
+        expect(outbox[2]?.text).toContain(`${ORIGIN}/connections/vercel/token`);
+      });
+
+      it('do not warn about the days a new token was made for', async () => {
+        clock.now = new Date('2027-03-16T20:00:00Z');
+        const ana = await signedIn('ana');
+        await ana.put('/connections/vercel/token', { token: 'vcp_semana' });
+        await checkAt('2027-03-16T21:00:00Z');
+        expect(outbox).toEqual([]);
+        await checkAt('2027-03-20T21:00:00Z');
+        expect(subjects()).toEqual(['El token de Vercel caduca en 3 días']);
+      });
+
+      it('tell once about every loss of access, unless told not to', async () => {
+        const ana = await signedIn('ana');
+        await ana.put('/connections/vercel/token', { token: 'vcp_demo' });
+        const cut = async () => {
+          replies[USER] = () => failure(403);
+          later(1);
+          await checkOldestConnection(services);
+          later(1);
+          await checkOldestConnection(services);
+          replies[USER] = { user: { username: 'ana' } };
+          later(1);
+          await checkOldestConnection(services);
+        };
+        await cut();
+        expect(subjects()).toEqual(['Nexus ha perdido el acceso a Vercel']);
+        await cut();
+        expect(outbox).toHaveLength(2);
+
+        const { body } = await ana.get('/alerts');
+        await ana.put('/alerts', { ...body, connections: false });
+        await cut();
+        expect(outbox).toHaveLength(2);
+      });
     });
 
     it('keep a new token when the old one was being checked', async () => {
