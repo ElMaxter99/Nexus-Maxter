@@ -4,29 +4,66 @@ import { ApiProblem } from '../core/api';
 import { Icon } from '../ui/icon';
 import { Note } from '../ui/note';
 import { CheckList } from './check-list';
+import { GitHubAccess } from './github-access';
 import { lacksPermission, providerText } from './provider-text';
 import type { PullRequestTask } from './pull-request-task';
 
+export function creatingProblem(failure: unknown) {
+  if (lacksPermission(failure)) return 'Falta permiso para escribir en el repositorio';
+  if (failure instanceof ApiProblem && failure.code === 'nameTaken') {
+    return 'Ya hay un componente con ese nombre';
+  }
+  return providerText(failure);
+}
+
 @Component({
   selector: 'nx-creating',
-  imports: [CheckList, Note],
+  imports: [CheckList, GitHubAccess, Note],
   template: `
     @if (failure(); as failure) {
-      <nx-note kind="bad">{{ failure }}</nx-note>
+      <nx-note kind="bad">
+        {{ failure }}
+        @if (name() && lacksPermission(task().failure())) {
+          <nx-github-access action>Dar permiso</nx-github-access>
+        }
+      </nx-note>
     }
-    <nx-check-list aria-live="polite" [checks]="task().checks()" />
+    @if (name(); as name) {
+      <div class="card creating">
+        <div class="creating-head">
+          <h2>{{ name }}</h2>
+          <span class="muted">{{ done() }} de {{ task().checks().length }}</span>
+        </div>
+        <div
+          class="progress"
+          role="progressbar"
+          aria-label="Progreso"
+          aria-valuemin="0"
+          [attr.aria-valuemax]="task().checks().length"
+          [attr.aria-valuenow]="done()"
+        >
+          <span [style.width.%]="(done() / task().checks().length) * 100"></span>
+        </div>
+        <nx-check-list aria-live="polite" [checks]="task().checks()" />
+      </div>
+    } @else {
+      <nx-check-list aria-live="polite" [checks]="task().checks()" />
+    }
   `,
 })
 export class Creating {
   readonly task = input.required<PullRequestTask>();
+  readonly name = input<string>();
+  protected readonly lacksPermission = lacksPermission;
+  protected readonly done = computed(
+    () =>
+      this.task()
+        .checks()
+        .filter(({ state }) => state === 'ok').length,
+  );
   protected readonly failure = computed(() => {
     const failure = this.task().failure();
-    if (!failure) return undefined;
-    if (lacksPermission(failure)) return 'Falta permiso para escribir en el repositorio';
-    if (failure instanceof ApiProblem && failure.code === 'nameTaken') {
-      return 'Ya hay un componente con ese nombre';
-    }
-    return providerText(failure);
+    return failure ? creatingProblem(failure) : undefined;
   });
 }
 
