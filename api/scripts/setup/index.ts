@@ -12,17 +12,6 @@ const KEYS = ['CREDENTIALS_KEY', 'ACCESS_KEY'] as const;
 const SUBDOMAIN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 type Keys = Partial<Record<(typeof KEYS)[number], string>>;
 
-try {
-  if (process.argv.includes('--check')) await check();
-  else await setUp();
-} catch (error) {
-  console.error(`\n✗ ${error instanceof Error ? error.message : error}`);
-  if (!(error instanceof SetupError)) {
-    console.error('\nPuedes repetir el comando: sigue por donde se quedó.');
-  }
-  process.exitCode = 1;
-}
-
 async function setUp() {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     throw new SetupError(
@@ -337,4 +326,15 @@ async function check() {
     ['Aviso de caída', address !== undefined],
   );
   report();
+}
+
+try {
+  if (process.argv.includes('--check')) await check();
+  else await setUp();
+} catch (error) {
+  console.error(`\n✗ ${error instanceof Error ? error.message : error}`);
+  if (!(error instanceof SetupError)) {
+    console.error('\nPuedes repetir el comando: sigue por donde se quedó.');
+  }
+  process.exitCode = 1;
 }
