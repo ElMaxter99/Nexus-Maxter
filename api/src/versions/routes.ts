@@ -55,8 +55,8 @@ export function componentVersionRoutes(services: Services) {
   routes.post('/:id/version/rehearsals', async (context) => {
     const { userId } = context.get('session');
     const { level } = await readBody(context, rehearsal);
-    const { id } = await startRehearsal(services, userId, context.req.param('id'), level);
-    return context.json(await describeVersion(services, userId, id), 201);
+    const { id, choices } = await startRehearsal(services, userId, context.req.param('id'), level);
+    return context.json({ ...(await describeVersion(services, userId, id)), choices }, 201);
   });
 
   return routes;

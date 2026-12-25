@@ -191,6 +191,7 @@ describe('the rehearsal', () => {
     const before = { ...git.heads };
     const { status, body: started } = await start();
     expect(status).toBe(201);
+    expect(started.choices).toBeNull();
     expect(started).toMatchObject({ tag: 'v1.3.0', previousTag: 'v1.2.0', status: 'rehearsing' });
     expect(statuses(started.checks)).toEqual({
       package: 'passed',
@@ -233,6 +234,11 @@ describe('the rehearsal', () => {
 
   it('writes the number when it is not ready', async () => {
     git.files['package.json'] = manifest('1.2.0');
+    expect((await start()).body.choices).toEqual({
+      patch: '1.2.1',
+      minor: '1.3.0',
+      major: '2.0.0',
+    });
     const version = await rehearse({ level: 'major' });
     expect(version).toMatchObject({ tag: 'v2.0.0', status: 'ready' });
     expect(statuses(version.checks).package).toBe('none');

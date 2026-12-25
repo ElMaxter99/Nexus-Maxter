@@ -12,6 +12,7 @@ import {
 } from '../domain/version-plan';
 import { Problem } from '../http/problem';
 import { passedIf, unknownState } from '../operations/checks';
+import { getComponent } from '../operations/components';
 import type { Component, Environment } from '../operations/drivers/driver';
 import { commitChecks } from '../operations/github';
 import { listCommits } from '../providers/github';
@@ -40,7 +41,7 @@ export const branchesOf = ({ source, target, align }: VersionSettings) => [
 
 /** What the next version would be, or null while nobody has said how versions are created. */
 export async function describeNext(services: Services, userId: string, componentId: string) {
-  const { component } = await getVersioned(services, userId, componentId);
+  const { component } = await getComponent(services, userId, componentId);
   const settings = await findSettings(services, userId, componentId);
   if (!settings) return null;
   const { source, target, manifest } = settings;
@@ -63,7 +64,7 @@ export async function startRehearsal(
   userId: string,
   componentId: string,
   level: Level,
-): Promise<Version> {
+): Promise<{ id: string; choices: Record<Level, string> | null }> {
   const { component, environments } = await getVersioned(services, userId, componentId);
   const settings = await findSettings(services, userId, componentId);
   if (!settings) throw new Problem('notSupported', { reason: 'settings' });
@@ -129,9 +130,9 @@ export async function startRehearsal(
       createdAt: now,
       rehearsedAt: merges.length > 0 ? null : now,
     })
-    .returning();
+    .returning({ id: versions.id });
   if (!version) throw new Problem('notFound');
-  return version;
+  return { ...version, choices: prepared ? null : choices };
 }
 
 async function checkCi(

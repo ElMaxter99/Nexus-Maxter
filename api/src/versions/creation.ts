@@ -182,6 +182,7 @@ export async function describeVersion(services: Services, userId: string, id: st
   return {
     id,
     tag: version.tag,
+    target,
     previousTag: version.previousTag,
     status: version.status,
     refusal: version.refusal,

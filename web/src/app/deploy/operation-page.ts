@@ -426,6 +426,13 @@ export class OperationPage {
           });
           return;
         }
+        if (operation.method === 'tag') {
+          const { component, targetId } = operation;
+          void this.router.navigate(['/components', component.id, 'versions', targetId], {
+            replaceUrl: true,
+          });
+          return;
+        }
         if (operation.status === 'succeeded' && operation.nextId) {
           void this.router.navigate(['/operations', operation.nextId], { replaceUrl: true });
           return;
