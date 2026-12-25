@@ -22,9 +22,16 @@ export const providers = ['github', 'vercel', 'render', 'npm'] as const;
 export const integrationProviders = ['github', 'vercel'] as const;
 export const targets = ['server', 'vercel', 'render', 'npm', 'mobile'] as const;
 export const secondFactors = ['app', 'email'] as const;
-export const firstFactors = ['password', 'emailCode', 'passkey'] as const;
+export const firstFactors = ['password', 'emailCode', 'passkey', 'phone'] as const;
 export const passkeyKinds = ['phone', 'computer', 'key'] as const;
 export const passkeyPurposes = ['access', 'registration', 'confirmation'] as const;
+export const phoneAccessStatuses = [
+  'waiting',
+  'scanned',
+  'approved',
+  'rejected',
+  'mismatched',
+] as const;
 export const sessionStages = ['secondFactor', 'setup', 'newPassword', 'active'] as const;
 export const codePurposes = ['access', 'secondFactor', 'recovery'] as const;
 export const mailProviders = ['resend', 'smtp'] as const;
@@ -147,6 +154,28 @@ export const sessions = sqliteTable(
   (table) => [
     index('sessions_user').on(table.userId),
     index('sessions_expiry').on(table.expiresAt),
+  ],
+);
+
+export const phoneAccessRequests = sqliteTable(
+  'phone_access_requests',
+  {
+    codeHash: text('code_hash').primaryKey(),
+    secretHash: text('secret_hash').notNull().unique(),
+    number: text('number').notNull(),
+    status: text('status', { enum: phoneAccessStatuses }).notNull(),
+    device: text('device').notNull(),
+    place: text('place'),
+    networkHash: text('network_hash').notNull(),
+    sameNetwork: integer('same_network', { mode: 'boolean' }),
+    phoneSessionId: text('phone_session_id').references(() => sessions.id, {
+      onDelete: 'cascade',
+    }),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    index('phone_access_requests_session').on(table.phoneSessionId),
+    index('phone_access_requests_expiry').on(table.expiresAt),
   ],
 );
 

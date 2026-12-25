@@ -39,7 +39,7 @@ export async function openSession(
     place,
     createdAt,
     lastSeenAt: createdAt,
-    verifiedAt: stage === 'active' ? createdAt : null,
+    verifiedAt: stage === 'active' && firstFactor !== 'phone' ? createdAt : null,
     expiresAt,
   });
   if (stage === 'active') {
@@ -82,7 +82,8 @@ export async function stageAfterFirstFactor(
   user: User,
   firstFactor: FirstFactor,
 ): Promise<Stage> {
-  if (firstFactor === 'passkey') return stageAfterSecondFactor(database, user);
+  if (firstFactor === 'passkey' || firstFactor === 'phone')
+    return stageAfterSecondFactor(database, user);
   if (!user.email && !user.secondFactor) return stageAfterSecondFactor(database, user);
   const factorPending = user.secondFactor === 'app' || firstFactor === 'password';
   if (factorPending) return 'secondFactor';

@@ -13,6 +13,7 @@ export const limits = {
   secondFactorFromAnywhere: { max: 100, minutes: 24 * 60 },
   address: { max: 100, minutes: 15 },
   passkeyFromAddress: { max: 60, minutes: 15 },
+  phoneAccessFromAddress: { max: 60, minutes: 15 },
   mail: { max: 5, minutes: 60 },
   mailFromAddress: { max: 20, minutes: 60 },
 } satisfies Record<string, Limit>;

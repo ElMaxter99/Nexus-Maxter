@@ -2,6 +2,7 @@ import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import { Problem } from '../http/problem';
 import {
+  accessSecret,
   digits,
   identifier,
   newPassword,
@@ -25,6 +26,12 @@ import { addressRange } from './client';
 import { type CodePurpose, consumeCode, mailCode, purgeCodes } from './codes';
 import { finishPasskeyAccess, startPasskeyAccess } from './passkeys';
 import { matchesPassword, passwordChallenge, savePassword } from './passwords';
+import {
+  cancelPhoneAccess,
+  checkPhoneAccess,
+  purgePhoneAccess,
+  startPhoneAccess,
+} from './phone-access';
 import {
   activateApp,
   availableMethods,
@@ -118,6 +125,29 @@ export function authRoutes(services: Services) {
     await limitPasskeys(context);
     const answer = await readBody(context, passkeyAnswer);
     return signIn(context, await finishPasskeyAccess(services, answer), 'passkey');
+  });
+
+  routes.post('/phone', async (context) => {
+    const address = addressOf(context);
+    await countAttempt(services, `phone:${addressRange(address)}`, limits.phoneAccessFromAddress);
+    const client = describeClient(services, context);
+    services.runInBackground(context, purgePhoneAccess(services));
+    return context.json(await startPhoneAccess(services, client, address), 201);
+  });
+
+  routes.post('/phone/status', async (context) => {
+    const { secret } = await readBody(context, accessSecret);
+    const { user, ...progress } = await checkPhoneAccess(services, secret);
+    if (!user) return context.json(progress);
+    const stage = await stageAfterFirstFactor(services, user, 'phone');
+    await startSession(services, context, user.id, stage, 'phone');
+    return context.json({ ...progress, stage });
+  });
+
+  routes.post('/phone/cancel', async (context) => {
+    const { secret } = await readBody(context, accessSecret);
+    await cancelPhoneAccess(services, secret);
+    return context.body(null, 204);
   });
 
   routes.post('/code/request', (context) => requestCode(context, 'access'));
