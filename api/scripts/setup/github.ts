@@ -8,6 +8,15 @@ const WORKFLOW = 'deploy.yml';
 
 export const DEPLOYMENT_SECRETS = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'] as const;
 
+type Deployment = {
+  id: number;
+  html_url: string;
+  status: string;
+  conclusion: string | null;
+  head_branch: string;
+  head_sha: string;
+};
+
 function run(args: string[], input?: string) {
   return spawnSync('gh', args, { encoding: 'utf8', input: input ?? '' });
 }
@@ -106,9 +115,16 @@ export class Repository {
   }
 
   hasPassedChecks(): boolean {
-    const { sha } = read(`${this.api}/commits/${BRANCH}`);
-    const query = `head_sha=${sha}&branch=${BRANCH}&event=push&status=success`;
+    const query = `head_sha=${this.lastCommit()}&branch=${BRANCH}&event=push&status=success`;
     return read(`${this.api}/actions/workflows/ci.yml/runs?${query}`).total_count > 0;
+  }
+
+  private lastCommit(): string {
+    return read(`${this.api}/commits/${BRANCH}`).sha;
+  }
+
+  hasFailedDeployment(): boolean {
+    return this.lastDeployment()?.conclusion === 'failure';
   }
 
   async deploy() {
@@ -124,12 +140,15 @@ export class Repository {
   /** A deployment left running by an interrupted setup is followed, not launched again. */
   private async startDeployment() {
     const last = this.lastDeployment();
-    if (last && last.status !== 'completed') return last;
+    const unfinished = last && last.status !== 'completed';
+    if (unfinished && last.head_branch === BRANCH && last.head_sha === this.lastCommit()) {
+      return last;
+    }
     gh(['workflow', 'run', WORKFLOW, '--ref', BRANCH, '--repo', this.name]);
     return this.waitForDeployment(last?.id);
   }
 
-  private lastDeployment(): { id: number; html_url: string; status: string } | undefined {
+  private lastDeployment(): Deployment | undefined {
     const query = 'event=workflow_dispatch&per_page=1';
     return read(`${this.api}/actions/workflows/${WORKFLOW}/runs?${query}`).workflow_runs[0];
   }

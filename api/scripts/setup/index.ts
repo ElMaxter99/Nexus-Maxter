@@ -12,17 +12,6 @@ const KEYS = ['CREDENTIALS_KEY', 'ACCESS_KEY'] as const;
 const SUBDOMAIN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 type Keys = Partial<Record<(typeof KEYS)[number], string>>;
 
-try {
-  if (process.argv.includes('--check')) await check();
-  else await setUp();
-} catch (error) {
-  console.error(`\n✗ ${error instanceof Error ? error.message : error}`);
-  if (!(error instanceof SetupError)) {
-    console.error('\nPuedes repetir el comando: sigue por donde se quedó.');
-  }
-  process.exitCode = 1;
-}
-
 async function setUp() {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     throw new SetupError(
@@ -40,7 +29,7 @@ async function setUp() {
   const before = cloudflare.readInstallation();
 
   const keys = await saveKeys(before, address);
-  await allowDeployments(repository, accountId);
+  await allowDeployments(repository, accountId, address);
   await deploy(repository, address);
   if (!repository.readAddress()) repository.saveAddress(address);
   done('Aviso de caída');
@@ -141,10 +130,15 @@ async function saveKeys(installation: cloudflare.Installation, address: string):
   return keys;
 }
 
-async function allowDeployments(repository: github.Repository, accountId: string) {
+async function allowDeployments(repository: github.Repository, accountId: string, address: string) {
   if (!repository.isEnvironmentLimited()) repository.limitEnvironment();
   const saved = repository.listSecrets();
-  if (!saved.includes('CLOUDFLARE_API_TOKEN')) {
+  const replacesToken =
+    saved.includes('CLOUDFLARE_API_TOKEN') &&
+    repository.hasFailedDeployment() &&
+    !(await responds(address)) &&
+    (await confirm('El último despliegue falló. ¿Cambiar el token de Cloudflare?'));
+  if (!saved.includes('CLOUDFLARE_API_TOKEN') || replacesToken) {
     say('\nCrea en Cloudflare el token con el que despliega GitHub. Los permisos ya van puestos.');
     openBrowser(cloudflare.TOKEN_URL);
     let token = '';
@@ -332,4 +326,15 @@ async function check() {
     ['Aviso de caída', address !== undefined],
   );
   report();
+}
+
+try {
+  if (process.argv.includes('--check')) await check();
+  else await setUp();
+} catch (error) {
+  console.error(`\n✗ ${error instanceof Error ? error.message : error}`);
+  if (!(error instanceof SetupError)) {
+    console.error('\nPuedes repetir el comando: sigue por donde se quedó.');
+  }
+  process.exitCode = 1;
 }
