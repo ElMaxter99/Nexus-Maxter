@@ -114,6 +114,11 @@ async function openShop(nexus: Nexus, page: Page, { previews = true } = {}) {
   };
 }
 
+async function choose(page: Page, type: RegExp) {
+  await page.getByRole('checkbox', { name: type }).check();
+  await button(page, 'Continuar').click();
+}
+
 test('a superadmin invites somebody, who connects everything and adds a component', async ({
   nexus,
   page,
@@ -168,23 +173,26 @@ test('a superadmin invites somebody, who connects everything and adds a componen
   expect((await created).status()).toBe(201);
   await expect(heading(page, 'Tienda')).toBeVisible();
   await link(page, 'Añadir componente').click();
-  await link(page, /Servidor con Docker/).click();
+  await choose(page, /Servidor con Docker/);
   await page.getByRole('radio', { name: /^api/ }).check();
   for (const step of [2, 3, 4]) {
     await button(page, 'Siguiente').click();
     await expect(page.getByText(`${step} de 4`)).toBeAttached();
   }
   await button(page, 'Añadir').click();
+  await expect(page.getByRole('heading', { name: 'Componente añadido' })).toBeVisible();
+  await link(page, 'Ir al proyecto').click();
   await expect(link(page, /^api GitHub Actions/)).toBeVisible();
 
   await link(page, 'Añadir componente').click();
-  await link(page, /Librerías npm/).click();
+  await choose(page, /Librerías npm/);
   await page.getByRole('checkbox', { name: 'Seleccionar todas' }).check();
+  await expect(button(page, 'Añadir 3')).toBeEnabled();
   await page.getByRole('checkbox', { name: /iconos/ }).uncheck();
   await button(page, 'Añadir 2').click();
-  await expect(page.getByText('2 librerías añadidas')).toBeVisible();
-  await link(page, 'Añadir componente').click();
-  await link(page, /Librerías npm/).click();
+  await expect(page.getByText('2 librerías', { exact: true })).toBeVisible();
+  await link(page, 'Añadir más').click();
+  await choose(page, /Librerías npm/);
   await expect(page.getByRole('checkbox', { name: /^@/ })).toHaveCount(1);
   await expect(page.getByRole('checkbox', { name: /iconos/ })).toBeVisible();
 });
@@ -304,24 +312,31 @@ test('connecting from a new component returns to it', async ({ nexus, page }) =>
   await page.getByLabel('Nombre').fill('Tienda');
   await button(page, 'Crear').click();
   await link(page, 'Añadir componente').click();
-  await link(page, /Vercel/).click();
+  await expect(page.getByRole('checkbox', { name: /Web/ })).toHaveCount(0);
   await page.request.post(`/test/shops/${shop}/previews`);
+  await page.getByRole('checkbox', { name: /Librerías/ }).check();
+  await authorize(page, 'Vercel', shop);
+  await expect(page).toHaveURL(/components\/new\?types=npm,vercel$/);
+  await expect(page.getByRole('checkbox', { name: /Web/ })).toBeChecked();
+  await page.getByRole('checkbox', { name: /Librerías/ }).uncheck();
+  await button(page, 'Continuar').click();
   await authorize(page, 'GitHub', shop);
   await expect(page).toHaveURL(/components\/new\?type=vercel$/);
   await page.locator('label.choice', { hasText: /^web/ }).click();
   await button(page, 'Siguiente').click();
-  await authorize(page, 'Vercel', shop);
   await expect(page).toHaveURL(/components\/new\?type=vercel&step=2$/);
   await expect(page.getByLabel('Rama')).toHaveCount(2);
   await page.goto(page.url().replace('vercel&step=2', 'vercel'));
   await link(page, /^(Tipo de componente|Volver)$/)
     .first()
     .click();
-  await link(page, /Render/).click();
   await link(page, 'Conectar Render').click();
   await page.getByLabel('Clave de Render', { exact: true }).fill(`rnd_${shop}`);
   await button(page, 'Conectar').click();
   await expect(page.getByText('Render conectado')).toBeVisible();
+  await expect(page).toHaveURL(/components\/new\?types=vercel,render$/);
+  await page.getByRole('checkbox', { name: /Web/ }).uncheck();
+  await button(page, 'Continuar').click();
   await expect(page.getByRole('radio', { name: /./ }).first()).toBeAttached();
   await expect(page).toHaveURL(/components\/new\?type=render$/);
 });

@@ -12,6 +12,7 @@ import { componentRoutes, libraryRoutes, projectRoutes } from './projects/routes
 import { ruleRoutes, scheduleRoutes } from './schedules/routes';
 import type { Services } from './services';
 import { setupRoutes } from './setup/routes';
+import { componentVersionRoutes, versionRoutes } from './versions/routes';
 
 const MAX_BODY_BYTES = 32_000;
 
@@ -46,6 +47,8 @@ export function createApp(services: Services) {
   app.route('/api/projects', projectRoutes(services));
   app.route('/api/components', componentRoutes(services));
   app.route('/api/components', deploymentRoutes(services));
+  app.route('/api/components', componentVersionRoutes(services));
+  app.route('/api/versions', versionRoutes(services));
   app.route('/api/operations', operationRoutes(services));
   app.route('/api/libraries', libraryRoutes(services));
   app.route('/api/setup', setupRoutes(services));

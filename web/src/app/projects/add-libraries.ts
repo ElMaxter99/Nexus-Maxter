@@ -1,12 +1,13 @@
 import { Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { FirstSteps } from '../connections/first-steps';
 import type { Connection } from '../connections/providers';
 import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { SessionStore } from '../core/session';
 import { plural, problemText } from '../core/text';
-import { Toasts } from '../core/toasts';
+import { ComponentQueue } from '../setup/component-queue';
+import { Draft } from '../setup/draft';
 import { Page } from '../shell/page';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
@@ -20,10 +21,12 @@ type Status = 'todo' | 'run' | 'ok' | 'bad';
 const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 @Component({
-  imports: [Icon, LoadError, Page, Progress, RouterLink],
+  selector: 'nx-add-libraries',
+  imports: [ComponentQueue, Icon, LoadError, Page, Progress, RouterLink],
   template: `
     <form (submit)="$event.preventDefault(); add()">
       <nx-page heading="Añadir componente" [back]="statuses() ? undefined : back()" form="open" [task]="true">
+        <nx-component-queue [failing]="failing()" />
         @if (found.value(); as current) {
           @if (current.connected === false) {
             <div class="empty">
@@ -189,7 +192,7 @@ const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
                 Añadiendo
               </button>
             } @else if (statuses()) {
-              <a class="button primary" [routerLink]="back().path">Terminar</a>
+              <button class="button primary" type="button" (click)="finish()">Terminar</button>
             } @else {
               <button class="button primary" type="submit" [disabled]="!names().length">
                 Añadir {{ names().length || '' }}
@@ -204,8 +207,7 @@ const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
 export class AddLibraries {
   private readonly api = inject(Api);
   protected readonly steps = inject(FirstSteps);
-  private readonly router = inject(Router);
-  private readonly toasts = inject(Toasts);
+  private readonly draft = inject(Draft);
   private readonly session = inject(SessionStore);
   private readonly confirmation = inject(Confirmation);
   readonly projectId = input.required<string>();
@@ -217,18 +219,17 @@ export class AddLibraries {
   protected readonly problems = signal<Record<string, string>>({});
   protected readonly adding = signal(false);
   private left = false;
-  private readonly projectName = signal('Proyecto');
   protected readonly back = computed(() => ({
-    path: `/projects/${this.projectId()}`,
-    label: this.projectName(),
+    path: this.draft.path,
+    label: 'Tipo de componente',
+    query: this.draft.listQuery(),
   }));
 
   protected readonly found = createLoader(async () => {
     const [connections, project] = await Promise.all([
       this.api.get<Connection[]>('/connections'),
-      this.api.get<ProjectDetails>(this.back().path),
+      this.api.get<ProjectDetails>(`/projects/${this.projectId()}`),
     ]);
-    this.projectName.set(project.name);
     if (!connections.find(({ provider }) => provider === 'npm')?.account) {
       return { connected: false, accounts: [] };
     }
@@ -272,6 +273,10 @@ export class AddLibraries {
   );
   protected readonly done = computed(
     () => Object.values(this.statuses() ?? {}).filter((status) => status === 'ok').length,
+  );
+
+  protected readonly failing = computed(
+    () => !this.adding() && Object.values(this.statuses() ?? {}).includes('bad'),
   );
 
   constructor() {
@@ -329,7 +334,10 @@ export class AddLibraries {
     this.problems.update(({ [name]: _, ...others }) => others);
     try {
       const outcome = await this.confirmation.guard(() =>
-        this.api.post(`${this.back().path}/components`, { target: 'npm', packages: [name] }),
+        this.api.post(`/projects/${this.projectId()}/components`, {
+          target: 'npm',
+          packages: [name],
+        }),
       );
       if (outcome === cancelled) return this.statuses.set(undefined);
       this.mark(name, 'ok');
@@ -344,9 +352,14 @@ export class AddLibraries {
     this.statuses.update((statuses) => ({ ...statuses, [name]: status }));
   }
 
+  protected finish() {
+    if (!this.done()) return this.draft.skip(Object.values(this.problems())[0] ?? '', 'Librerías');
+    const name = plural(this.done(), 'librería', 'librerías');
+    return this.draft.settle({ state: 'added', name });
+  }
+
   private async leaveWhenComplete() {
     if (this.left || this.done() < this.names().length) return;
-    this.toasts.show(plural(this.done(), 'librería añadida', 'librerías añadidas'));
-    await this.router.navigateByUrl(this.back().path);
+    await this.finish();
   }
 }

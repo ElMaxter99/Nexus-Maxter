@@ -118,7 +118,8 @@ test('adds libraries one by one and retries the one that fails', async ({ nexus,
   await expect(page.getByText('npm no responde')).toBeVisible();
   await nexus.expectAccessible();
   await page.getByRole('button', { name: /^Reintentar/ }).click();
-  await expect(page.getByText(/librerías? añadidas?$/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Componente añadido' })).toBeVisible();
+  await page.getByRole('link', { name: 'Ir al proyecto' }).click();
   await expect(title(page, 'Tienda')).toBeVisible();
 });
 

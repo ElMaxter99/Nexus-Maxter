@@ -324,6 +324,90 @@ mark {
   width: 100%;
 }
 
+.merges .lines {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 15px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.merges .lines strong {
+  font-weight: 600;
+}
+
+.merges nx-icon {
+  color: var(--text-muted);
+}
+
+.merges .dot nx-icon {
+  color: inherit;
+}
+
+.merges .detail {
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.merges .detail.clash,
+.checks > li > nx-icon.clash {
+  color: var(--bad);
+}
+
+.card.tight {
+  padding-block: 4px;
+}
+
+.created-branches {
+  width: 100%;
+  max-width: 420px;
+  text-align: left;
+}
+
+.all-released {
+  min-height: 88px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.version-fields,
+.version-fields .halves {
+  display: flex;
+  gap: 14px;
+}
+
+.version-fields {
+  flex-direction: column;
+}
+
+.version-fields .halves > * {
+  min-width: 0;
+  flex: 1;
+}
+
+.align-order {
+  margin: 0;
+  list-style: none;
+}
+
+.align-order .order {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  background: var(--sunken);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 @media (min-width: 768px) {
   .publish {
     display: grid;
@@ -338,6 +422,17 @@ mark {
 
   .publish .column > .button,
   nx-publisher > .button {
+    align-self: flex-start;
+  }
+
+  .page:has(.version-fields) .foot {
+    padding: 0;
+    position: static;
+    border: 0;
+    background: none;
+  }
+
+  .version-align > .button {
     align-self: flex-start;
   }
 

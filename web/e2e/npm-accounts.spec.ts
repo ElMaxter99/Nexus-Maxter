@@ -104,7 +104,8 @@ test('finds the libraries of an account and adds them all', async ({ nexus, page
   await page.keyboard.press('Enter');
   await expect(button(page, 'Añadir 2')).toBeEnabled();
   await button(page, 'Añadir 2').click();
-  await expect(page.getByText('2 librerías añadidas')).toBeVisible();
+  await expect(page.getByText('2 librerías', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Ir al proyecto' }).click();
   await expect(page.getByRole('link', { name: /4 librerías/ })).toBeVisible();
 });
 

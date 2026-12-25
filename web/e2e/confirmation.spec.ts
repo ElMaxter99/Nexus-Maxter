@@ -90,7 +90,7 @@ test('confirms who you are before opening the pull request', async ({ nexus, pag
   api.answer('POST /setup/branch', unconfirmed(branch));
   await create.click();
   await confirm(nexus, username);
-  await expect(page.getByRole('heading', { name: 'PR abierta' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Componente añadido' })).toBeVisible();
 });
 
 test('confirms who you are before adding a component', async ({ nexus, page }) => {
@@ -111,7 +111,7 @@ test('confirms who you are before adding a component', async ({ nexus, page }) =
   api.answer(added, unconfirmed({ id: 'c1' }));
   await add.click();
   await confirm(nexus, username);
-  await expect(page).toHaveURL(/\/projects\/p1$/);
+  await expect(page.getByRole('heading', { name: 'Componente añadido' })).toBeVisible();
 });
 
 test('confirms who you are before adding a service', async ({ nexus, page }) => {
@@ -129,7 +129,7 @@ test('confirms who you are before adding a service', async ({ nexus, page }) => 
   api.answer(added, unconfirmed({ id: 'c1' }));
   await add.click();
   await confirm(nexus, username);
-  await expect(page).toHaveURL(/\/projects\/p1$/);
+  await expect(page.getByRole('heading', { name: 'Componente añadido' })).toBeVisible();
 });
 
 test('confirms who you are before adding libraries', async ({ nexus, page }) => {
@@ -154,7 +154,7 @@ test('confirms who you are before adding libraries', async ({ nexus, page }) => 
   api.answer(added, unconfirmed({ id: 'c1' }));
   await add.click();
   await confirm(nexus, username);
-  await expect(page.getByText('2 librerías añadidas')).toBeVisible();
+  await expect(page.getByText('2 librerías', { exact: true })).toBeVisible();
 });
 
 test('confirms who you are before connecting an account', async ({ nexus, page }) => {

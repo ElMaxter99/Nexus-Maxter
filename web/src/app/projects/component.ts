@@ -4,6 +4,7 @@ import { Api } from '../core/api';
 import { displayName, plural, problemText, relativeTime, since } from '../core/text';
 import { AutoDeployPause } from '../deploy/auto-deploy-pause';
 import type { Activity, EnvironmentName, Version } from '../deploy/deployment';
+import { Dot } from '../deploy/dot';
 import { type Release, ReleaseSheet } from '../deploy/release-sheet';
 import { Page } from '../shell/page';
 import { Badge } from '../ui/badge';
@@ -13,6 +14,7 @@ import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
+import type { NextVersion } from '../versions/version';
 import { CheckFailures } from './check-failures';
 import { Commits } from './commits';
 import { DeploymentHistory } from './deployment-history';
@@ -45,6 +47,7 @@ import { isOpen, RunningOperation } from './running-operation';
     CheckFailures,
     Commits,
     DeploymentHistory,
+    Dot,
     EnvironmentTag,
     Icon,
     LoadError,
@@ -63,10 +66,23 @@ import { isOpen, RunningOperation } from './running-operation';
             <nx-icon name="gear" [size]="18" />
             Ajustes
           </a>
+          @if (next.value()) {
+            @if (creatable()) {
+              <a nxNeedsConnection class="button primary wide-only" routerLink="versions/new">
+                <nx-icon name="tag" [size]="18" />
+                {{ createLabel() }}
+              </a>
+            } @else {
+              <button class="button primary wide-only" type="button" disabled>
+                <nx-icon name="tag" [size]="18" />
+                {{ createLabel() }}
+              </button>
+            }
+          }
         </ng-container>
       }
       @if (component.value(); as current) {
-        <div [class.columns]="listsPending()">
+        <div [class.columns]="listsPending() && !createsVersions()">
           <div class="column">
             @if (failedCheck()) {
               <nx-check-failures
@@ -75,6 +91,12 @@ import { isOpen, RunningOperation } from './running-operation';
                 [busy]="checking()"
                 (retry)="refresh()"
               />
+            } @else if (next.value(); as version) {
+              @if (version.tag && creatable()) {
+                <nx-note kind="wait" icon="warning">
+                  {{ version.tag }} está lista en {{ version.source }}
+                </nx-note>
+              }
             } @else if (ahead()) {
               <nx-note kind="wait" icon="warning">{{ ahead() }}</nx-note>
             }
@@ -119,15 +141,17 @@ import { isOpen, RunningOperation } from './running-operation';
                     }
                     <div class="actions wrapping">
                       @if (usesWorkflows()) {
-                        <a nxNeedsConnection
-                          class="button"
-                          [class.primary]="environment.name === 'pre'"
-                          routerLink="deploy"
-                          [queryParams]="{ environment: environment.name }"
-                        >
-                          <nx-icon name="rocket" [size]="18" />
-                          Desplegar
-                        </a>
+                        @if (environment.name === 'pre' || !createsVersions()) {
+                          <a nxNeedsConnection
+                            class="button"
+                            [class.primary]="environment.name === 'pre' && !createsVersions()"
+                            routerLink="deploy"
+                            [queryParams]="{ environment: environment.name }"
+                          >
+                            <nx-icon name="rocket" [size]="18" />
+                            Desplegar
+                          </a>
+                        }
                         <a
                           class="button ghost"
                           routerLink="history"
@@ -166,13 +190,27 @@ import { isOpen, RunningOperation } from './running-operation';
               }
             </div>
           </div>
-            @if (listsPending()) {
+            @if (listsPending() && !createsVersions()) {
               <section class="column">
                 <h2>{{ pendingText() }}</h2>
                 <nx-commits [commits]="pending.value() ?? []" />
               </section>
             }
         </div>
+        @if (next.value(); as version) {
+          <section class="column">
+            @if (version.commits.length) {
+              <h2>{{ unreleased() }}</h2>
+              <nx-commits [commits]="version.commits" />
+            } @else {
+              <h2>Cambios sin versión</h2>
+              <p class="card all-released">
+                <nx-dot status="passed" />
+                <strong>{{ version.latest ? 'Todo está en ' + version.latest : 'Sin cambios' }}</strong>
+              </p>
+            }
+          </section>
+        }
         @if (usesWorkflows() && activity.value()?.operations?.length) {
           <section class="column">
             <h2>Ejecuciones</h2>
@@ -200,6 +238,21 @@ import { isOpen, RunningOperation } from './running-operation';
         <span class="skeleton heading"></span>
         <span class="skeleton half-block"></span>
       }
+      @if (component.value() && next.value()) {
+        <ng-container foot>
+          @if (creatable()) {
+            <a nxNeedsConnection class="button primary phone-only" routerLink="versions/new">
+              <nx-icon name="tag" [size]="18" />
+              {{ createLabel() }}
+            </a>
+          } @else {
+            <button class="button primary phone-only" type="button" disabled>
+              <nx-icon name="tag" [size]="18" />
+              {{ createLabel() }}
+            </button>
+          }
+        </ng-container>
+      }
     </nx-page>
     @if (release(); as chosen) {
       <nx-release-sheet
@@ -226,6 +279,21 @@ export class ComponentPage {
     if (isStale(component)) void this.refresh();
     return component;
   });
+  /** Null while the component does not say how its versions are created. */
+  protected readonly next = createLoader(() =>
+    this.api.get<NextVersion | null>(`${this.path()}/version`),
+  );
+  protected readonly createsVersions = computed(
+    () => this.usesWorkflows() && this.next.value() !== null && !this.next.failure(),
+  );
+  protected readonly creatable = computed(() => {
+    const next = this.next.value();
+    return !!next && !this.busy() && (next.tag !== null || next.commits.length > 0);
+  });
+  protected readonly createLabel = computed(() => `Crear ${this.next.value()?.tag ?? 'versión'}`);
+  protected readonly unreleased = computed(() =>
+    plural(this.next.value()?.commits.length ?? 0, 'cambio sin versión', 'cambios sin versión'),
+  );
   protected readonly pending = createLoader(() => this.api.get<Commit[]>(`${this.path()}/pending`));
 
   protected readonly activity = createLoader(() =>
@@ -324,6 +392,7 @@ export class ComponentPage {
       this.component.set(component);
       void this.pending.load();
       void this.versions.load();
+      void this.next.load();
     });
   }
 

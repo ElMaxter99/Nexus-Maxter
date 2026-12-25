@@ -1,0 +1,422 @@
+import { Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { Api, ApiProblem } from '../core/api';
+import { Confirmation, cancelled } from '../core/confirmation';
+import { SessionStore } from '../core/session';
+import { Toasts } from '../core/toasts';
+import { Dot, type DotStatus } from '../deploy/dot';
+import { poll } from '../deploy/poll';
+import { deploymentProblem } from '../deploy/wording';
+import type { FullComponent } from '../projects/project-details';
+import { Page } from '../shell/page';
+import { Field } from '../ui/field';
+import { Icon } from '../ui/icon';
+import { LoadError } from '../ui/load-error';
+import { createLoader } from '../ui/loader';
+import { NeedsConnection } from '../ui/needs-connection';
+import { Note } from '../ui/note';
+import { Progress } from '../ui/progress';
+import { Segments } from '../ui/segments';
+import { TargetIcon } from '../ui/target-icon';
+import { Toggle } from '../ui/toggle';
+import { Merges } from './merges';
+import { type Level, type Rehearsal, type Version, versionCheckText } from './version';
+
+const RECHECK_EVERY = 15_000;
+
+const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', major: 'Grande' };
+
+@Component({
+  imports: [
+    Dot,
+    Field,
+    Icon,
+    LoadError,
+    Merges,
+    NeedsConnection,
+    Note,
+    Page,
+    Progress,
+    RouterLink,
+    Segments,
+    TargetIcon,
+    Toggle,
+  ],
+  template: `
+    <nx-page heading="Crear versión" [back]="back()" [task]="true">
+      @if (component.failure() && !component.value()) {
+        <nx-load-error (retry)="component.load()" />
+      } @else if (unconfigured()) {
+        <div class="empty">
+          <span class="emblem accent"><nx-icon name="tag" [size]="32" /></span>
+          <h2>Versiones sin configurar</h2>
+          <a class="button primary" [routerLink]="settingsPath()">Configurar</a>
+        </div>
+      } @else {
+        <div class="publish">
+          <div class="column">
+            <div class="component-row phone-only">
+              @if (component.value(); as details) {
+                <nx-target-icon [target]="details.target" />
+                <strong>{{ details.name }}</strong>
+              } @else {
+                <span class="skeleton tile"></span>
+                <span class="skeleton text"></span>
+              }
+            </div>
+            <p class="from-to mono">
+              @if (version(); as current) {
+                @if (current.previousTag) {
+                  <span class="muted">{{ current.previousTag }}</span>
+                  <nx-icon name="chevron" [size]="16" />
+                }
+                <strong>{{ current.tag }}</strong>
+              } @else if (!problem()) {
+                <span class="skeleton text"></span>
+              }
+            </p>
+            @if (levels(); as options) {
+              <nx-segments
+                label="Versión"
+                [options]="options"
+                [value]="level()"
+                (valueChange)="choose($event)"
+                [disabled]="creating()"
+              />
+            }
+            @if (problem(); as text) {
+              <nx-note kind="bad">{{ text }}</nx-note>
+            } @else if (conflict(); as merge) {
+              <nx-note kind="bad">{{ merge.into }} choca con {{ merge.from }}</nx-note>
+              <a class="button" [href]="compareUrl()" target="_blank" rel="noopener">
+                <nx-icon name="external" [size]="18" />
+                Comparar en GitHub
+              </a>
+            } @else if (rehearsing()) {
+              <nx-progress label="Ensayo" [done]="done()" [total]="total()" />
+            } @else if (version()?.canDeployPre) {
+              <div class="card tight">
+                <nx-toggle
+                  label="Desplegar también en PRE"
+                  [(checked)]="deployPre"
+                  [disabled]="creating()"
+                />
+              </div>
+            }
+          </div>
+          <div class="column publish-checks">
+            @if (version(); as current) {
+              @if (!conflict()) {
+                <section class="column">
+                  <h2>Comprobaciones</h2>
+                  <ul class="list checks">
+                    @for (check of checks(); track check.name) {
+                      <li>
+                        <nx-dot [status]="check.dot" />
+                        <span class="lines" [class.muted]="check.dot === 'none' || check.dot === 'unknown'">
+                          {{ check.text }}
+                        </span>
+                        @if (check.name === 'ci' && check.pending) {
+                          <a class="button ghost" [href]="ciUrl()" target="_blank" rel="noopener">Ver</a>
+                        } @else if (check.name === 'tagWorkflow' && check.pending) {
+                          <a class="button ghost" [routerLink]="settingsPath()">Elegir</a>
+                        }
+                      </li>
+                    }
+                  </ul>
+                </section>
+              }
+              @if (current.merges.length) {
+                <section class="column">
+                  <h2>Ensayo de ramas</h2>
+                  <nx-merges [merges]="current.merges" [rehearsing]="rehearsing()" />
+                </section>
+              }
+              @if (conflict()?.files; as files) {
+                @if (files.length) {
+                  <section class="column">
+                    <h2>Cambiados en las dos ramas</h2>
+                    <ul class="list checks">
+                      @for (file of files; track file) {
+                        <li>
+                          <nx-icon class="clash" name="close" [size]="16" />
+                          <span class="lines mono">{{ file }}</span>
+                        </li>
+                      }
+                    </ul>
+                  </section>
+                }
+              }
+            } @else if (!problem()) {
+              <section class="column" aria-busy="true">
+                <h2>Comprobaciones</h2>
+                <ul class="list checks" aria-hidden="true">
+                  @for (row of [1, 2, 3, 4]; track row) {
+                    <li><span class="skeleton dot"></span><span class="skeleton text"></span></li>
+                  }
+                </ul>
+              </section>
+            }
+          </div>
+          @if (repeatable()) {
+            <div class="column wide-only">
+              <button class="button primary" type="button" nxNeedsConnection (click)="rehearse()">
+                <nx-icon name="retry" [size]="18" />
+                Volver a ensayar
+              </button>
+            </div>
+          } @else {
+            <form id="create" class="column" (submit)="$event.preventDefault(); create()">
+              <nx-field
+                label="Escribe PRO"
+                [mono]="true"
+                [(value)]="typed"
+                [disabled]="!ready() || creating()"
+              />
+              <button nxNeedsConnection class="button primary wide-only" type="submit" [disabled]="!confirmed()">
+                <nx-icon [name]="working() ? 'spinner' : 'tag'" [size]="18" />
+                {{ label() }}
+              </button>
+            </form>
+          }
+        </div>
+      }
+      @if (component.value() && !unconfigured()) {
+        <ng-container foot>
+          @if (repeatable()) {
+            <button class="button primary phone-only" type="button" nxNeedsConnection (click)="rehearse()">
+              <nx-icon name="retry" [size]="18" />
+              Volver a ensayar
+            </button>
+          } @else {
+            <button
+              nxNeedsConnection
+              class="button primary phone-only"
+              type="submit"
+              form="create"
+              [disabled]="!confirmed()"
+            >
+              <nx-icon [name]="working() ? 'spinner' : 'tag'" [size]="18" />
+              {{ label() }}
+            </button>
+          }
+        </ng-container>
+      }
+    </nx-page>
+  `,
+})
+export class NewVersion {
+  private readonly api = inject(Api);
+  private readonly router = inject(Router);
+  private readonly toasts = inject(Toasts);
+  private readonly session = inject(SessionStore);
+  private readonly confirmation = inject(Confirmation);
+
+  readonly id = input.required<string>();
+
+  protected readonly component = createLoader(async () => {
+    const component = await this.api.get<FullComponent>(this.path());
+    void this.rehearse();
+    return component;
+  });
+  protected readonly back = computed(() => ({
+    path: this.path(),
+    label: this.component.value()?.name ?? 'Componente',
+  }));
+  protected readonly settingsPath = computed(() => `${this.path()}/settings/versions`);
+  protected readonly version = signal<Version | undefined>(undefined);
+  private readonly choices = signal<Rehearsal['choices']>(null);
+  protected readonly level = signal<Level>('minor');
+  protected readonly deployPre = signal(false);
+  protected readonly typed = signal('');
+  protected readonly creating = signal(false);
+  private readonly failure = signal<unknown>(undefined);
+  private attempt = 0;
+
+  protected readonly levels = computed(() => {
+    const choices = this.choices();
+    return (
+      choices &&
+      (['patch', 'minor', 'major'] as const).map((value) => ({
+        value,
+        label: levelNames[value],
+        detail: choices[value],
+      }))
+    );
+  });
+  protected readonly unconfigured = computed(() => this.unsupported() === 'settings');
+  protected readonly problem = computed(() => {
+    if (!this.failure()) return undefined;
+    if (this.unsupported() === 'branch') return 'Falta alguna rama en GitHub';
+    if (this.unsupported() === 'package') return 'No se puede leer package.json';
+    return deploymentProblem(this.failure(), 'GitHub');
+  });
+  protected readonly rehearsing = computed(
+    () => !this.failure() && (!this.version() || this.version()?.status === 'rehearsing'),
+  );
+  protected readonly conflict = computed(() =>
+    this.version()?.merges.find(({ status }) => status === 'conflict'),
+  );
+  protected readonly checks = computed(() => {
+    const { checks = [], tag = '' } = this.version() ?? {};
+    return checks.map((check) => ({
+      ...check,
+      dot: (check.name === 'package' && check.status === 'none'
+        ? 'approval'
+        : check.status) as DotStatus,
+      text: versionCheckText(check, tag),
+      pending: check.status === 'failed' || check.status === 'running',
+    }));
+  });
+  protected readonly total = computed(() => {
+    const { checks = [1, 2, 3, 4], merges = [] } = this.version() ?? {};
+    return checks.length + merges.length;
+  });
+  protected readonly done = computed(() => {
+    const { checks = [], merges = [] } = this.version() ?? {};
+    return checks.length + merges.filter(({ status }) => status !== 'waiting').length;
+  });
+  private readonly blocked = computed(() => this.blockedBy('failed', 'none', 'unknown'));
+  private readonly waitsForCi = computed(
+    () => this.version()?.status === 'ready' && !this.blocked() && this.blockedBy('running'),
+  );
+  protected readonly ready = computed(
+    () =>
+      this.version()?.status === 'ready' &&
+      !this.failure() &&
+      !this.blocked() &&
+      !this.waitsForCi(),
+  );
+  protected readonly repeatable = computed(
+    () => !this.rehearsing() && !this.ready() && !this.waitsForCi(),
+  );
+  protected readonly working = computed(
+    () => this.rehearsing() || this.waitsForCi() || this.creating(),
+  );
+  protected readonly confirmed = computed(
+    () => this.ready() && !this.creating() && this.typed().trim() === 'PRO',
+  );
+  protected readonly label = computed(() => {
+    if (this.rehearsing()) return 'Ensayando';
+    if (this.waitsForCi()) return 'Esperando a la CI';
+    return this.creating() ? 'Creando' : `Crear ${this.version()?.tag}`;
+  });
+  protected readonly ciUrl = computed(
+    () => `${this.repositoryUrl()}/commit/${this.version()?.checkedCommit}/checks`,
+  );
+  protected readonly compareUrl = computed(
+    () => `${this.repositoryUrl()}/compare/${this.conflict()?.into}...${this.conflict()?.from}`,
+  );
+  private readonly watch = poll(
+    () => this.recheck(),
+    () => (this.waitsForCi() ? RECHECK_EVERY : null),
+  );
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.attempt++);
+  }
+
+  protected choose(level: Level) {
+    this.level.set(level);
+    return this.rehearse();
+  }
+
+  /** Tries the merges one by one, until another rehearsal takes its place. */
+  protected async rehearse() {
+    const attempt = ++this.attempt;
+    this.version.set(undefined);
+    this.failure.set(undefined);
+    this.typed.set('');
+    try {
+      let version: Version = await this.api.post<Rehearsal>(`${this.path()}/version/rehearsals`, {
+        level: this.level(),
+      });
+      if (attempt !== this.attempt) return;
+      this.choices.set((version as Rehearsal).choices);
+      this.version.set(version);
+      while (version.status === 'rehearsing') {
+        version = await this.advance(version);
+        if (attempt !== this.attempt) return;
+        this.version.set(version);
+      }
+      this.watch();
+    } catch (error) {
+      if (attempt === this.attempt) await this.fail(error);
+    }
+  }
+
+  protected async create() {
+    const version = this.version();
+    if (!version || !this.confirmed()) return;
+    this.creating.set(true);
+    try {
+      const answer = await this.confirmation.guard(() =>
+        this.api.post(`/versions/${version.id}/create`, {
+          confirmation: 'PRO',
+          deployPre: version.canDeployPre && this.deployPre(),
+        }),
+      );
+      if (answer !== cancelled) await this.follow(version.id);
+    } catch (error) {
+      this.toasts.show(deploymentProblem(error, 'GitHub'), 'bad');
+      await this.settle(version.id);
+    } finally {
+      this.creating.set(false);
+    }
+  }
+
+  /** The version may have been created even when its answer does not arrive. */
+  private async settle(id: string) {
+    try {
+      const version = await this.api.get<Version>(`/versions/${id}`);
+      if (version.status === 'created' || version.status === 'refused') await this.follow(id);
+      else this.version.set(version);
+    } catch {}
+  }
+
+  private async recheck() {
+    const version = this.version();
+    if (!version) return;
+    const { attempt } = this;
+    try {
+      const found = await this.advance(version);
+      if (attempt === this.attempt) this.version.set(found);
+    } catch (error) {
+      if (attempt === this.attempt) await this.fail(error);
+    }
+  }
+
+  private async fail(error: unknown) {
+    if (error instanceof ApiProblem && error.code === 'signedOut') await this.session.forget();
+    else this.failure.set(error);
+  }
+
+  private advance({ id }: Version) {
+    return this.api.post<Version>(`/versions/${id}/advance`, {});
+  }
+
+  private follow(id: string) {
+    return this.router.navigate(['/components', this.id(), 'versions', id], { replaceUrl: true });
+  }
+
+  private blockedBy(...statuses: string[]) {
+    return !!this.version()?.checks.some(
+      ({ blocking, status }) => blocking && statuses.includes(status),
+    );
+  }
+
+  private unsupported() {
+    const failure = this.failure();
+    return failure instanceof ApiProblem && failure.code === 'notSupported'
+      ? failure.details.reason
+      : undefined;
+  }
+
+  private repositoryUrl() {
+    return `https://github.com/${this.component.value()?.repository}`;
+  }
+
+  private path() {
+    return `/components/${this.id()}`;
+  }
+}

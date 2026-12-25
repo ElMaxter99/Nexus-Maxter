@@ -24,7 +24,12 @@ import type { IconName } from '../ui/icons';
       <span class="lines">
         <span class="label-main">{{ label() }}</span>
         @if (detail()) {
-          <span class="label-sub">{{ detail() }}</span>
+          <span class="label-sub">
+            @if (detailIcon(); as icon) {
+              <nx-icon [name]="icon" [size]="12" [weight]="2" />
+            }
+            {{ detail() }}
+          </span>
         }
       </span>
       @if (checked() && !checkInTile()) {
@@ -38,6 +43,7 @@ export class Choice {
   readonly label = input.required<string>();
   readonly icon = input.required<IconName>();
   readonly detail = input<string>();
+  readonly detailIcon = input<IconName>();
   readonly checked = input(false);
   readonly disabled = input(false);
   readonly checkInTile = input(false);

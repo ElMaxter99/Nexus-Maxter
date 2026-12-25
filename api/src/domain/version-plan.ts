@@ -1,0 +1,78 @@
+import semver from 'semver';
+import type { ChecksState } from '../operations/github';
+
+export const levels = ['patch', 'minor', 'major'] as const;
+export type Level = (typeof levels)[number];
+
+export type VersionCheck = {
+  name: 'package' | 'tag' | 'ci' | 'tagWorkflow';
+  status: ChecksState;
+  blocking: boolean;
+};
+
+/** One branch into another. It keeps the commit that was rehearsed, which is the one that goes out. */
+export type Merge = {
+  from: string;
+  into: string;
+  status: 'waiting' | 'current' | 'merged' | 'conflict';
+  changes: number;
+  commit: string | null;
+  tree: string | null;
+  files: string[];
+};
+
+export type Refusal = { reason: 'moved' | 'taken' | 'protected'; branch?: string };
+
+export type Numbers = {
+  latest: string | null;
+  /** The number that package.json already has, when it is newer than the last tag. */
+  prepared: string | null;
+  choices: Record<Level, string>;
+};
+
+export function planNumbers(tags: string[], written: string | null): Numbers {
+  const [latest = null] = tags
+    .filter((tag) => semver.valid(tag) && !semver.prerelease(tag))
+    .sort(semver.rcompare);
+  const current = semver.valid(written);
+  const prepared = current && (!latest || semver.gt(current, latest)) ? current : null;
+  const base = semver.valid(latest) ?? current ?? '0.0.0';
+  const next = (level: Level) => semver.inc(base, level) ?? base;
+  return {
+    latest,
+    prepared,
+    choices: { patch: next('patch'), minor: next('minor'), major: next('major') },
+  };
+}
+
+export const tagOf = (version: string, latest: string | null) =>
+  latest && /^\d/.test(latest) ? version : `v${version}`;
+
+export function planMerges(source: string, target: string, align: string[]): Merge[] {
+  const pairs = [
+    ...(source === target ? [] : [[source, target] as const]),
+    ...align.filter((branch) => branch !== target).map((branch) => [target, branch] as const),
+  ];
+  return pairs.map(([from, into]) => ({
+    from,
+    into,
+    status: 'waiting',
+    changes: 0,
+    commit: null,
+    tree: null,
+    files: [],
+  }));
+}
+
+type Rehearsal = {
+  source: string;
+  commit: string;
+  heads: Record<string, string>;
+  merges: Merge[];
+};
+
+/** Where a branch would be after what has been rehearsed. */
+export function tipOf({ source, commit, heads, merges }: Rehearsal, branch: string): string {
+  const merged = merges.findLast(({ into, commit: found }) => into === branch && found);
+  return merged?.commit ?? (branch === source ? commit : (heads[branch] ?? ''));
+}

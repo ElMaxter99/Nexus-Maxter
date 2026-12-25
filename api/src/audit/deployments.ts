@@ -28,6 +28,7 @@ async function summarize(task: Task) {
     ]);
     return `${label} vuelve a ${version} en ${place}`;
   }
+  if (operation.method === 'tag') return `Crear ${await release(task)} y desplegarla en ${place}`;
   const verb = component.target === 'npm' ? 'Publicar' : 'Desplegar';
   return `${verb} ${await release(task)} en ${place}`;
 }
