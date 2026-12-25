@@ -15,7 +15,7 @@ import * as vercel from '../providers/vercel';
 import type { Services } from '../services';
 
 export type Provider = (typeof providers)[number];
-type Connection = typeof connections.$inferSelect;
+export type Connection = typeof connections.$inferSelect;
 
 type Credentials = {
   github: { installations: github.Installation[] };
@@ -64,7 +64,10 @@ export async function describeConnection(services: Services, userId: string, pro
   };
 }
 
-const describeExpiry = ({ expiryKnown, expiresAt }: Connection) =>
+export const describeExpiry = ({
+  expiryKnown,
+  expiresAt,
+}: Pick<Connection, 'expiryKnown' | 'expiresAt'>) =>
   expiryKnown ? { expiresAt: expiresAt?.toISOString() ?? null } : {};
 
 export function losesAccess(error: unknown) {
@@ -219,7 +222,7 @@ async function decrypt<Name extends Provider>(
   return stored && JSON.parse(stored);
 }
 
-function listUses({ database }: Services, userId: string, provider: Provider) {
+export function listUses({ database }: Services, userId: string, provider: Provider) {
   return database
     .select({ component: components.name, project: projects.name })
     .from(components)

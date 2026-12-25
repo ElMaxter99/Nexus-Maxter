@@ -100,7 +100,7 @@ test('chooses what stays on the device', async ({ nexus, page, relay }) => {
   await expect(appSection(page).getByText('Copia guardada')).toBeHidden();
   await relay.cut();
   await page.goto(`${relay.origin}/projects`);
-  await expect(page.getByText('Sin conexión con Nexus')).toBeVisible();
+  await expect(page.locator('nx-note').getByText('Sin conexión con Nexus')).toBeVisible();
 });
 
 test('erases the copy at sign-out', async ({ nexus, page }) => {

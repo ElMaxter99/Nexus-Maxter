@@ -6,6 +6,7 @@ import * as github from '../providers/github';
 import * as render from '../providers/render';
 import * as vercel from '../providers/vercel';
 import type { Services } from '../services';
+import { alertAbout } from './alerts';
 import { expiryColumns, getConnection, losesAccess, type Provider } from './connections';
 
 type Expiry = Date | null | undefined;
@@ -75,7 +76,7 @@ export async function checkOldestConnection(services: Services) {
   } catch (error) {
     if (losesAccess(error)) changes.lostAccessAt = lostAccessAt ?? time;
   }
-  await database
+  const [checked] = await database
     .update(connections)
     .set(changes)
     .where(
@@ -84,5 +85,7 @@ export async function checkOldestConnection(services: Services) {
         eq(connections.id, id),
         eq(connections.encryptedCredential, encryptedCredential),
       ),
-    );
+    )
+    .returning();
+  if (checked) await alertAbout(services, checked);
 }

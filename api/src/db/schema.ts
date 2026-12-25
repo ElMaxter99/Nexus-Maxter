@@ -580,6 +580,7 @@ export const alertPreferences = sqliteTable('alert_preferences', {
   preFailure: integer('pre_failure', { mode: 'boolean' }).notNull(),
   approvalPending: integer('approval_pending', { mode: 'boolean' }).notNull(),
   success: integer('success', { mode: 'boolean' }).notNull(),
+  connections: integer('connections', { mode: 'boolean' }).notNull().default(true),
 });
 
 export const alerts = sqliteTable(

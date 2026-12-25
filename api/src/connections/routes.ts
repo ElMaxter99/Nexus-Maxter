@@ -23,10 +23,13 @@ import {
   repositoryName,
   vercelAccess,
 } from './access';
+import { skipCurrentExpiryAlert } from './alerts';
 import { checkState, codeChallenge, codeVerifier, createState, redirectUri } from './authorization';
 import {
   connectNpm,
   describeConnection,
+  describeExpiry,
+  expiryColumns,
   getConnection,
   listConnections,
   removeConnection,
@@ -173,8 +176,9 @@ export function connectionRoutes(services: Services) {
     const expiry = await vercel.tokenExpiry(body.token);
     const { userId } = context.get('session');
     await saveConnection(services, userId, 'vercel', account, credential, expiry);
+    if (expiry) await skipCurrentExpiryAlert(services, userId, 'vercel', expiry);
     await recordConnection(context, 'vercel');
-    return context.json({ connected: true });
+    return context.json({ connected: true, ...describeExpiry(expiryColumns(expiry)) });
   });
 
   routes.put('/render', recent, async (context) => {
