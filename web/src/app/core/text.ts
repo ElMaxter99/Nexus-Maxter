@@ -56,6 +56,11 @@ export function attemptsText(left?: number) {
 export const plural = (count: number, one: string, many: string) =>
   `${count} ${count === 1 ? one : many}`;
 
+export const sizeText = (bytes: number) =>
+  bytes < 1_000_000
+    ? `${Math.max(1, Math.round(bytes / 1_000))} kB`
+    : `${(bytes / 1_000_000).toFixed(1).replace('.', ',')} MB`;
+
 export function since(value: string | Date, now = new Date()) {
   const date = new Date(value);
   const hour = time.format(date);

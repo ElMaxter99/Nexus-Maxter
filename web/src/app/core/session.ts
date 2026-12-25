@@ -1,6 +1,8 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Api, ApiProblem } from './api';
+import { Connection } from './connection';
+import { Copies } from './copies';
 
 export type Role = 'user' | 'superadmin';
 export type FactorMethod = 'app' | 'email' | 'recovery';
@@ -14,10 +16,14 @@ export type Session = {
   emailVerified?: boolean;
 };
 
+const QUICK_ANSWER = 5_000;
+
 @Injectable({ providedIn: 'root' })
 export class SessionStore {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
+  private readonly connection = inject(Connection);
+  private readonly copies = inject(Copies);
   private readonly state = signal<Session | null>(null);
   private loading?: Promise<Session | null>;
 
@@ -57,22 +63,55 @@ export class SessionStore {
     await this.router.navigateByUrl('/login');
   }
 
+  /** Tells whether Nexus answers and the session is still open. */
+  async check() {
+    try {
+      const session = await this.api.probe<Session>('/auth/session', QUICK_ANSWER);
+      return session.stage === 'active';
+    } catch (error) {
+      if (error instanceof ApiProblem && error.code === 'signedOut') {
+        this.connection.reach();
+        await this.forget();
+      } else if (isOffline(error)) this.connection.lose();
+      return false;
+    }
+  }
+
   clear() {
+    this.copies.clear();
     this.state.set(null);
     this.loading = Promise.resolve(null);
   }
 
   private async read() {
     try {
-      this.state.set(await this.api.get<Session>('/auth/session'));
+      const waits = this.copies.owner() ? QUICK_ANSWER : undefined;
+      const session = await this.api.probe<Session>('/auth/session', waits);
+      this.state.set(session);
+      this.copies.keepFor(session);
+      this.connection.reach();
       this.unreachable.set(false);
     } catch (error) {
-      this.state.set(null);
+      if (isOffline(error)) {
+        this.connection.lose();
+        this.state.set(this.remembered());
+      } else {
+        this.connection.reach();
+        this.state.set(null);
+        if (error instanceof ApiProblem && error.code === 'signedOut') this.copies.clear();
+      }
       this.unreachable.set(!(error instanceof ApiProblem && error.code === 'signedOut'));
     }
     return this.state();
   }
+
+  private remembered(): Session | null {
+    const username = this.copies.owner();
+    return username ? { stage: 'active', user: { username, email: null, role: 'user' } } : null;
+  }
 }
+
+const isOffline = (error: unknown) => error instanceof ApiProblem && error.code === 'offline';
 
 export function homeOf(session: Session | null) {
   switch (session?.stage) {

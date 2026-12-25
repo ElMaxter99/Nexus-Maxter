@@ -1,4 +1,5 @@
 export const icons = {
+  add: 'M5 4h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1zM12 8.5v7M8.5 12h7',
   back: 'M15 5l-7 7 7 7',
   books: 'M4 5h5v15H4zM9 5h5v15H9zM15 6l4-1 3 14-4 1z',
   branch:
@@ -22,6 +23,8 @@ export const icons = {
   lock: 'M6 11h12v9H6zM9 11V8a3 3 0 016 0v3',
   logo: 'M5 19V5l14 14V5',
   mail: 'M3 6h18v12H3zM3 7l9 7 9-7',
+  offline:
+    'M7 18a4.5 4.5 0 01-.6-8.9M9.6 6.4A6 6 0 0118 10.5a3.8 3.8 0 012.4 6.4M3.5 3.5l17 17M7 18h10',
   package: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5',
   passkey:
     'M9 4a4 4 0 100 8 4 4 0 000-8zM2 20c.6-4 3.8-5.6 7-5.6 1.3 0 2.6.3 3.7.8M18 11.5a3 3 0 100 6 3 3 0 000-6zM18 17.5V22M18 20h2',
@@ -32,8 +35,10 @@ export const icons = {
   plus: 'M12 5v14M5 12h14',
   retry: 'M4 9h10a6 6 0 010 12h-3M8 5L4 9l4 4',
   rocket: 'M12 20V5M6 11l6-6 6 6',
+  save: 'M12 4v10M8 10.5l4 4 4-4M5 19h14',
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16.5 16.5L21 21',
   server: 'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01',
+  share: 'M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2',
   shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
   spinner: 'M12 3a9 9 0 109 9',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',

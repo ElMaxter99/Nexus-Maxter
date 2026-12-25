@@ -158,7 +158,7 @@ test('offers to retry when the account does not load', async ({ nexus, page }) =
     secondFactor: 'email',
   });
   await nexus.signIn(account);
-  await page.route('**/api/account', (route) => route.abort(), { times: 1 });
+  await page.route('**/api/account', (route) => route.fulfill({ status: 500 }), { times: 1 });
   await page.goto('/account');
   await expect(page.getByRole('heading', { name: 'No se ha podido cargar' })).toBeVisible();
   await nexus.expectAccessible();

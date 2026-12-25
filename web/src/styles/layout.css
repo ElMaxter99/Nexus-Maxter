@@ -515,6 +515,20 @@ nx-page {
     gap: 20px;
   }
 
+  .settings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+  }
+
+  .settings > :first-child {
+    grid-row: 1 / span 2;
+  }
+
+  .settings > nx-app-settings {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
   .column {
     gap: 16px;
   }

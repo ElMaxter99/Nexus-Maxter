@@ -2,12 +2,13 @@ import { Component, effect, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../ui/icon';
 import { Chrome } from './chrome';
+import { ConnectionStrip } from './connection-strip';
 
 export type BackLink = { path: string; label: string; query?: Record<string, string> };
 
 @Component({
   selector: 'nx-page',
-  imports: [Icon, RouterLink],
+  imports: [ConnectionStrip, Icon, RouterLink],
   template: `
     <div class="page" [class.form]="form()" [class.open]="form() === 'open'">
       <header class="page-header" [class.with-back]="back()">
@@ -24,7 +25,10 @@ export type BackLink = { path: string; label: string; query?: Record<string, str
         </div>
         <ng-content select="[action]" />
       </header>
-      <div class="page-body"><ng-content /></div>
+      <div class="page-body">
+        <nx-connection-strip />
+        <ng-content />
+      </div>
       <div class="foot"><ng-content select="[foot]" /></div>
     </div>
   `,

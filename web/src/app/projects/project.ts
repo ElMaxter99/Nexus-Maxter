@@ -8,6 +8,7 @@ import { Badge } from '../ui/badge';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
+import { NeedsConnection } from '../ui/needs-connection';
 import { type Target, TargetIcon } from '../ui/target-icon';
 import { CheckFailures } from './check-failures';
 import { ComponentRow } from './component-row';
@@ -30,6 +31,7 @@ const clients: Group[] = [
 
 @Component({
   imports: [
+    NeedsConnection,
     Badge,
     CheckFailures,
     ComponentRow,
@@ -44,22 +46,22 @@ const clients: Group[] = [
     <nx-page [heading]="project.value()?.name ?? 'Proyecto'" [back]="back">
       @if (project.value()) {
         <ng-container action>
-          <a class="icon-button phone-only" routerLink="settings" aria-label="Ajustes">
+          <a nxNeedsConnection class="icon-button phone-only" routerLink="settings" aria-label="Ajustes">
             <nx-icon name="gear" [size]="22" />
           </a>
-          <a class="button wide-only" routerLink="settings">
+          <a nxNeedsConnection class="button wide-only" routerLink="settings">
             <nx-icon name="gear" [size]="18" />
             Ajustes
           </a>
           @if (components().length) {
-            <a
+            <a nxNeedsConnection
               class="icon-button filled phone-only"
               routerLink="components/new"
               aria-label="Añadir componente"
             >
               <nx-icon name="plus" [size]="22" />
             </a>
-            <a class="button primary wide-only" routerLink="components/new">
+            <a nxNeedsConnection class="button primary wide-only" routerLink="components/new">
               <nx-icon name="plus" [size]="18" />
               Añadir componente
             </a>
@@ -123,7 +125,7 @@ const clients: Group[] = [
           <div class="empty">
             <span class="emblem accent"><nx-icon name="package" [size]="32" /></span>
             <h2>Sin componentes</h2>
-            <a class="button primary" routerLink="components/new">
+            <a nxNeedsConnection class="button primary" routerLink="components/new">
               <nx-icon name="plus" [size]="18" />
               Añadir componente
             </a>

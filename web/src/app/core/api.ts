@@ -1,4 +1,6 @@
 import { Injectable, InjectionToken, inject } from '@angular/core';
+import { Connection } from './connection';
+import { Copies, isCopied } from './copies';
 
 export type ProblemCode =
   | 'alreadyDone'
@@ -44,9 +46,29 @@ export const REQUEST_TIMEOUT = new InjectionToken('REQUEST_TIMEOUT', { factory: 
 @Injectable({ providedIn: 'root' })
 export class Api {
   private readonly timeout = inject(REQUEST_TIMEOUT);
+  private readonly connection = inject(Connection);
+  private readonly copies = inject(Copies);
 
-  get<Result>(path: string) {
-    return this.send<Result>('GET', path);
+  async get<Result>(path: string): Promise<Result> {
+    const owner = this.copies.owner();
+    if (!this.connection.away()) {
+      try {
+        const result = await this.send<Result>('GET', path);
+        this.copies.save(path, result, owner);
+        return result;
+      } catch (error) {
+        if (!this.connection.away() || !isUnreachable(error)) throw error;
+      }
+    }
+    const copy = isCopied(path) && owner === this.copies.owner() && this.copies.find(path);
+    if (!copy) throw new ApiProblem('offline');
+    this.connection.showCopy(copy.savedAt);
+    return copy.value as Result;
+  }
+
+  /** Asks Nexus even when it did not answer before. */
+  probe<Result>(path: string, timeout = this.timeout) {
+    return this.send<Result>('GET', path, undefined, timeout);
   }
 
   post<Result = void>(path: string, body?: unknown) {
@@ -61,26 +83,47 @@ export class Api {
     return this.send<void>('DELETE', path);
   }
 
-  private async send<Result>(method: string, path: string, body?: unknown): Promise<Result> {
+  private async send<Result>(
+    method: string,
+    path: string,
+    body?: unknown,
+    timeout = this.timeout,
+  ): Promise<Result> {
     let response: Response;
     let text: string;
     try {
       response = await fetch(`/api${path}`, {
         method,
-        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+        headers: {
+          'ngsw-bypass': 'true',
+          ...(body !== undefined && { 'Content-Type': 'application/json' }),
+        },
         body: body === undefined ? null : JSON.stringify(body),
-        signal: AbortSignal.timeout(this.timeout),
+        signal: AbortSignal.timeout(timeout),
       });
       text = await response.text();
-    } catch {
+    } catch (error) {
+      if ((error as Error).name === 'TimeoutError') this.connection.doubt();
+      else this.connection.lose();
       throw new ApiProblem('offline');
     }
     const result = parse(text);
+    const { code, ...details } = (result ?? {}) as { code?: ProblemCode };
+    if (!code && isGatewayFailure(response.status)) {
+      this.connection.lose();
+      throw new ApiProblem('offline');
+    }
+    this.connection.answered();
     if (response.ok) return result as Result;
-    const { code = 'unexpected', ...details } = (result ?? {}) as { code?: ProblemCode };
-    throw new ApiProblem(code, details);
+    throw new ApiProblem(code ?? 'unexpected', details);
   }
 }
+
+const isUnreachable = (error: unknown) => error instanceof ApiProblem && error.code === 'offline';
+
+/** The host answers these by itself when Nexus does not. */
+const isGatewayFailure = (status: number) =>
+  (status >= 502 && status <= 504) || (status >= 520 && status <= 530);
 
 function parse(text: string): unknown {
   try {

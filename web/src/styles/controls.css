@@ -18,11 +18,11 @@
     transform var(--fast);
 }
 
-.button:not(.primary, .danger, .ghost):hover:not(:disabled) {
+.button:not(.primary, .danger, .ghost):hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--sunken);
 }
 
-.button:active:not(:disabled) {
+.button:active:not(:disabled, [aria-disabled="true"]) {
   transform: scale(0.98);
 }
 
@@ -38,8 +38,8 @@
   color: var(--on-accent);
 }
 
-.button.primary:hover:not(:disabled),
-.button.danger:hover:not(:disabled) {
+.button.primary:hover:not(:disabled, [aria-disabled="true"]),
+.button.danger:hover:not(:disabled, [aria-disabled="true"]) {
   filter: brightness(1.08);
 }
 
@@ -49,7 +49,7 @@
   color: var(--accent);
 }
 
-.button.ghost:hover:not(:disabled) {
+.button.ghost:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--accent-soft);
 }
 
@@ -60,7 +60,7 @@
   color: var(--text-muted);
 }
 
-.button.ghost:disabled {
+.button.ghost:is(:disabled, [aria-disabled="true"]) {
   border-color: transparent;
   background: transparent;
 }
@@ -88,9 +88,18 @@
   background: var(--sunken);
 }
 
+[aria-disabled="true"] {
+  cursor: default;
+}
+
 .icon-button.filled {
   background: var(--accent);
   color: var(--on-accent);
+}
+
+.icon-button[aria-disabled="true"] {
+  background: var(--sunken);
+  color: var(--text-muted);
 }
 
 .text-link {
