@@ -124,9 +124,11 @@ export async function closeSession({ database }: Services, userId: string, id: s
 }
 
 export async function closeSessions({ database }: Services, userId: string, exceptId = '') {
-  await database
+  const closed = await database
     .delete(sessions)
-    .where(and(eq(sessions.userId, userId), ne(sessions.id, exceptId)));
+    .where(and(eq(sessions.userId, userId), ne(sessions.id, exceptId)))
+    .returning();
+  return closed.filter(({ stage }) => stage === 'active').length;
 }
 
 export async function purgeSessions({ database, now }: Services) {
