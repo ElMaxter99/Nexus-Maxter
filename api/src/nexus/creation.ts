@@ -4,14 +4,16 @@ import type { Note, ReleaseNotes } from '../domain/release-notes';
 import { Problem } from '../http/problem';
 import type { ChecksState } from '../operations/github';
 import { branchHead, readPackage, request } from '../providers/github';
-import { commitVersion, readFile, updateRefs } from '../providers/github-versions';
+import { commitVersion, updateRefs } from '../providers/github-versions';
 import { read, rejection } from '../providers/request';
 import type { Services } from '../services';
 import { BRANCH, isOfficial, OFFICIAL_REPOSITORY, requireAccess } from './access';
-import { changesIn, installedMigrations, listMigrations, listReleases } from './releases';
+import { changesIn, installedMigrations, listMigrations, listReleases, readFile } from './releases';
 
 const HEAD = `refs/heads/${BRANCH}`;
+const RELEASES = `/repos/${OFFICIAL_REPOSITORY}/releases`;
 const SQL_AT_ONCE = 20;
+const PUBLISH_ATTEMPTS = 3;
 
 export async function prepareVersion(services: Services) {
   const token = await officialToken(services, 'read');
@@ -72,35 +74,40 @@ export async function createVersion(
           version: version.slice(1),
           message: `Versión ${version.slice(1)}`,
         });
-  const changes = [
+  const release = await draftRelease(token, version, draft.notes);
+  const moved = await updateRefs(token, OFFICIAL_REPOSITORY, [
     { name: HEAD, before: commit, after: released },
     { name: `refs/tags/${version}`, before: null, after: released },
-  ];
-  if (!(await updateRefs(token, OFFICIAL_REPOSITORY, changes))) {
+  ]);
+  if (!moved) {
+    await request(token, 'DELETE', release);
     throw new Problem('repositoryChanged');
   }
-  try {
-    await publish(token, version, draft.notes);
-  } catch (error) {
-    const undone = changes.map(({ name, before, after }) => ({
-      name,
-      before: after,
-      after: before,
-    }));
-    await updateRefs(token, OFFICIAL_REPOSITORY, undone, { force: true });
-    throw error;
-  }
+  await publish(token, release);
+}
+
+/** Written before the tag, so that a failure here leaves nothing half done. */
+async function draftRelease(token: string, version: string, notes: ReleaseNotes | null) {
+  const { id } = await read(
+    await request(token, 'POST', RELEASES, {
+      tag_name: version,
+      name: version,
+      body: describeNotes(notes),
+      draft: true,
+      prerelease: true,
+    }),
+    z.object({ id: z.number() }),
+  );
+  return `${RELEASES}/${id}`;
 }
 
 /** It stays as a trial until the workflow has it working in the official installation. */
-async function publish(token: string, version: string, notes: ReleaseNotes | null) {
-  const response = await request(token, 'POST', `/repos/${OFFICIAL_REPOSITORY}/releases`, {
-    tag_name: version,
-    name: version,
-    body: describeNotes(notes),
-    prerelease: true,
-  });
-  if (!response.ok) throw rejection(response);
+async function publish(token: string, release: string) {
+  for (let attempt = 1; ; attempt++) {
+    const response = await request(token, 'PATCH', release, { draft: false });
+    if (response.ok) return;
+    if (attempt === PUBLISH_ATTEMPTS) throw rejection(response);
+  }
 }
 
 export function describeNotes(notes: ReleaseNotes | null) {
@@ -152,7 +159,7 @@ async function listVersionTags(token: string) {
 async function areCompatible(token: string, commit: string, tags: string[]) {
   if (tags.length > SQL_AT_ONCE) return false;
   const files = await Promise.all(
-    tags.map((tag) => readFile(token, OFFICIAL_REPOSITORY, `api/migrations/${tag}.sql`, commit)),
+    tags.map((tag) => readFile(token, `api/migrations/${tag}.sql`, commit)),
   );
   return files.every((file) => file !== null && onlyAdds(file));
 }

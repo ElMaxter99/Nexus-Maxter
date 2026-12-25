@@ -87,12 +87,12 @@ flowchart LR
 | Probarlo en mi ordenador | Los pasos de abajo |
 
 ```bash
-git clone https://github.com/ElMaxter99/Nexus-Maxter.git
+git clone https://github.com/<tu-usuario>/Nexus-Maxter.git
 cd Nexus-Maxter
 npm run setup
 ```
 
-El comando prepara Cloudflare y GitHub, despliega Nexus y crea tu cuenta. Antes, mira [qué necesitas](docs/setup.md#antes-de-empezar).
+Parte de [tu copia del repositorio](https://github.com/ElMaxter99/Nexus-Maxter/fork). El comando prepara Cloudflare y GitHub, despliega Nexus y crea tu cuenta. Antes, mira [qué necesitas](docs/setup.md#antes-de-empezar). Después, Nexus [se actualiza desde el propio Nexus](docs/deployment.md#actualizar-nexus).
 
 ### En local
 

@@ -1,6 +1,11 @@
 import { Problem } from '../http/problem';
 import { readIntegration } from '../integrations/settings';
-import { installationToken, type Permissions, repositoryInstallation } from '../providers/github';
+import {
+  installationToken,
+  installationUrl,
+  type Permissions,
+  repositoryInstallation,
+} from '../providers/github';
 import type { Services } from '../services';
 
 export const OFFICIAL_REPOSITORY = 'ElMaxter99/Nexus-Maxter';
@@ -16,7 +21,7 @@ export const isOfficial = ({ release }: Services) =>
 export async function findAccess(
   services: Services,
   permissions: Permissions,
-): Promise<{ repository: string; token: string } | { obstacle: Obstacle }> {
+): Promise<{ repository: string; token: string } | { obstacle: Obstacle; accessUrl?: string }> {
   const { repository } = services.release;
   if (!repository) return { obstacle: 'repository' };
   const app = await readIntegration(services, 'github');
@@ -26,7 +31,7 @@ export async function findAccess(
   const token =
     id &&
     (await installationToken(app, { id }, { permissions, repositories: [name] }, services.now()));
-  return token ? { repository, token } : { obstacle: 'access' };
+  return token ? { repository, token } : { obstacle: 'access', accessUrl: installationUrl(app) };
 }
 
 export async function requireAccess(services: Services, permissions: Permissions) {

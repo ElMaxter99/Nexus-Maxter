@@ -8,6 +8,7 @@ export const badgeIcons = {
   wait: 'clock',
   bad: 'close',
   off: 'pause',
+  new: 'rocket',
 } as const;
 
 @Component({

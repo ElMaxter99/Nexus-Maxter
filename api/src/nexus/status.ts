@@ -22,6 +22,7 @@ export type NexusStatus = {
   repository: string | null;
   official: boolean;
   obstacle: Obstacle | 'unavailable' | null;
+  accessUrl?: string;
 } & Known;
 
 const unknown: Known = {
@@ -38,7 +39,7 @@ export async function describeNexus(services: Services): Promise<NexusStatus> {
   const place = { ...services.release, official };
   try {
     const access = await findAccess(services, { actions: 'read', contents: 'read' });
-    if ('obstacle' in access) return { ...place, ...unknown, obstacle: access.obstacle };
+    if ('obstacle' in access) return { ...place, ...unknown, ...access };
     const { version } = services.release;
     const [deployments, { token, releases }] = await Promise.all([
       listDeployments(access),

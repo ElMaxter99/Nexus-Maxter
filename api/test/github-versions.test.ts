@@ -1,111 +1,115 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  commitVersion,
-  createTagObject,
-  updateRefs,
-  withLockVersion,
-  withVersion,
-} from '../src/providers/github-versions';
-import { answerCalls, type Call } from './network';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { commitVersion, createTagObject, updateRefs } from '../src/providers/github-versions';
+import { answerCalls, type Call, failure, type Reply } from './network';
 
-const REPOSITORY = 'https://api.github.com/repos/demo/web';
-const manifest = '{\n  "name": "web",\n  "version": "1.2.0",\n  "private": true\n}\n';
-const lock = `{
-  "name": "web",
-  "version": "1.2.0",
-  "lockfileVersion": 3,
-  "packages": {
-    "": {
-      "name": "web",
-      "version": "1.2.0"
-    },
-    "node_modules/semver": {
-      "version": "1.2.0"
-    }
-  }
-}
-`;
-
+const REPO = 'https://api.github.com/repos/demo/api';
+const BRANCH = 'refs/heads/main';
 let calls: Call[];
+let replies: Record<string, Reply>;
+
+const file = (value: object) => new Response(`${JSON.stringify(value, null, 2)}\n`);
+const bodyOf = (key: string) =>
+  JSON.parse(
+    calls.find(({ method, url }) => `${method} ${url.split('?')[0]}` === key)?.body ?? 'null',
+  );
+
 beforeEach(() => {
   calls = [];
+  replies = {
+    [`GET ${REPO}/git/commits/head`]: { tree: { sha: 'tree' } },
+    [`POST ${REPO}/git/trees`]: { sha: 'changed' },
+    [`POST ${REPO}/git/commits`]: { sha: 'bumped' },
+    [`GET ${REPO}`]: { node_id: 'R_1' },
+    'POST https://api.github.com/graphql': { data: { updateRefs: { clientMutationId: null } } },
+  };
+  answerCalls(calls, replies);
 });
+
 afterEach(() => vi.unstubAllGlobals());
 
-const sent = (url: string) => JSON.parse(calls.find((call) => call.url === url)?.body ?? '');
-
-describe('the number of a version', () => {
-  it('changes without touching the rest of the files', () => {
-    expect(withVersion(manifest, '1.3.0')).toBe(manifest.replace('1.2.0', '1.3.0'));
-    const changed = withLockVersion(lock, '1.3.0');
-    expect(changed.match(/1\.3\.0/g)).toHaveLength(2);
-    expect(JSON.parse(changed).packages['node_modules/semver'].version).toBe('1.2.0');
+it('changes only the number in package.json and its lock', async () => {
+  replies[`GET ${REPO}/contents/package.json`] = file({ name: 'api', version: '1.0.0', main: 'x' });
+  replies[`GET ${REPO}/contents/package-lock.json`] = file({
+    name: 'api',
+    version: '1.0.0',
+    packages: { '': { name: 'api', version: '1.0.0' }, 'node_modules/a': { version: '1.0.0' } },
+  });
+  const commit = await commitVersion('token', 'demo/api', {
+    parent: 'head',
+    version: '1.1.0',
+    message: 'Subir',
   });
 
-  it('goes in a commit that no branch has yet', async () => {
-    answerCalls(calls, {
-      [`GET ${REPOSITORY}/contents/apps/web/package.json`]: () => new Response(manifest),
-      [`GET ${REPOSITORY}/contents/apps/web/package-lock.json`]: new Response('', { status: 404 }),
-      [`GET ${REPOSITORY}/git/commits/abc`]: { tree: { sha: 'tree' } },
-      [`POST ${REPOSITORY}/git/trees`]: { sha: 'tree2' },
-      [`POST ${REPOSITORY}/git/commits`]: { sha: 'def' },
-    });
-    const version = { parent: 'abc', version: '1.3.0', message: 'Versión 1.3.0' };
-    expect(await commitVersion('token', 'demo/web', { ...version, directory: 'apps/web' })).toBe(
-      'def',
-    );
-    expect(sent(`${REPOSITORY}/git/trees`)).toEqual({
-      base_tree: 'tree',
-      tree: [
-        {
-          path: 'apps/web/package.json',
-          mode: '100644',
-          type: 'blob',
-          content: withVersion(manifest, '1.3.0'),
-        },
-      ],
-    });
-    expect(sent(`${REPOSITORY}/git/commits`)).toEqual({
-      message: 'Versión 1.3.0',
-      tree: 'tree2',
-      parents: ['abc'],
-    });
+  expect(commit).toBe('bumped');
+  const [manifest, lock] = bodyOf(`POST ${REPO}/git/trees`).tree;
+  expect(manifest.content).toBe('{\n  "name": "api",\n  "version": "1.1.0",\n  "main": "x"\n}\n');
+  expect(JSON.parse(lock.content)).toEqual({
+    name: 'api',
+    version: '1.1.0',
+    packages: { '': { name: 'api', version: '1.1.0' }, 'node_modules/a': { version: '1.0.0' } },
+  });
+  expect(bodyOf(`POST ${REPO}/git/commits`)).toMatchObject({ message: 'Subir', parents: ['head'] });
+});
+
+it('changes a package of a workspace in the lock they share', async () => {
+  replies[`GET ${REPO}/contents/web/package.json`] = file({ name: 'web', version: '1.0.0' });
+  replies[`GET ${REPO}/contents/web/package-lock.json`] = failure(404);
+  replies[`GET ${REPO}/contents/package-lock.json`] = file({
+    version: '3.0.0',
+    packages: { '': { version: '3.0.0' }, web: { version: '1.0.0' } },
+  });
+  await commitVersion('token', 'demo/api', {
+    parent: 'head',
+    version: '1.1.0',
+    message: 'Subir',
+    directory: 'web',
   });
 
-  it('can have an annotated tag', async () => {
-    answerCalls(calls, { [`POST ${REPOSITORY}/git/tags`]: { sha: 'tag' } });
-    const tag = { tag: 'v1.3.0', message: 'Versión 1.3.0', commit: 'def' };
-    expect(await createTagObject('token', 'demo/web', tag)).toBe('tag');
+  const { tree } = bodyOf(`POST ${REPO}/git/trees`);
+  expect(tree.map(({ path }: { path: string }) => path)).toEqual([
+    'web/package.json',
+    'package-lock.json',
+  ]);
+  expect(JSON.parse(tree[1].content)).toEqual({
+    version: '3.0.0',
+    packages: { '': { version: '3.0.0' }, web: { version: '1.1.0' } },
   });
 });
 
-describe('branches and tags', () => {
-  const updates = [
-    { name: 'refs/heads/main', before: 'abc', after: 'def' },
-    { name: 'refs/tags/v1.3.0', before: null, after: 'def' },
-  ];
-
-  it('move together, only from where they were', async () => {
-    answerCalls(calls, {
-      [`GET ${REPOSITORY}`]: { node_id: 'R_1' },
-      'POST https://api.github.com/graphql': { data: { updateRefs: { clientMutationId: null } } },
-    });
-    expect(await updateRefs('token', 'demo/web', updates)).toBe(true);
-    expect(sent('https://api.github.com/graphql').variables.input).toEqual({
-      repositoryId: 'R_1',
-      refUpdates: [
-        { name: 'refs/heads/main', beforeOid: 'abc', afterOid: 'def', force: false },
-        { name: 'refs/tags/v1.3.0', beforeOid: '0'.repeat(40), afterOid: 'def', force: false },
-      ],
-    });
+it('writes an annotated tag', async () => {
+  replies[`POST ${REPO}/git/tags`] = { sha: 'tag' };
+  const tag = { tag: 'v1.1.0', message: 'Version 1.1.0', commit: 'bumped' };
+  expect(await createTagObject('token', 'demo/api', tag)).toBe('tag');
+  expect(bodyOf(`POST ${REPO}/git/tags`)).toEqual({
+    tag: 'v1.1.0',
+    message: 'Version 1.1.0',
+    object: 'bumped',
+    type: 'commit',
   });
+});
 
-  it('stay as they were when GitHub refuses one of them', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    answerCalls(calls, {
-      [`GET ${REPOSITORY}`]: { node_id: 'R_1' },
-      'POST https://api.github.com/graphql': { errors: [{ message: 'Reference is stale' }] },
-    });
-    expect(await updateRefs('token', 'demo/web', updates)).toBe(false);
+it('moves branches and tags in a single request', async () => {
+  const moved = await updateRefs('token', 'demo/api', [
+    { name: BRANCH, before: 'head', after: 'bumped' },
+    { name: 'refs/tags/v1.1.0', before: null, after: 'tag' },
+  ]);
+
+  expect(moved).toBe(true);
+  expect(bodyOf('POST https://api.github.com/graphql').variables.input).toEqual({
+    repositoryId: 'R_1',
+    refUpdates: [
+      { name: BRANCH, beforeOid: 'head', afterOid: 'bumped' },
+      { name: 'refs/tags/v1.1.0', beforeOid: '0'.repeat(40), afterOid: 'tag' },
+    ],
   });
+});
+
+it('tells when GitHub refuses to move them', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  replies['POST https://api.github.com/graphql'] = {
+    data: { updateRefs: null },
+    errors: [{ type: 'UNPROCESSABLE', message: 'Reference update failed' }],
+  };
+  const update = { name: BRANCH, before: 'head', after: 'bumped' };
+  expect(await updateRefs('token', 'demo/api', [update])).toBe(false);
 });

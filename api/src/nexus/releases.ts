@@ -5,8 +5,7 @@ import type { ReleaseNotes } from '../domain/release-notes';
 import { Problem } from '../http/problem';
 import { changesBetween } from '../operations/github';
 import { request } from '../providers/github';
-import { readFile } from '../providers/github-versions';
-import { read } from '../providers/request';
+import { read, rejection } from '../providers/request';
 import { OFFICIAL_REPOSITORY } from './access';
 
 export type Release = { version: string; definitive: boolean; publishedAt: string };
@@ -54,7 +53,7 @@ export async function listReleases(token: string): Promise<{ token: string; rele
 }
 
 export async function listMigrations(token: string, ref: string): Promise<string[]> {
-  const file = await readFile(token, OFFICIAL_REPOSITORY, JOURNAL_PATH, ref);
+  const file = await readFile(token, JOURNAL_PATH, ref);
   const found = migrations.safeParse(parse(file));
   if (!found.success) throw new Problem('providerRejected', { reason: 'version' });
   return found.data.entries.map(({ tag }) => tag);
@@ -71,6 +70,19 @@ export async function changesIn(
     if (error instanceof Problem && error.details.reason === 'missing') return null;
     throw error;
   }
+}
+
+export async function readFile(token: string, path: string, ref: string) {
+  const response = await request(
+    token,
+    'GET',
+    `/repos/${OFFICIAL_REPOSITORY}/contents/${path}?ref=${encodeURIComponent(ref)}`,
+    undefined,
+    'application/vnd.github.raw+json',
+  );
+  if (response.status === 404) return null;
+  if (!response.ok) throw rejection(response);
+  return response.text();
 }
 
 function parse(text: string | null): unknown {

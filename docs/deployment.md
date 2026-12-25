@@ -1,6 +1,6 @@
 # Desplegar Nexus en Cloudflare
 
-Nexus se despliega a mano con el workflow [Desplegar Nexus](../.github/workflows/deploy.yml), desde `master` y solo si la CI del commit ha pasado. Aplica las migraciones pendientes, publica la API y la web, y comprueba que responden. Las claves de Nexus están solo en Cloudflare; GitHub guarda únicamente el permiso para desplegar.
+Nexus se actualiza [desde el propio Nexus](#actualizar-nexus), con la cuenta del superadmin. Por debajo lanza el workflow [Desplegar Nexus](../.github/workflows/deploy.yml), que también se puede lanzar a mano en GitHub. Aplica las migraciones pendientes, publica la API y la web, y comprueba que responden. Las claves de Nexus están solo en Cloudflare; GitHub guarda únicamente el permiso para desplegar.
 
 ## La primera vez
 
@@ -65,6 +65,26 @@ Abre `https://nexus.<subdominio>.workers.dev/code?user=<nombre>`, con el nombre 
 
 Como superadmin, en *Integraciones*, con los datos de [Dar de alta las integraciones](integrations.md). No hacen falta más secretos en Cloudflare: se guardan cifrados en la base de datos.
 
+## Actualizar Nexus
+
+Como superadmin, en *Cuenta → Versión*, Nexus avisa cuando hay una versión nueva y la instala con *Actualizar*. Nada se instala solo.
+
+La primera actualización hay que lanzarla en GitHub, porque la versión instalada aún no tiene el botón. En adelante hace falta que la GitHub App vea el repositorio que despliega Nexus: si no lo ve, *Dar acceso en GitHub* abre la página para añadirlo.
+
+El workflow descarga la versión publicada en [ElMaxter99/Nexus-Maxter](https://github.com/ElMaxter99/Nexus-Maxter/releases), también desde una copia. Así no hay conflictos, pero **los cambios propios en el código no se conservan**. Para desplegar tu código, lanza *Desplegar Nexus* en GitHub y deja la versión vacía: usa el último commit de `master` y exige que su CI haya pasado.
+
+Si la versión nueva no responde, el workflow vuelve solo a la anterior. Si Nexus no se abre, lanza el workflow en GitHub con el número de la versión anterior.
+
+### Crear una versión
+
+Solo en el repositorio oficial, en *Cuenta → Versión → Crear versión*:
+
+1. *Arreglo*, *Novedad* o *Grande* decide el número. Nexus sube el de `package.json`, pone el tag y guarda las novedades, todo a la vez o nada.
+2. Exige la CI de `master` en verde. Si una migración quita algo de la base, solo permite *Grande*, porque después no se puede volver atrás.
+3. La versión nace como *pre-release*. Cuando se despliega bien en la instalación oficial, el workflow la marca como definitiva y las demás la ven.
+
+En *Settings → General → Releases*, activa las versiones inmutables para que nadie pueda mover un tag ya publicado.
+
 ## Probar el correo
 
 Como superadmin, en *Correo*:
@@ -114,7 +134,7 @@ El plan gratuito da 10 ms de CPU por petición y por cada ejecución de la tarea
 
 ## Volver atrás
 
-- **Código:** `npx wrangler rollback`, desde `api`, vuelve a la versión anterior. No toca la base de datos.
+- **Código:** en *Cuenta → Versión*, *Volver* instala la anterior si comparten el número mayor. Si Nexus no se abre, `npx wrangler rollback`, desde `api`, hace lo mismo. Ninguno toca la base de datos.
 - **Base de datos:** antes de migrar, el workflow muestra el comando `d1 time-travel restore` con el punto exacto al que volver. Restaurar borra todo lo guardado después. En el plan gratuito, el historial cubre 7 días.
 
 ## Copia de la base de datos
@@ -159,6 +179,6 @@ Los proyectos que despliega Nexus siguen funcionando aunque Nexus esté caído.
 
 ## Cambiar a un dominio propio
 
-El dominio tiene que estar en Cloudflare. Se añade a `api/wrangler.jsonc` como `"routes": [{ "pattern": "nexus.example.com", "custom_domain": true }]`, con `"workers_dev": false`, y se actualiza `APP_ORIGIN` con `wrangler secret put`. También cambian las direcciones de vuelta de la GitHub App y de la integración de Vercel, así que conviene decidirlo antes de crearlas.
+El dominio tiene que estar en Cloudflare. En GitHub, *Settings → Secrets and variables → Actions → Variables*, crea `NEXUS_DOMAIN` con el dominio, como `nexus.example.com`: el workflow lo usa en cada despliegue. Se actualiza `APP_ORIGIN` con `wrangler secret put`. También cambian las direcciones de vuelta de la GitHub App y de la integración de Vercel, así que conviene decidirlo antes de crearlas.
 
 Las passkeys quedan ligadas al dominio: al cambiarlo dejan de funcionar. Entra con contraseña o código, borra las antiguas y crea otras.

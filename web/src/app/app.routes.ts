@@ -128,6 +128,29 @@ export const routes: Routes = [
             title: 'App de autenticación',
             loadComponent: () => import('./account/change-app').then((file) => file.ChangeApp),
           },
+          {
+            path: 'version',
+            canActivate: [inStage('active', 'superadmin')],
+            children: [
+              {
+                path: '',
+                title: 'Versión de Nexus',
+                loadComponent: () =>
+                  import('./nexus/version-page').then((file) => file.VersionPage),
+              },
+              {
+                path: 'new',
+                title: 'Crear versión',
+                loadComponent: () => import('./nexus/create-page').then((file) => file.CreatePage),
+              },
+              {
+                path: 'deployments/:id',
+                title: 'Versión de Nexus',
+                loadComponent: () =>
+                  import('./nexus/deployment-page').then((file) => file.DeploymentPage),
+              },
+            ],
+          },
         ],
       },
       {

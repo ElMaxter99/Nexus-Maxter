@@ -3,10 +3,12 @@
 Un comando prepara Cloudflare y GitHub, despliega Nexus y crea tu cuenta:
 
 ```bash
-git clone https://github.com/ElMaxter99/Nexus-Maxter.git
+git clone https://github.com/<tu-usuario>/Nexus-Maxter.git
 cd Nexus-Maxter
 npm run setup
 ```
+
+Antes, [haz tu copia del repositorio](https://github.com/ElMaxter99/Nexus-Maxter/fork) en GitHub y, en su pestaña *Actions*, activa los workflows.
 
 Se puede parar y repetir cuando haga falta: comprueba lo que ya está hecho y sigue por donde se quedó. Si lo prefieres, [un agente de IA](#con-la-ayuda-de-un-agente) te acompaña, o puedes hacerlo [todo a mano](deployment.md#la-primera-vez).
 
@@ -22,7 +24,7 @@ Se puede parar y repetir cuando haga falta: comprueba lo que ya está hecho y si
 | Un gestor de contraseñas | Guardar las dos claves de Nexus |
 | Una app de autenticación en el móvil | El segundo factor del superadmin |
 
-La CI de `master` tiene que estar en verde.
+La copia instala la última versión publicada. En el repositorio oficial, y mientras no haya ninguna, se despliega `master` y su CI tiene que estar en verde.
 
 Decide también la dirección. El comando usa la gratuita, `https://nexus.<subdominio>.workers.dev`. Si quieres un dominio propio, mira antes [qué cambia](deployment.md#cambiar-a-un-dominio-propio): la GitHub App y las passkeys dependen de la dirección.
 
@@ -89,7 +91,7 @@ Usa el mismo comando si pusiste un token sin caducidad o si crees que alguien lo
 3. **Tus cuentas.** Entra con tu usuario de diario y conecta GitHub y el resto en *Conexiones*.
 4. **Primera comprobación.** Mira [la tarea de cada minuto](deployment.md#comprobar-la-tarea-de-cada-minuto) y [el límite de CPU](deployment.md#comprobar-el-límite-de-cpu).
 
-Las siguientes versiones se publican en *Actions → Desplegar Nexus → Run workflow*. Antes de cada una, sube el número con `npm version patch --no-git-tag-version` en una PR: `patch` para arreglos, `minor` para novedades y `major` para cambios grandes. Nexus lo muestra bajo su nombre.
+Para instalar las siguientes versiones, [actualiza desde Nexus](deployment.md#actualizar-nexus): basta con que la GitHub App vea el repositorio de tu copia.
 
 ## Con la ayuda de un agente
 
