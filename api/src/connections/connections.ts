@@ -1,38 +1,42 @@
-import { and, asc, eq } from 'drizzle-orm';
-import {
-  components,
-  connections,
-  projects,
-  providers as providerNames,
-  type providers,
-} from '../db/schema';
+import { and, eq } from 'drizzle-orm';
+import { connections, providers as providerNames, type providers } from '../db/schema';
 import { Problem } from '../http/problem';
 import { listIntegrations, readIntegration, requireIntegration } from '../integrations/settings';
 import * as github from '../providers/github';
-import { listPackages } from '../providers/npm';
 import * as render from '../providers/render';
 import * as vercel from '../providers/vercel';
 import type { Services } from '../services';
+import { describeNpm, listNpmAccounts, removeNpmAccounts } from './npm-accounts';
+import { listUses } from './uses';
 
 export type Provider = (typeof providers)[number];
+type CredentialProvider = Exclude<Provider, 'npm'>;
 export type Connection = typeof connections.$inferSelect;
 
 type Credentials = {
   github: { installations: github.Installation[] };
   vercel: vercel.VercelCredential;
   render: { token: string };
-  npm: Record<string, never>;
 };
 
 const VERCEL_TOKENS = 'https://vercel.com/account/settings/tokens';
 
 export async function listConnections(services: Services, userId: string) {
-  const [rows, integrations] = await Promise.all([
+  const [rows, integrations, npmAccounts] = await Promise.all([
     services.database.select().from(connections).where(eq(connections.userId, userId)),
     listIntegrations(services),
+    listNpmAccounts(services, userId),
   ]);
   return Promise.all(
     providerNames.map(async (provider) => {
+      if (provider === 'npm') {
+        const [first] = npmAccounts;
+        return {
+          provider,
+          account: first?.name ?? null,
+          ...(first && { accounts: npmAccounts.length }),
+        };
+      }
       const row = rows.find((candidate) => candidate.provider === provider);
       const integration = integrations.find((candidate) => candidate.provider === provider);
       const credential =
@@ -50,6 +54,7 @@ export async function listConnections(services: Services, userId: string) {
 }
 
 export async function describeConnection(services: Services, userId: string, provider: Provider) {
+  if (provider === 'npm') return { provider, ...(await describeNpm(services, userId)) };
   const connection = await requireConnection(services, userId, provider);
   const [inUse, details] = await Promise.all([
     listUses(services, userId, provider),
@@ -80,7 +85,10 @@ function lostAccess(error: unknown) {
   throw error;
 }
 
-const describe: Record<Provider, (services: Services, userId: string) => Promise<object>> = {
+const describe: Record<
+  CredentialProvider,
+  (services: Services, userId: string) => Promise<object>
+> = {
   async github(services, userId) {
     const { credential } = await getConnection(services, userId, 'github');
     const app = await requireIntegration(services, 'github');
@@ -115,14 +123,9 @@ const describe: Record<Provider, (services: Services, userId: string) => Promise
     const { credential } = await getConnection(services, userId, 'render');
     return { services: (await render.listServices(credential.token)).length };
   },
-
-  async npm(services, userId) {
-    const { account } = await getConnection(services, userId, 'npm');
-    return { libraries: (await listPackages(account)).length };
-  },
 };
 
-export async function saveConnection<Name extends Provider>(
+export async function saveConnection<Name extends CredentialProvider>(
   services: Services,
   userId: string,
   provider: Name,
@@ -162,6 +165,7 @@ export const expiryColumns = (expiry: Date | null | undefined) => ({
 });
 
 export async function removeConnection(services: Services, userId: string, provider: Provider) {
+  if (provider === 'npm') return removeNpmAccounts(services, userId);
   const connection = await requireConnection(services, userId, provider);
   const uninstall = provider === 'vercel' ? await vercelInstallation(services, connection) : null;
   if ((await listUses(services, userId, provider)).length > 0) {
@@ -182,12 +186,7 @@ async function vercelInstallation(services: Services, connection: Connection) {
   };
 }
 
-export async function connectNpm(services: Services, userId: string, account: string) {
-  await listPackages(account);
-  await saveConnection(services, userId, 'npm', account, {});
-}
-
-export async function getConnection<Name extends Provider>(
+export async function getConnection<Name extends CredentialProvider>(
   services: Services,
   userId: string,
   provider: Name,
@@ -198,13 +197,17 @@ export async function getConnection<Name extends Provider>(
   return { account: connection.account, credential };
 }
 
-async function requireConnection(services: Services, userId: string, provider: Provider) {
+async function requireConnection(services: Services, userId: string, provider: CredentialProvider) {
   const connection = await findConnection(services, userId, provider);
   if (!connection) throw new Problem('notFound');
   return connection;
 }
 
-async function findConnection({ database }: Services, userId: string, provider: Provider) {
+async function findConnection(
+  { database }: Services,
+  userId: string,
+  provider: CredentialProvider,
+) {
   const [row] = await database
     .select()
     .from(connections)
@@ -212,7 +215,7 @@ async function findConnection({ database }: Services, userId: string, provider: 
   return row;
 }
 
-async function decrypt<Name extends Provider>(
+async function decrypt<Name extends CredentialProvider>(
   { cipher }: Services,
   row: Connection,
   _provider: Name,
@@ -220,16 +223,4 @@ async function decrypt<Name extends Provider>(
   const context = { userId: row.userId, connectionId: row.id };
   const stored = await cipher.open(row.encryptedCredential, context);
   return stored && JSON.parse(stored);
-}
-
-export function listUses({ database }: Services, userId: string, provider: Provider) {
-  return database
-    .select({ component: components.name, project: projects.name })
-    .from(components)
-    .innerJoin(
-      projects,
-      and(eq(projects.userId, components.userId), eq(projects.id, components.projectId)),
-    )
-    .where(and(eq(components.userId, userId), eq(components.connectionId, provider)))
-    .orderBy(asc(projects.name), asc(components.name));
 }

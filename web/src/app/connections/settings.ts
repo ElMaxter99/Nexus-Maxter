@@ -97,6 +97,8 @@ export class Settings {
   protected describe({ provider, account, accounts }: Connection) {
     if (!account) return 'Sin conectar';
     if (provider === 'github' && accounts) return plural(accounts, 'cuenta', 'cuentas');
+    if (provider === 'npm' && accounts && accounts > 1)
+      return plural(accounts, 'cuenta', 'cuentas');
     return account;
   }
 }

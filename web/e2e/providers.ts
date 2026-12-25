@@ -14,6 +14,11 @@ const commitOf = (index: number): Commit => ({
 
 const failure = (status: number) => Response.json({}, { status });
 
+const npmPackages: Record<string, string[]> = {
+  tienda: ['@tienda/analitica', '@tienda/botones', '@tienda/iconos', '@tienda/precios'],
+  'ana-dev': ['@ana-dev/avisos', '@ana-dev/eslint-config', 'lector-tickets'],
+};
+
 type Answer = (call: { url: URL; body: string; token: string }) => unknown;
 
 const answers: [RegExp, Answer][] = [
@@ -79,15 +84,10 @@ const answers: [RegExp, Answer][] = [
   [/^GET api.render.com\/v1\/services$/, () => []],
   [
     /^GET registry.npmjs.org\/-\/org\//,
-    ({ url }) =>
-      url.pathname.includes('/tienda/')
-        ? Object.fromEntries(
-            ['analitica', 'botones', 'iconos', 'precios'].map((name) => [
-              `@tienda/${name}`,
-              'write',
-            ]),
-          )
-        : failure(404),
+    ({ url }) => {
+      const packages = npmPackages[url.pathname.split('/')[3] ?? ''];
+      return packages ? Object.fromEntries(packages.map((name) => [name, 'write'])) : failure(404);
+    },
   ],
   [
     /^GET registry.npmjs.org\//,

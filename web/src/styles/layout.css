@@ -590,6 +590,10 @@ nx-page {
     gap: 16px;
   }
 
+  .page-body > .column.compact {
+    max-width: 640px;
+  }
+
   .column.compact > .button {
     align-self: flex-start;
   }

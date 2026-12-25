@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
 import { saveConnection } from '../src/connections/connections';
+import { saveNpmAccount } from '../src/connections/npm-accounts';
 import {
   autoDeployPauses,
   components,
@@ -95,7 +96,7 @@ beforeEach(async () => {
   await connect('github', 'ana', { installations });
   await connect('vercel', 'ana', { method: 'token', token: 'demo', teamId: null });
   await connect('render', 'ana', { token: 'demo' });
-  await connect('npm', 'ana', {});
+  await saveNpmAccount(services, 'ana-id', 'ana');
   calls = [];
   replies = {
     'POST https://api.github.com/app/installations/1/access_tokens': { token: 'ghs_demo' },
@@ -704,6 +705,28 @@ describe('libraries', () => {
       expect(response.status).toBe(400);
     },
   );
+
+  it('keep their scope when two accounts share a short name', async () => {
+    replies['GET https://registry.npmjs.org/-/org/tienda/package'] = { '@tienda/parser': 'write' };
+    await ana.put('/connections/npm', { account: 'tienda' });
+    const project = await newProject();
+    const packages = ['@ana/parser', '@tienda/parser'];
+    const added = await ana.post(`/projects/${project}/components`, { target: 'npm', packages });
+    expect(added.body.map(({ name }: { name: string }) => name)).toEqual([
+      'parser',
+      '@tienda/parser',
+    ]);
+    const { components } = (await ana.get(`/projects/${project}`)).body;
+    expect(
+      components.map((component: { package: string }) => component.package).toSorted(),
+    ).toEqual(packages);
+  });
+
+  it('can come from an account without a scope of its own', async () => {
+    replies['GET https://registry.npmjs.org/-/org/ana/package'] = { 'left-pad': 'write' };
+    const id = await add(await newProject(), { target: 'npm', packages: ['left-pad'] });
+    expect((await ana.get(`/components/${id}`)).body.name).toBe('left-pad');
+  });
 
   describe('the background check', () => {
     const library = (name: string) => ({ target: 'npm', packages: [`@ana/${name}`] });

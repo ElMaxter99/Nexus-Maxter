@@ -14,7 +14,7 @@ import { SubmitButton } from '../ui/submit-button';
 import { expiryOf } from './expiry';
 import { FirstSteps } from './first-steps';
 import { goTo } from './go-to';
-import { type Connection, isProvider, providers } from './providers';
+import { type Connection, isProvider, npmRejection, providers } from './providers';
 
 export type Outcome = 'cancelled' | 'expired' | 'failed';
 
@@ -200,12 +200,9 @@ export class Connect {
   }
 
   private rejection(error: unknown) {
+    if (this.provider() === 'npm') return npmRejection(error);
     if (!(error instanceof ApiProblem)) return undefined;
     const { reason } = error.details;
-    if (this.provider() === 'npm') {
-      const missing = error.code === 'notFound' || error.code === 'invalidRequest';
-      return missing ? 'No existe en npm' : undefined;
-    }
     const rejected = reason === 'credentials' || reason === 'permissions';
     const what = this.provider() === 'render' ? 'esta clave' : 'este token';
     if (rejected || error.code === 'invalidRequest') return `${this.info().name} no acepta ${what}`;
