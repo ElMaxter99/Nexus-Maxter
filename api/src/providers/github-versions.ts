@@ -6,11 +6,7 @@ import { bearer, call, read, rejection } from './request';
 
 const NO_COMMIT = '0'.repeat(40);
 
-const numbered = { version: z.string().optional() };
-const packageFile = z.looseObject({
-  ...numbered,
-  packages: z.record(z.string(), z.looseObject(numbered)).optional(),
-});
+type PackageFile = { version?: string; packages?: Record<string, { version?: string }> };
 
 type VersionCommit = { parent: string; version: string; message: string; directory?: string };
 
@@ -124,12 +120,10 @@ function withVersion(
   return `${JSON.stringify(file, null, indentation)}${content.endsWith('\n') ? '\n' : ''}`;
 }
 
-function parse(content: string): z.infer<typeof packageFile> {
+function parse(content: string): PackageFile {
   try {
     const file = JSON.parse(content);
-    packageFile.parse(file);
-    return file;
-  } catch {
-    throw new Problem('notSupported', { reason: 'package' });
-  }
+    if (file instanceof Object) return file;
+  } catch {}
+  throw new Problem('notSupported', { reason: 'package' });
 }
