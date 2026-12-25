@@ -9,6 +9,7 @@ import { Field } from '../ui/field';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
+import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
 import { Segments } from '../ui/segments';
 import { SelectField } from '../ui/select-field';
@@ -30,6 +31,7 @@ const RECHECK_EVERY = 15_000;
 
 @Component({
   imports: [
+    NeedsConnection,
     Checks,
     ConfirmPro,
     Field,
@@ -119,7 +121,7 @@ const RECHECK_EVERY = 15_000;
               }
               <div class="wide-block">
                 @if (recheckable()) {
-                  <button class="button primary wide" type="button" (click)="retry()">
+                  <button nxNeedsConnection class="button primary wide" type="button" (click)="retry()">
                     <nx-icon name="retry" [size]="18" />
                     Volver a comprobar
                   </button>
@@ -128,6 +130,7 @@ const RECHECK_EVERY = 15_000;
                     <nx-field label="Escribe PRO" [mono]="true" [(value)]="typed" [disabled]="!ready()" />
                   }
                   <button
+                    nxNeedsConnection
                     class="button primary wide"
                     type="submit"
                     [disabled]="!ready() || launching() || (name() === 'pro' && typed().trim() !== 'PRO')"
@@ -161,12 +164,13 @@ const RECHECK_EVERY = 15_000;
       @if (component.value() && !missingWorkflow() && versions()?.length !== 0) {
         <ng-container foot>
           @if (recheckable()) {
-            <button class="button primary phone-only" type="button" (click)="retry()">
+            <button nxNeedsConnection class="button primary phone-only" type="button" (click)="retry()">
               <nx-icon name="retry" [size]="18" />
               Volver a comprobar
             </button>
           } @else {
             <button
+              nxNeedsConnection
               class="button primary phone-only"
               type="button"
               [disabled]="!ready() || launching()"

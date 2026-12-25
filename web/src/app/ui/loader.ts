@@ -1,5 +1,6 @@
-import { inject, type Signal, signal } from '@angular/core';
+import { DestroyRef, inject, type Signal, signal } from '@angular/core';
 import { ApiProblem } from '../core/api';
+import { Connection } from '../core/connection';
 import { SessionStore } from '../core/session';
 
 export type Loader<Value> = {
@@ -23,6 +24,11 @@ export function createLoader<Value>(read: () => Promise<Value>): Loader<Value> {
       else failure.set(error);
     }
   };
+  const unregister = inject(Connection).register({
+    load,
+    failed: () => failure() !== undefined,
+  });
+  inject(DestroyRef).onDestroy(unregister);
   void Promise.resolve().then(load);
   return { value, failure, load, set: (next) => value.set(next) };
 }

@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Api, ApiProblem } from '../core/api';
+import { Connection } from '../core/connection';
 import { SessionStore } from '../core/session';
 import { problemText } from '../core/text';
 import { Toasts } from '../core/toasts';
@@ -7,17 +8,18 @@ import { Page } from '../shell/page';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
+import { NeedsConnection } from '../ui/needs-connection';
 import { Toggle } from '../ui/toggle';
 import { type Rule, type RuleChange, ruleNames, scopeOf } from './rule';
 import { RuleDialog } from './rule-dialog';
 import { ScheduleTabs } from './schedule-tabs';
 
 @Component({
-  imports: [Icon, LoadError, Page, RuleDialog, ScheduleTabs, Toggle],
+  imports: [NeedsConnection, Icon, LoadError, Page, RuleDialog, ScheduleTabs, Toggle],
   template: `
     <nx-page heading="Programados">
       @if (rules.value()?.length) {
-        <button action class="button primary wide-only" type="button" (click)="editing.set('new')">
+        <button nxNeedsConnection action class="button primary wide-only" type="button" (click)="editing.set('new')">
           <nx-icon name="plus" [size]="18" />
           Añadir regla
         </button>
@@ -28,7 +30,7 @@ import { ScheduleTabs } from './schedule-tabs';
           <div class="empty">
             <span class="emblem accent"><nx-icon name="shield" [size]="32" /></span>
             <h2>Sin reglas</h2>
-            <button class="button primary" type="button" (click)="editing.set('new')">
+            <button nxNeedsConnection class="button primary" type="button" (click)="editing.set('new')">
               <nx-icon name="plus" [size]="18" />
               Añadir regla
             </button>
@@ -38,13 +40,14 @@ import { ScheduleTabs } from './schedule-tabs';
             @for (rule of found; track rule.id) {
               <li class="card rule">
                 <nx-toggle
+                  [disabled]="connection.limited()"
                   [label]="names[rule.kind]"
                   [checked]="rule.enabled"
                   (checkedChange)="enable(rule, $event)"
                 />
                 <div class="spread">
                   <span class="muted">{{ scopeOf(rule) }}</span>
-                  <button class="button ghost" type="button" (click)="editing.set(rule)">
+                  <button nxNeedsConnection class="button ghost" type="button" (click)="editing.set(rule)">
                     <span
                       >Editar<span class="visually-hidden"> {{ names[rule.kind] }}</span></span
                     >
@@ -53,7 +56,7 @@ import { ScheduleTabs } from './schedule-tabs';
               </li>
             }
           </ul>
-          <button class="button phone-only" type="button" (click)="editing.set('new')">
+          <button nxNeedsConnection class="button phone-only" type="button" (click)="editing.set('new')">
             <nx-icon name="plus" [size]="18" />
             Añadir regla
           </button>
@@ -79,6 +82,7 @@ import { ScheduleTabs } from './schedule-tabs';
 })
 export class Rules {
   private readonly api = inject(Api);
+  protected readonly connection = inject(Connection);
   private readonly session = inject(SessionStore);
   private readonly toasts = inject(Toasts);
   protected readonly names = ruleNames;

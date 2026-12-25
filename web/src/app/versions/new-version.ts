@@ -13,6 +13,7 @@ import { Field } from '../ui/field';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
+import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
 import { Progress } from '../ui/progress';
 import { Segments } from '../ui/segments';
@@ -32,6 +33,7 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
     Icon,
     LoadError,
     Merges,
+    NeedsConnection,
     Note,
     Page,
     Progress,
@@ -158,7 +160,7 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
           </div>
           @if (repeatable()) {
             <div class="column wide-only">
-              <button class="button primary" type="button" (click)="rehearse()">
+              <button class="button primary" type="button" nxNeedsConnection (click)="rehearse()">
                 <nx-icon name="retry" [size]="18" />
                 Volver a ensayar
               </button>
@@ -171,7 +173,7 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
                 [(value)]="typed"
                 [disabled]="!ready() || creating()"
               />
-              <button class="button primary wide-only" type="submit" [disabled]="!confirmed()">
+              <button nxNeedsConnection class="button primary wide-only" type="submit" [disabled]="!confirmed()">
                 <nx-icon [name]="working() ? 'spinner' : 'tag'" [size]="18" />
                 {{ label() }}
               </button>
@@ -182,12 +184,13 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
       @if (component.value() && !unconfigured()) {
         <ng-container foot>
           @if (repeatable()) {
-            <button class="button primary phone-only" type="button" (click)="rehearse()">
+            <button class="button primary phone-only" type="button" nxNeedsConnection (click)="rehearse()">
               <nx-icon name="retry" [size]="18" />
               Volver a ensayar
             </button>
           } @else {
             <button
+              nxNeedsConnection
               class="button primary phone-only"
               type="submit"
               form="create"

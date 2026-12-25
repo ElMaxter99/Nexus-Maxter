@@ -19,6 +19,7 @@ import { Badge } from '../ui/badge';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
+import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
 import { Progress } from '../ui/progress';
 import { Branches } from './branches';
@@ -45,6 +46,7 @@ const badges = {
     Icon,
     LoadError,
     Merges,
+    NeedsConnection,
     Note,
     Page,
     Progress,
@@ -190,12 +192,12 @@ const badges = {
       @if (version.value() && !deployed()) {
         <ng-container foot>
           @if (version.value()?.status === 'refused') {
-            <a class="button primary" [routerLink]="['/components', id(), 'versions', 'new']">
+            <a nxNeedsConnection class="button primary" [routerLink]="['/components', id(), 'versions', 'new']">
               <nx-icon name="retry" [size]="18" />
               Volver a ensayar
             </a>
           } @else if (repeatable()) {
-            <button class="button primary" type="button" [disabled]="busy()" (click)="retry()">
+            <button nxNeedsConnection class="button primary" type="button" [disabled]="busy()" (click)="retry()">
               <nx-icon [name]="busy() ? 'spinner' : 'retry'" [size]="18" />
               Repetir despliegue
             </button>
