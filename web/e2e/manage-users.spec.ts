@@ -85,7 +85,7 @@ test('suspends several users and retries the one that fails', async ({ nexus, pa
   await expect(page.getByText('2 de 2')).toBeVisible();
   await expect(page.getByText('No se ha podido')).toHaveCount(1);
   await nexus.expectAccessible();
-  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Reintentar' }).click();
   await expect(page.getByText('2 cuentas suspendidas')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(actionsOf(page)).toHaveCount(0);

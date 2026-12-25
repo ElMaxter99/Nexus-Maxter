@@ -408,6 +408,42 @@ test('finds a feature in the history and goes back to its version', async ({ nex
   await expect(sheet).toHaveCount(0);
 });
 
+test('does not deploy from a sheet left open when the connection goes', async ({
+  nexus,
+  page,
+  context,
+}) => {
+  const sent: unknown[] = [];
+  await answer(nexus, {
+    ...component,
+    'GET /components/api/history': {
+      versions: [version(8), version(7)],
+      next: null,
+      incomplete: false,
+      failure: null,
+    },
+    'POST /components/api/deployments/plan': plan({ kind: 'rollback' }),
+    'POST /components/api/deployments': (request: { postDataJSON(): unknown }) => {
+      sent.push(request.postDataJSON());
+      return { operationId: 'run' };
+    },
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/components/api/history?environment=pro');
+  await page.getByRole('button', { name: 'Volver a esta versión' }).click();
+  const sheet = page.getByRole('dialog');
+  const launch = sheet.getByRole('button', { name: 'Volver a esta versión' });
+  await sheet.getByLabel('Escribe PRO').fill('PRO');
+  await expect(launch).toBeEnabled();
+
+  await context.setOffline(true);
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await expect(launch).toHaveAttribute('aria-disabled', 'true');
+  await sheet.getByLabel('Escribe PRO').press('Enter');
+  await nexus.expectAccessible();
+  expect(sent).toEqual([]);
+});
+
 test('refreshes the history when a return ends before its sheet is closed', async ({
   nexus,
   page,

@@ -1,18 +1,19 @@
 import { Component, computed, input, output } from '@angular/core';
 import { Icon } from '../ui/icon';
+import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
 import type { Target } from '../ui/target-icon';
 import { providerNames } from './project-details';
 
 @Component({
   selector: 'nx-check-failures',
-  imports: [Icon, Note],
+  imports: [NeedsConnection, Icon, Note],
   template: `
     @if (names().length) {
       <nx-note [kind]="kind()" icon="warning">
         {{ names().join(' y ') }} {{ names().length > 1 ? 'no responden' : 'no responde' }}
         {{ since() }}
-        <button action class="button" type="button" [disabled]="busy()" (click)="retry.emit()">
+        <button nxNeedsConnection action class="button" type="button" [disabled]="busy()" (click)="retry.emit()">
           @if (busy()) {
             <nx-icon name="spinner" [size]="18" />
           }

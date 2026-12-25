@@ -5,6 +5,7 @@ import type { OperationSummary, Version } from '../deploy/deployment';
 import { Dot, type DotStatus } from '../deploy/dot';
 import { Badge } from '../ui/badge';
 import { Icon } from '../ui/icon';
+import { NeedsConnection } from '../ui/needs-connection';
 import { type Deployment, type StateBadge, versionLabel } from './project-details';
 
 const looks: Record<Deployment['status'], { dot: DotStatus; badge: StateBadge }> = {
@@ -16,7 +17,7 @@ const looks: Record<Deployment['status'], { dot: DotStatus; badge: StateBadge }>
 
 @Component({
   selector: 'nx-deployment-history',
-  imports: [Badge, Dot, Icon, RouterLink],
+  imports: [NeedsConnection, Badge, Dot, Icon, RouterLink],
   template: `
     <div class="has-table">
       <ul class="list">
@@ -39,7 +40,7 @@ const looks: Record<Deployment['status'], { dot: DotStatus; badge: StateBadge }>
               }
             </a>
             @if (row.returns; as version) {
-              <button class="button row-action" type="button" (click)="goBack.emit(version)">
+              <button nxNeedsConnection class="button row-action" type="button" (click)="goBack.emit(version)">
                 <nx-icon name="retry" [size]="18" />
                 Volver a esta versión
               </button>
@@ -80,7 +81,7 @@ const looks: Record<Deployment['status'], { dot: DotStatus; badge: StateBadge }>
               </td>
               <td>
                 @if (row.returns; as version) {
-                  <button class="button" type="button" (click)="goBack.emit(version)">
+                  <button nxNeedsConnection class="button" type="button" (click)="goBack.emit(version)">
                     <nx-icon name="retry" [size]="18" />
                     Volver a esta versión
                   </button>

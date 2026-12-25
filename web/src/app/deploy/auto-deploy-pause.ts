@@ -3,18 +3,19 @@ import { Api } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { Toasts } from '../core/toasts';
 import { Icon } from '../ui/icon';
+import { NeedsConnection } from '../ui/needs-connection';
 import { deploymentProblem } from './wording';
 
 @Component({
   selector: 'nx-auto-deploy-pause',
-  imports: [Icon],
+  imports: [NeedsConnection, Icon],
   template: `
     <div class="card paused wait">
       <p class="identity-row">
         <nx-icon name="pause" [weight]="2" />
         <strong>Despliegue automático en pausa</strong>
       </p>
-      <button class="button" type="button" [disabled]="busy()" (click)="resume()">
+      <button nxNeedsConnection class="button" type="button" [disabled]="busy()" (click)="resume()">
         <nx-icon [name]="busy() ? 'spinner' : 'retry'" [size]="18" />
         Reanudar
       </button>

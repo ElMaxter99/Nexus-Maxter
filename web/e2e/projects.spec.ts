@@ -210,7 +210,7 @@ test('does not disconnect what a component uses', async ({ nexus, page }) => {
 
 test('offers to retry when the projects do not load', async ({ nexus, page }) => {
   await enter(nexus);
-  await page.route('**/api/projects', (route) => route.abort(), { times: 1 });
+  await page.route('**/api/projects', (route) => route.fulfill({ status: 500 }), { times: 1 });
   await page.goto('/projects');
   await expect(page.getByText('No se han podido cargar')).toBeVisible();
   await nexus.expectAccessible();
