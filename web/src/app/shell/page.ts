@@ -1,5 +1,6 @@
 import { Component, effect, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { AccountButton } from '../accounts/account-button';
 import { Icon } from '../ui/icon';
 import { Chrome } from './chrome';
 import { ConnectionStrip } from './connection-strip';
@@ -8,7 +9,7 @@ export type BackLink = { path: string; label: string; query?: Record<string, str
 
 @Component({
   selector: 'nx-page',
-  imports: [ConnectionStrip, Icon, RouterLink],
+  imports: [AccountButton, ConnectionStrip, Icon, RouterLink],
   template: `
     <div class="page" [class.form]="form()" [class.open]="form() === 'open'">
       <header class="page-header" [class.with-back]="back() || close()">
@@ -31,6 +32,9 @@ export type BackLink = { path: string; label: string; query?: Record<string, str
           </div>
         </div>
         <ng-content select="[action]" />
+        @if (!back() && !close() && !task()) {
+          <nx-account-button class="phone-only" />
+        }
       </header>
       <div class="page-body">
         <nx-connection-strip />

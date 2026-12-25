@@ -1,15 +1,20 @@
 import { Component, inject } from '@angular/core';
 import { Toasts } from '../core/toasts';
+import { Avatar } from './avatar';
 import { Icon } from './icon';
 
 @Component({
   selector: 'nx-toast-view',
-  imports: [Icon],
+  imports: [Avatar, Icon],
   template: `
     <div class="toast-region" role="status">
       @if (toasts.current(); as toast) {
         <div class="toast">
-          <nx-icon [name]="icons[toast.kind]" [size]="18" [weight]="2.25" />
+          @if (toast.account; as account) {
+            <nx-avatar [account]="account" [size]="36" />
+          } @else {
+            <nx-icon [name]="icons[toast.kind]" [size]="18" [weight]="2.25" />
+          }
           <span>{{ toast.text }}</span>
           @if (toast.action; as action) {
             <button type="button" (click)="toasts.close(); action.run()">{{ action.label }}</button>
