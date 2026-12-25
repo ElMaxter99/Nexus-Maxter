@@ -6,6 +6,7 @@ import { Passkeys } from '../core/passkeys';
 import { Passwords } from '../core/password';
 import { SessionStore } from '../core/session';
 import { problemText } from '../core/text';
+import { version } from '../core/version';
 import { PhonePanel } from '../phone/phone-panel';
 import { Field } from '../ui/field';
 import { Icon } from '../ui/icon';
@@ -18,11 +19,11 @@ import { Gate } from './gate';
 @Component({
   imports: [Field, Gate, Icon, Note, PhonePanel, RouterLink, SubmitButton],
   template: `
-    <nx-gate heading="Nexus">
+    <nx-gate heading="Nexus" [version]="version">
       <form (submit)="$event.preventDefault(); signIn()">
         <div class="stack">
           @if (notice(); as notice) {
-            <nx-note [kind]="notice.kind">{{ notice.text }}</nx-note>
+            <nx-note [kind]="notice.kind" [icon]="notice.icon">{{ notice.text }}</nx-note>
           } @else if (session.endedElsewhere()) {
             <nx-note kind="wait" icon="warning">Se ha cerrado tu sesión</nx-note>
           }
@@ -92,6 +93,7 @@ import { Gate } from './gate';
   `,
 })
 export class Login {
+  protected readonly version = version;
   private readonly api = inject(Api);
   private readonly passwords = inject(Passwords);
   protected readonly session = inject(SessionStore);
@@ -106,7 +108,7 @@ export class Login {
       this.attempt.notice() ??
       this.passkeyAttempt.notice() ??
       (this.session.unreachable()
-        ? { kind: 'bad' as const, text: problemText(new ApiProblem('offline')) }
+        ? { kind: 'bad' as const, text: problemText(new ApiProblem('offline')), icon: undefined }
         : undefined),
   );
 

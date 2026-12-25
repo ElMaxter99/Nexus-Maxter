@@ -15,6 +15,7 @@ describe('homeOf', () => {
     [null, '/login'],
     [session({ stage: 'secondFactor' }), '/second-factor'],
     [session({ stage: 'newPassword' }), '/new-password'],
+    [session({ stage: 'changePassword' }), '/change-password'],
     [session({}), '/projects'],
     [session({ user: superadmin }), '/users'],
     [

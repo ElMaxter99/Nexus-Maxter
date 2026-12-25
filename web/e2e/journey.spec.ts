@@ -306,7 +306,7 @@ test('connecting from a new component returns to it', async ({ nexus, page }) =>
   await page.request.post(`/test/shops/${shop}/previews`);
   await authorize(page, 'GitHub', shop);
   await expect(page).toHaveURL(/components\/new\?type=vercel$/);
-  await page.getByRole('radio', { name: /^web/ }).check({ force: true });
+  await page.locator('label.choice', { hasText: /^web/ }).click();
   await button(page, 'Siguiente').click();
   await authorize(page, 'Vercel', shop);
   await expect(page).toHaveURL(/components\/new\?type=vercel&step=2$/);

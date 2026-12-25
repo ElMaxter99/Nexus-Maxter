@@ -36,7 +36,12 @@ import type { IconName } from '../ui/icons';
         } @else {
           <header class="brand">
             <span class="logo large"><nx-icon name="logo" [size]="38" [weight]="2.5" /></span>
-            <h1 tabindex="-1">{{ heading() }}</h1>
+            <div class="brand-title">
+              <h1 tabindex="-1">{{ heading() }}</h1>
+              @if (version()) {
+                <span class="version">{{ version() }}</span>
+              }
+            </div>
           </header>
         }
         <ng-content />
@@ -48,6 +53,7 @@ import type { IconName } from '../ui/icons';
 export class Gate {
   readonly heading = input.required<string>();
   readonly detail = input<string>();
+  readonly version = input<string>();
   readonly icon = input<IconName>();
   readonly tone = input<'accent' | 'ok' | 'wait'>('accent');
   readonly back = input<string>();

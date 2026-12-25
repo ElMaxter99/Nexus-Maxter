@@ -65,25 +65,30 @@ export function codeMessage({
   });
 }
 
-export function invitationMessage({
-  code,
-  expiresAt,
-  username,
-  origin,
-}: {
-  code: string;
-  expiresAt: Date;
-  username: string;
-  origin: string;
-}): Message {
+type AccessCode = { code: string; expiresAt: Date; username: string; origin: string };
+
+export function invitationMessage(access: AccessCode): Message {
+  return accessMessage('Ya tienes acceso a Nexus', 'Entrar', '/code', access);
+}
+
+export function passwordMessage(access: AccessCode): Message {
+  return accessMessage('Cambia tu contraseña', 'Cambiar contraseña', '/recover/code', access);
+}
+
+function accessMessage(
+  title: string,
+  label: string,
+  path: string,
+  { code, expiresAt, username, origin }: AccessCode,
+) {
   return compose({
-    title: 'Ya tienes acceso a Nexus',
+    title,
     code,
     rows: [
       { label: 'Usuario', value: username },
       { label: 'Caduca', value: `Mañana, ${time(expiresAt)}` },
     ],
-    button: { label: 'Entrar', url: `${origin}/code?user=${encodeURIComponent(username)}` },
+    button: { label, url: `${origin}${path}?user=${encodeURIComponent(username)}` },
   });
 }
 

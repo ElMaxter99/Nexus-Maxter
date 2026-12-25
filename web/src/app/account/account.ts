@@ -7,6 +7,7 @@ import { SessionStore } from '../core/session';
 import { displayName, plural, problemText, relativeDay, relativeTime } from '../core/text';
 import { ThemeStore, themes } from '../core/theme';
 import { Toasts } from '../core/toasts';
+import { Brand } from '../shell/brand';
 import { Page } from '../shell/page';
 import { Badge } from '../ui/badge';
 import { Dialog } from '../ui/dialog';
@@ -20,6 +21,7 @@ import { CloseSessions } from './close-sessions';
 @Component({
   imports: [
     Badge,
+    Brand,
     CloseSessions,
     Dialog,
     Icon,
@@ -180,6 +182,9 @@ import { CloseSessions } from './close-sessions';
             <span class="skeleton half-block"></span>
           </div>
         </div>
+      }
+      @if (admin) {
+        <nx-brand class="page-brand" />
       }
     </nx-page>
     }

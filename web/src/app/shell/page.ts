@@ -24,7 +24,10 @@ export type BackLink = { path: string; label: string; query?: Record<string, str
           @if (back(); as link) {
             <a class="crumb" [routerLink]="link.path" [queryParams]="link.query">{{ link.label }}</a>
           }
-          <h1 tabindex="-1">{{ heading() }}</h1>
+          <div class="page-heading">
+            <h1 tabindex="-1">{{ heading() }}</h1>
+            <ng-content select="[mark]" />
+          </div>
         </div>
         <ng-content select="[action]" />
       </header>
