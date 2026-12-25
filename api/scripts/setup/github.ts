@@ -17,6 +17,8 @@ type Deployment = {
   head_sha: string;
 };
 
+export type DeploymentProgress = { url: string; completed: number; total: number };
+
 function run(args: string[], input?: string) {
   return spawnSync('gh', args, { encoding: 'utf8', input: input ?? '' });
 }
@@ -127,13 +129,21 @@ export class Repository {
     return this.lastDeployment()?.conclusion === 'failure';
   }
 
-  async deploy() {
-    const started = await this.startDeployment();
-    const args = ['run', 'watch', String(started.id), '--exit-status', '--compact'];
-    if (spawnSync('gh', [...args, '--repo', this.name], { stdio: 'inherit' }).status !== 0) {
-      throw new SetupError(
-        `El despliegue ha fallado. El motivo está en ${started.html_url}. Después, repite el comando.`,
-      );
+  async deploy(onProgress: (deployment: DeploymentProgress) => void) {
+    const { id, html_url: url } = await this.startDeployment();
+    const path = `${this.api}/actions/runs/${id}`;
+    for (;;) {
+      const { status, conclusion }: Deployment = read(path);
+      if (status === 'completed' && conclusion === 'success') return;
+      if (status === 'completed') {
+        throw new SetupError(
+          `El despliegue ha fallado. El motivo está en ${url}. Después, repite el comando.`,
+        );
+      }
+      const steps: { status: string }[] = read(`${path}/jobs`).jobs[0]?.steps ?? [];
+      const completed = steps.filter((step) => step.status === 'completed').length;
+      onProgress({ url, completed, total: steps.length });
+      await setTimeout(3000);
     }
   }
 
