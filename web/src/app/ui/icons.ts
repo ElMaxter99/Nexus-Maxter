@@ -48,6 +48,7 @@ export const icons = {
   signIn: 'M10 4H5v16h5M9 12h11M16 8l4 4-4 4',
   signOut: 'M10 4H5v16h5M14 8l4 4-4 4M18 12H9',
   spinner: 'M12 3a9 9 0 109 9',
+  tag: 'M4 4h8l8 8-8 8-8-8zM8.5 8.5h.01',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   usb: 'M8 9h8v12H8zM10 9V3h4v6M12 14v2',
   triangle: 'M12 5l8 14H4z',

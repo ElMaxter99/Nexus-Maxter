@@ -72,6 +72,8 @@ export type OperationSummary = {
 };
 
 export type Operation = OperationSummary & {
+  method?: string;
+  targetId?: string | null;
   sourceId: string | null;
   externalId: string | null;
   replacedCommit: string | null;

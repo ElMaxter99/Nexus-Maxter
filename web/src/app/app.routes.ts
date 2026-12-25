@@ -195,6 +195,23 @@ export const routes: Routes = [
               import('./projects/component-settings').then((file) => file.ComponentSettings),
           },
           {
+            path: 'settings/versions',
+            title: 'Versiones',
+            loadComponent: () =>
+              import('./versions/version-settings').then((file) => file.VersionSettingsPage),
+          },
+          {
+            path: 'versions/new',
+            title: 'Crear versión',
+            loadComponent: () => import('./versions/new-version').then((file) => file.NewVersion),
+          },
+          {
+            path: 'versions/:versionId',
+            title: 'Crear versión',
+            loadComponent: () =>
+              import('./versions/version-progress').then((file) => file.VersionProgress),
+          },
+          {
             path: 'deploy',
             title: 'Desplegar',
             loadComponent: () => import('./deploy/deploy-page').then((file) => file.DeployPage),
