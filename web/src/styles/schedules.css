@@ -114,12 +114,12 @@
   flex: 1;
 }
 
-.choices {
+.list.choices {
   max-height: 260px;
   overflow-y: auto;
 }
 
-.choices label {
+.list.choices label {
   min-height: 48px;
   display: flex;
   align-items: center;
@@ -127,7 +127,7 @@
   font-weight: 500;
 }
 
-.choices input {
+.list.choices input {
   width: 20px;
   height: 20px;
   margin: 0;
