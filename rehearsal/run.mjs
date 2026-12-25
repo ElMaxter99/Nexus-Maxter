@@ -18,17 +18,17 @@ const env = { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: jo
 for (const k of ['CI', 'GITHUB_ACTIONS', 'HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID']) delete env[k];
 if (opt('--npm-cache')) env.npm_config_cache = opt('--npm-cache');
 let token = opt('--token') ?? 'deploy-token';
-const answers = [
+const answers = [[/Cambiar el token de Cloudflare\? \(s\/n\): $/, () => 's'],
   [/Subdominio de workers\.dev: $/, () => 'maxter-demo'], [/Las has guardado\? \(s\/n\): $/, () => 's'], [/no se ver.\): $/, () => token],
-  [/Desplegar Nexus ahora\? \(s\/n\): $/, () => 's'], [/GitHub App de Nexus\? \(s\/n\): $/, () => 's'], [/Nombre del superadmin: $/, () => 'root'], [/Correo del superadmin: $/, () => 'root@example.com'],
-  [/usuario de diario\? \(s\/n\): $/, () => 's'], [/Nombre del usuario: $/, () => 'ana'], [/Correo del usuario: $/, () => 'ana@example.com'], [/Has entrado\? \(s\/n\): $/, () => 's'],
+  [/Desplegar Nexus ahora\? \(s\/n\): $/, () => 's'], [/GitHub App de Nexus\? \(s\/n\): $/, () => 's'], [/Nombre del superadmin: $/, () => 'root'], [/Correo del superadmin.*: $/, () => process.argv.includes('--mail') ? 'root@example.com' : ''],
+  [/usuario de diario\? \(s\/n\): $/, () => 's'], [/Nombre del usuario: $/, () => 'ana'], [/Correo del usuario.*: $/, () => 'ana@example.com'], [/Has entrado\? \(s\/n\): $/, () => 's'],
 ];
 const clean = (t) => t.replace(/\x1b\][^\x07]*\x07/g, '').replace(/\x1b\[(\d*)C/g, (_, n) => ' '.repeat(Number(n || 1))).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/\x1b./g, '');
 function session(args, file, { interruptAt } = {}) {
   return new Promise((done) => {
     const t = pty.spawn(file, args, { cwd: repo, env, cols: 200, rows: 50, useConptyDll: process.argv.includes('--conpty-dll') });
     let all = '', seen = 0, called = false, timer;
-    const kill = setTimeout(() => { all += '\n<<TIMEOUT>>'; t.kill(); }, 300000);
+    const kill = setTimeout(() => { all += '\n<<TIMEOUT>>'; t.kill(); }, 200000);
     const look = () => {
       const text = clean(all);
       const link = text.slice(seen).match(/http:\/\/127\.0\.0\.1:\d+\/oauth2\/auth\S+/)?.[0];

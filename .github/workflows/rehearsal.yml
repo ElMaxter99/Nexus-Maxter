@@ -33,6 +33,9 @@ jobs:
       - name: Interrumpir al pegar el token
         if: always()
         run: node rehearsal/run.mjs . --interrupt Pega.el.token --conpty-dll
+      - name: Token que no sirve
+        if: always()
+        run: node rehearsal/run.mjs . --token readonly --conpty-dll
       - name: Fallo al guardar la GitHub App
         if: always()
         run: node rehearsal/run.mjs . --fail 16 --conpty-dll

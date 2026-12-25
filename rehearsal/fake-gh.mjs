@@ -38,12 +38,12 @@ if (a[0] === 'api') {
 }
 if (a[0] === 'secret') { s.secrets[a[2]] = stdin(); save(); process.exit(0); }
 if (a[0] === 'variable') { s.vars[a[2]] = a.at(-1); save(); process.exit(0); }
-if (a[0] === 'workflow') { s.runs.push({ id: s.runs.length + 1, status: 'in_progress', html_url: 'https://github.com/x/runs' }); save(); process.exit(0); }
+if (a[0] === 'workflow') { s.runs.push({ id: s.runs.length + 1, status: 'in_progress', conclusion: null, head_branch: 'master', head_sha: process.env.OLD_RUN ? 'old' : 'abc', html_url: 'https://github.com/x/runs' }); save(); process.exit(0); }
 if (a[0] === 'run') {
   const run = s.runs.find((r) => r.id === Number(a[2]));
   if (existsSync(join(dir, 'drop-watch')) && !s.dropped) { s.dropped = true; save(); process.exit(1); }
   run.status = 'completed'; save();
-  if (existsSync(join(dir, 'bad-deploy')) || s.secrets.CLOUDFLARE_API_TOKEN === 'readonly') process.exit(1);
+  if (existsSync(join(dir, 'bad-deploy')) || s.secrets.CLOUDFLARE_API_TOKEN === 'readonly') { run.conclusion = 'failure'; save(); process.exit(1); }
   const Sqlite = createRequire(join(api, 'package.json'))('better-sqlite3');
   const db = new Sqlite(join(dir, 'd1.sqlite'));
   if (!db.prepare("select 1 from sqlite_master where name='users'").get())
