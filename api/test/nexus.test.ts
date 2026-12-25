@@ -238,6 +238,7 @@ describe('a deployment of Nexus', () => {
     const body = await follow(null, [
       ['Comprobar el token de Cloudflare', 'success'],
       ['Comprobar la versión', 'success'],
+      ['Comprobar la CI', 'skipped'],
       ['Preparar Nexus · Descargar', 'success'],
       ['Preparar Nexus · Compilar', null],
       ['Actualizar la base de datos', null],

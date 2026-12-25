@@ -71,7 +71,7 @@ Como superadmin, en *Cuenta → Versión*, Nexus avisa cuando hay una versión n
 
 La primera actualización hay que lanzarla en GitHub, porque la versión instalada aún no tiene el botón. En adelante hace falta que la GitHub App vea el repositorio que despliega Nexus: si no lo ve, *Dar acceso en GitHub* abre la página para añadirlo.
 
-El workflow descarga la versión publicada en [ElMaxter99/Nexus-Maxter](https://github.com/ElMaxter99/Nexus-Maxter/releases), también desde una copia. Así no hay conflictos, pero **los cambios propios en el código no se conservan**. Para desplegar tu código, lanza *Desplegar Nexus* en GitHub y deja la versión vacía: usa el último commit de `master` y exige que su CI haya pasado.
+El workflow descarga la versión publicada en [ElMaxter99/Nexus-Maxter](https://github.com/ElMaxter99/Nexus-Maxter/releases), también desde una copia. Así no hay conflictos, pero **los cambios propios en el código no se conservan**. Para desplegar tu código, lanza *Desplegar Nexus* en GitHub y deja la versión vacía: usa el último commit de `master`. Si su CI sigue en marcha, espera hasta 30 minutos, y solo despliega si acaba en verde.
 
 Si la versión nueva no responde, el workflow vuelve solo a la anterior. Si Nexus no se abre, lanza el workflow en GitHub con el número de la versión anterior.
 

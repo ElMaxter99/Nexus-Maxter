@@ -24,8 +24,10 @@ jobs:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     environment: production
-    timeout-minutes: 15
+    timeout-minutes: 45
     env:
+      CI_LONGEST_WAIT: 1800
+      CI_CHECK_EVERY: 15
       WRANGLER_SEND_METRICS: 'false'
       WRANGLER_OUTPUT_FILE_PATH: ${{ github.workspace }}/wrangler-output.ndjson
       DOMAIN: ${{ vars.NEXUS_DOMAIN }}
@@ -56,10 +58,29 @@ jobs:
             if ! gh api "repos/$OFFICIAL_REPOSITORY/releases/tags/$VERSION" --silent; then
               echo "::error::$VERSION no está publicada en $OFFICIAL_REPOSITORY"; exit 1
             fi
-            exit 0
           fi
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=master&event=push&status=success" --jq .total_count)
-          if [ "$passed" -eq 0 ]; then echo '::error::La CI de este commit no ha terminado bien'; exit 1; fi
+      - name: Comprobar la CI
+        if: ${{ !inputs.version }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          query="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=master&event=push&per_page=1"
+          until [ "$SECONDS" -ge "$CI_LONGEST_WAIT" ]; do
+            state=$(gh api "$query" --jq '.workflow_runs[0] | if . == null then "missing" elif .status == "completed" then .conclusion else "running" end') || state=unknown
+            url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/ci.yml?query=branch%3Amaster"
+            case "$state" in
+              success) echo 'La CI está en verde'; exit 0 ;;
+              running | unknown) echo 'La CI sigue en marcha' ;;
+              missing)
+                if [ "$SECONDS" -ge 120 ]; then echo "::error::Este commit no tiene CI: $url"; exit 1; fi
+                echo 'La CI aún no ha empezado' ;;
+              cancelled) echo "::error::La CI de este commit se canceló, casi siempre porque hay otro más nuevo. Lanza de nuevo Desplegar Nexus"; exit 1 ;;
+              *) echo "::error::La CI de este commit ha fallado: $url"; exit 1 ;;
+            esac
+            sleep "$CI_CHECK_EVERY"
+          done
+          echo "::error::La CI sigue en marcha después de $((CI_LONGEST_WAIT / 60)) minutos. Cuando termine, lanza de nuevo Desplegar Nexus: $url"
+          exit 1
       - name: Preparar Nexus · Descargar
         uses: actions/checkout@v7
         with:

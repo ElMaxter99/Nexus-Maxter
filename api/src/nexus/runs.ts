@@ -39,7 +39,7 @@ const RETURN = 'Volver a la versión anterior';
 
 /** Each phase gathers the steps of the workflow whose name starts like this. */
 const phases = {
-  check: ['Comprobar el token de Cloudflare', 'Comprobar la versión'],
+  check: ['Comprobar el token de Cloudflare', 'Comprobar la versión', 'Comprobar la CI'],
   prepare: ['Preparar Nexus'],
   database: ['Actualizar la base de datos'],
   publish: ['Publicar'],
