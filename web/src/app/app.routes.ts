@@ -301,6 +301,12 @@ export const routes: Routes = [
               import('./connections/connection').then((file) => file.ConnectionPage),
           },
           {
+            path: 'connections/vercel/token',
+            title: 'Cambiar token',
+            data: { provider: 'vercel', replacing: true },
+            loadComponent: () => import('./connections/connect').then((file) => file.Connect),
+          },
+          {
             path: 'connections/:provider/connect',
             title: 'Conectar',
             canMatch: [knownProvider],
