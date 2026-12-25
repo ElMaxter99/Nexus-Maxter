@@ -1,0 +1,395 @@
+import type { Request, Route } from '@playwright/test';
+import { expect, type Nexus, PASSWORD, test } from './fixtures';
+
+const COMMIT = '409e431'.padEnd(40, '0');
+const secondsAgo = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
+
+const environment = (name: 'pre' | 'pro', branch: string, version: string | null) => ({
+  name,
+  branch,
+  workflow: `deploy-${name}.yml`,
+  url: null,
+  deployed: { version, number: null, commit: COMMIT, title: null, at: secondsAgo(90_000) },
+  available: { version: null, commit: COMMIT },
+  state: { kind: 'upToDate' },
+  lastStatus: 'succeeded',
+  checkedAt: new Date().toISOString(),
+  checkFailure: null,
+});
+const component = {
+  id: 'api',
+  projectId: 'shop',
+  project: { id: 'shop', name: 'Tienda' },
+  name: 'tienda-api',
+  target: 'server',
+  repository: 'tienda/api',
+  state: { kind: 'upToDate' },
+  approval: null,
+  usesTemplate: false,
+  deployments: [],
+  environments: [environment('pre', 'staging', null), environment('pro', 'main', 'v1.2.0')],
+};
+const execution = {
+  id: 'run',
+  environment: 'pro',
+  kind: 'deploy',
+  status: 'succeeded',
+  commit: COMMIT,
+  version: 'v1.2.0',
+  stages: [],
+  createdAt: secondsAgo(90_000),
+  finishedAt: secondsAgo(89_900),
+};
+const next = (changes: object = {}) => ({
+  source: 'develop',
+  latest: 'v1.2.0',
+  tag: 'v1.3.0',
+  commits: ['Buscar por zona', 'Versión 1.3.0'].map((title, index) => ({
+    commit: `${index}${COMMIT.slice(1)}`,
+    title,
+    url: 'https://example.com',
+    createdAt: secondsAgo(4_000),
+  })),
+  ...changes,
+});
+
+const merge = (from: string, into: string, status = 'waiting', changes = 0) => ({
+  from,
+  into,
+  status,
+  changes,
+  files: [] as string[],
+});
+const rehearsed = [
+  merge('develop', 'main', 'merged', 2),
+  merge('main', 'develop', 'current'),
+  merge('main', 'staging', 'merged', 9),
+];
+const checks = (statuses: Record<string, string> = {}) =>
+  ['package', 'tag', 'ci', 'tagWorkflow'].map((name) => ({
+    name,
+    status: statuses[name] ?? 'passed',
+    blocking: name !== 'package',
+  }));
+const version = (changes: object = {}) => ({
+  id: 'next',
+  tag: 'v1.3.0',
+  previousTag: 'v1.2.0',
+  target: 'main',
+  status: 'ready',
+  refusal: null,
+  checks: checks(),
+  merges: rehearsed,
+  checkedCommit: COMMIT,
+  commit: COMMIT,
+  canDeployPre: true,
+  createdAt: secondsAgo(192),
+  rehearsedAt: secondsAgo(183),
+  startedAt: secondsAgo(170),
+  finishedAt: secondsAgo(167),
+  component: { id: 'api', name: 'tienda-api', target: 'server', repository: 'tienda/api' },
+  operation: null,
+  choices: null,
+  ...changes,
+});
+const rehearsal = (done: number, changes: object = {}) =>
+  version({
+    status: 'rehearsing',
+    merges: rehearsed.map((one, index) => (index < done ? one : merge(one.from, one.into))),
+    rehearsedAt: null,
+    startedAt: null,
+    finishedAt: null,
+    ...changes,
+  });
+
+const step = (name: string, status: string, start = 0, end: number | null = null) => ({
+  name,
+  status,
+  startedAt: status === 'waiting' ? null : secondsAgo(start),
+  finishedAt: end === null ? null : secondsAgo(end),
+});
+const deployment = (changes: object = {}) => ({
+  ...execution,
+  id: 'deployment',
+  method: 'tag',
+  targetId: 'next',
+  status: 'running',
+  version: 'v1.3.0',
+  sourceId: null,
+  externalId: '90',
+  replacedCommit: COMMIT,
+  replacedVersion: 'v1.2.0',
+  url: 'https://github.com/tienda/api/actions/runs/90',
+  createdAt: secondsAgo(170),
+  checkedAt: secondsAgo(1),
+  finishedAt: null,
+  staleReason: null,
+  failure: null,
+  component: {
+    id: 'api',
+    name: 'tienda-api',
+    target: 'server',
+    repository: 'tienda/api',
+    packageName: null,
+  },
+  siteUrl: null,
+  source: null,
+  nextId: null,
+  needsApproval: false,
+  stages: [
+    { id: '1', ...step('Compilar imagen', 'succeeded', 160, 45), steps: [] },
+    {
+      id: '2',
+      ...step('Desplegar en PRO', 'running', 45),
+      steps: [
+        step('Descargar imagen', 'succeeded', 45, 23),
+        step('Comprobar salud', 'running', 9),
+        step('Cambiar tráfico', 'waiting'),
+      ],
+    },
+  ],
+  ...changes,
+});
+const deploying = (changes: object = {}) =>
+  version({ status: 'created', operation: deployment(changes) });
+
+const settings = {
+  settings: {
+    source: 'develop',
+    target: 'main',
+    align: ['develop', 'staging'],
+    manifest: 'package.json',
+    workflow: 'deploy-pro.yml',
+  },
+  saved: true,
+  branches: ['main', 'develop', 'staging', 'demo'],
+  manifests: ['package.json'],
+  workflows: ['deploy-pro.yml'],
+};
+
+type Answers = Record<string, unknown>;
+
+async function answer({ page }: Nexus, changes: Answers = {}) {
+  const answers: Answers = {
+    'GET /components/api': component,
+    'GET /components/api/pending': [],
+    'GET /components/api/operations': { operations: [execution], autoDeployPaused: false },
+    'GET /components/api/version': next(),
+    'GET /components/api/version/summary': settings.settings,
+    'GET /components/api/version/settings': settings,
+    ...changes,
+  };
+  await page.route(
+    (url) => /^\/api\/(components|operations|versions)/.test(url.pathname),
+    async (route: Route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname.replace('/api', '');
+      const found = answers[`${request.method()} ${path}`];
+      const body = typeof found === 'function' ? await found(request) : found;
+      if (body === undefined) return route.fulfill({ status: 404, json: { code: 'notFound' } });
+      if (body?.code) return route.fulfill({ status: 409, json: body });
+      return route.fulfill({ json: body });
+    },
+  );
+  return answers;
+}
+
+test.beforeEach(async ({ nexus }) => {
+  await nexus.signIn(
+    await nexus.account({ username: 'ana', password: PASSWORD, secondFactor: 'app' }),
+  );
+});
+
+test('rehearses a version, creates it and follows it until PRO', async ({ nexus, page }) => {
+  const sent: unknown[] = [];
+  let done = 0;
+  let isHeld = true;
+  let current: object = deploying({ stages: [], externalId: null });
+  await answer(nexus, {
+    'POST /components/api/version/rehearsals': () => rehearsal(0),
+    'POST /versions/next/advance': async () => {
+      while (isHeld && done === 1) await new Promise((resolve) => setTimeout(resolve, 50));
+      done += 1;
+      return done < 3 ? rehearsal(done) : version();
+    },
+    'POST /versions/next/create': (request: Request) => {
+      sent.push(request.postDataJSON());
+      return current;
+    },
+    'GET /versions/next': () => current,
+  });
+  await page.goto('/components/api');
+  await expect(page.getByText('v1.3.0 está lista en develop')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '2 cambios sin versión' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Desplegar' })).toHaveCount(1);
+  await expect(page.getByRole('link', { name: 'Historial' })).toHaveCount(2);
+  await nexus.expectAccessible();
+  await page.getByRole('link', { name: 'Crear v1.3.0' }).filter({ visible: true }).click();
+
+  await expect(page.getByText('5 de 7')).toBeVisible();
+  await expect(page.getByText('Probando')).toBeVisible();
+  await nexus.expectAccessible();
+  isHeld = false;
+  await expect(page.getByText('9 cambios')).toBeVisible();
+  await expect(page.getByText('Versión 1.3.0 en package.json')).toBeVisible();
+  const create = page.getByRole('button', { name: 'Crear v1.3.0' }).filter({ visible: true });
+  await expect(create).toBeDisabled();
+  await page.getByRole('switch', { name: 'Desplegar también en PRE' }).click();
+  await page.getByLabel('Escribe PRO').fill('PRO');
+  await nexus.expectAccessible();
+  await create.click();
+
+  await expect(page).toHaveURL(/\/components\/api\/versions\/next$/);
+  expect(sent).toEqual([{ confirmation: 'PRO', deployPre: true }]);
+  await expect(page.getByRole('button', { name: 'Desplegar en PRO' })).toBeVisible();
+  current = deploying();
+  await expect(page.getByText('1 de 3')).toBeVisible();
+  await nexus.expectAccessible();
+  await page.getByRole('button', { name: 'Alinear ramas y crear tag' }).click();
+  await expect(page.getByText('409e431')).toBeVisible();
+  current = deploying({ status: 'succeeded', finishedAt: secondsAgo(0) });
+  await expect(page.getByRole('heading', { name: 'v1.3.0 en PRO' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver en GitHub' })).toHaveAttribute(
+    'href',
+    'https://github.com/tienda/api/releases/tag/v1.3.0',
+  );
+  await nexus.expectAccessible();
+  await page.getByRole('link', { name: 'Volver al componente' }).click();
+  await expect(page).toHaveURL(/\/components\/api$/);
+});
+
+test('stops when two branches collide', async ({ nexus, page }) => {
+  const collided = { ...merge('main', 'staging', 'conflict', 9), files: ['package-lock.json'] };
+  const answers = await answer(nexus, {
+    'POST /components/api/version/rehearsals': version({
+      status: 'conflict',
+      merges: [...rehearsed.slice(0, 2), collided],
+    }),
+  });
+  await page.goto('/components/api/versions/new');
+  await expect(page.getByText('staging choca con main')).toBeVisible();
+  await expect(page.getByText('package-lock.json')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Comparar en GitHub' })).toHaveAttribute(
+    'href',
+    'https://github.com/tienda/api/compare/staging...main',
+  );
+  await expect(page.getByLabel('Escribe PRO')).toBeHidden();
+  await nexus.expectAccessible();
+  answers['POST /components/api/version/rehearsals'] = version();
+  await page.getByRole('button', { name: 'Volver a ensayar' }).filter({ visible: true }).click();
+  await expect(page.getByLabel('Escribe PRO')).toBeEnabled();
+});
+
+test('lets choose the number when package.json does not have it', async ({ nexus, page }) => {
+  const choices = { patch: '1.2.1', minor: '1.3.0', major: '2.0.0' };
+  const tags: Record<string, string> = { patch: 'v1.2.1', minor: 'v1.3.0', major: 'v2.0.0' };
+  await answer(nexus, {
+    'GET /components/api/version': next({ tag: null }),
+    'POST /components/api/version/rehearsals': (request: Request) =>
+      version({
+        tag: tags[request.postDataJSON().level],
+        checks: checks({ package: 'none', ci: 'none', tagWorkflow: 'failed' }),
+        choices,
+      }),
+  });
+  await page.goto('/components/api');
+  await page.getByRole('link', { name: 'Crear versión' }).filter({ visible: true }).click();
+  await expect(page.getByText('Subir package.json a 1.3.0')).toBeVisible();
+  await page.getByRole('radio', { name: 'Grande 2.0.0' }).check();
+  await expect(page.getByText('Subir package.json a 2.0.0')).toBeVisible();
+  await expect(page.getByText('Workflow de PRO sin tag')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Elegir' })).toHaveAttribute(
+    'href',
+    '/components/api/settings/versions',
+  );
+  await nexus.expectAccessible();
+});
+
+test('changes nothing when a branch moves', async ({ nexus, page }) => {
+  await answer(nexus, {
+    'GET /versions/next': version({
+      status: 'refused',
+      refusal: { reason: 'moved', branch: 'develop' },
+    }),
+  });
+  await page.goto('/components/api/versions/next');
+  await expect(page.getByText('develop ha cambiado durante el ensayo')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nada ha cambiado' })).toBeVisible();
+  await nexus.expectAccessible();
+  await expect(page.getByRole('link', { name: 'Volver a ensayar' })).toHaveAttribute(
+    'href',
+    '/components/api/versions/new',
+  );
+});
+
+test('repeats the deployment of a version already created', async ({ nexus, page }) => {
+  let current = deploying({
+    status: 'failed',
+    finishedAt: secondsAgo(1),
+    stages: [{ id: '2', ...step('Desplegar en PRO', 'failed', 45, 1), steps: [] }],
+  });
+  const sent: unknown[] = [];
+  await answer(nexus, {
+    'GET /operations/deployment': () => deployment({ status: 'failed' }),
+    'GET /versions/next': () => current,
+    'GET /operations/deployment/log': {
+      lines: [{ text: 'La API no respondió 200 tras 120s', failed: true }],
+    },
+    'POST /operations/deployment/retry': (request: Request) => {
+      sent.push(request.postDataJSON());
+      current = deploying();
+      return { operationId: 'again' };
+    },
+  });
+  await page.goto('/operations/deployment');
+  await expect(page).toHaveURL(/\/components\/api\/versions\/next$/);
+  await expect(page.getByText('PRO sigue en v1.2.0')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'v1.3.0 creada' })).toBeVisible();
+  await expect(page.getByText('La API no respondió 200 tras 120s')).toBeVisible();
+  await nexus.expectAccessible();
+  await page.getByRole('button', { name: 'Repetir despliegue' }).click();
+  await expect(page.getByText('1 de 3')).toBeVisible();
+  expect(sent).toEqual([{ confirmation: 'PRO' }]);
+});
+
+test('has nothing to create without changes', async ({ nexus, page }) => {
+  await answer(nexus, { 'GET /components/api/version': next({ tag: null, commits: [] }) });
+  await page.goto('/components/api');
+  await expect(page.getByText('Todo está en v1.2.0')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Crear versión' }).filter({ visible: true }),
+  ).toBeDisabled();
+  await nexus.expectAccessible();
+});
+
+test('configures how versions are created', async ({ nexus, page }) => {
+  const sent: unknown[] = [];
+  const answers = await answer(nexus, {
+    'GET /components/api/version': null,
+    'GET /components/api/version/summary': null,
+    'POST /components/api/version/rehearsals': { code: 'notSupported', reason: 'settings' },
+    'PUT /components/api/version/settings': (request: Request) => {
+      sent.push(request.postDataJSON());
+      answers['GET /components/api/version/summary'] = request.postDataJSON();
+      return {};
+    },
+  });
+  await page.goto('/components/api');
+  await expect(page.getByRole('link', { name: 'Desplegar' })).toHaveCount(2);
+  await page.goto('/components/api/versions/new');
+  await expect(page.getByRole('heading', { name: 'Versiones sin configurar' })).toBeVisible();
+  await page.goto('/components/api/settings');
+  await page.getByRole('link', { name: 'Sin configurar' }).click();
+
+  await expect(page.getByLabel('Sale de')).toHaveValue('develop');
+  await nexus.expectAccessible();
+  await page.getByRole('button', { name: 'Subir staging' }).click();
+  await page.getByRole('button', { name: 'Quitar develop' }).click();
+  await page.getByRole('button', { name: 'Añadir rama' }).click();
+  await page.getByLabel('Rama', { exact: true }).selectOption('demo');
+  await expect(page.getByRole('listitem').filter({ hasText: 'demo' })).toBeVisible();
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Alinea staging y demo')).toBeVisible();
+  expect(sent).toEqual([{ ...settings.settings, align: ['staging', 'demo'] }]);
+  await nexus.expectAccessible();
+});

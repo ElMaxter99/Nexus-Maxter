@@ -15,6 +15,7 @@ import { repetitions } from '../domain/calendar';
 import type { ReleaseNotes } from '../domain/release-notes';
 import { type Blocker, ruleKinds } from '../domain/rules';
 import type { Stage } from '../domain/stages';
+import type { Merge, Refusal, VersionCheck } from '../domain/version-plan';
 import type { AlertContent, Preview } from '../mail/messages';
 
 export const userRoles = ['user', 'superadmin'] as const;
@@ -71,7 +72,7 @@ export const branchComparisons = ['identical', 'ahead', 'behind', 'diverged'] as
 export const deploymentStatuses = ['running', 'succeeded', 'failed', 'cancelled'] as const;
 export const workflowRefs = ['ref', 'tag'] as const;
 export const operationKinds = ['deploy', 'rollback'] as const;
-export const operationMethods = ['workflow', 'promote', 'build', 'instant'] as const;
+export const operationMethods = ['workflow', 'promote', 'build', 'instant', 'tag'] as const;
 export const operationTriggers = ['manual', 'schedule'] as const;
 export const operationStatuses = [
   'waiting',
@@ -81,6 +82,7 @@ export const operationStatuses = [
   'cancelled',
   'rejected',
 ] as const;
+export const versionStatuses = ['rehearsing', 'conflict', 'ready', 'refused', 'created'] as const;
 export const scheduleStatuses = ['active', 'paused', 'blocked', 'done'] as const;
 
 const createdAt = () => integer('created_at', { mode: 'timestamp_ms' }).notNull();
@@ -451,6 +453,59 @@ export const autoDeployPauses = sqliteTable(
       columns: [table.userId, table.componentId],
       foreignColumns: [components.userId, components.id],
     }).onDelete('cascade'),
+  ],
+);
+
+export const versionSettings = sqliteTable(
+  'version_settings',
+  {
+    userId: text('user_id').notNull(),
+    componentId: text('component_id').notNull(),
+    source: text('source').notNull(),
+    target: text('target').notNull(),
+    align: text('align', { mode: 'json' }).$type<string[]>().notNull(),
+    manifest: text('manifest').notNull(),
+    workflow: text('workflow').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.componentId] }),
+    foreignKey({
+      columns: [table.userId, table.componentId],
+      foreignColumns: [components.userId, components.id],
+    }).onDelete('cascade'),
+  ],
+);
+
+export const versions = sqliteTable(
+  'versions',
+  {
+    userId: text('user_id').notNull(),
+    id: text('id').notNull(),
+    componentId: text('component_id').notNull(),
+    tag: text('tag').notNull(),
+    previousTag: text('previous_tag'),
+    source: text('source').notNull(),
+    target: text('target').notNull(),
+    workflow: text('workflow').notNull(),
+    commit: text('commit_sha').notNull(),
+    heads: text('heads', { mode: 'json' }).$type<Record<string, string>>().notNull(),
+    checks: text('checks', { mode: 'json' }).$type<VersionCheck[]>().notNull(),
+    merges: text('merges', { mode: 'json' }).$type<Merge[]>().notNull(),
+    rehearsed: integer('rehearsed').notNull().default(0),
+    status: text('status', { enum: versionStatuses }).notNull(),
+    refusal: text('refusal', { mode: 'json' }).$type<Refusal>(),
+    createdAt: createdAt(),
+    rehearsedAt: integer('rehearsed_at', { mode: 'timestamp_ms' }),
+    startedAt: integer('started_at', { mode: 'timestamp_ms' }),
+    finishedAt: integer('finished_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.id] }),
+    foreignKey({
+      columns: [table.userId, table.componentId],
+      foreignColumns: [components.userId, components.id],
+    }).onDelete('cascade'),
+    index('versions_component').on(table.userId, table.componentId),
   ],
 );
 

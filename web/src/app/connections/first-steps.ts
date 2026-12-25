@@ -23,8 +23,8 @@ export class FirstSteps {
     sessionStorage.removeItem(REPOSITORY);
   }
 
-  leaveComponent(repository?: Repository) {
-    sessionStorage.setItem(ADDING, this.router.url);
+  leaveComponent(repository?: Repository, returnTo = this.router.url) {
+    sessionStorage.setItem(ADDING, returnTo);
     if (repository) sessionStorage.setItem(REPOSITORY, JSON.stringify(repository));
   }
 

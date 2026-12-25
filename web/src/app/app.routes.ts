@@ -1,4 +1,5 @@
-import type { Routes, UrlSegment } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, type Routes, type UrlSegment } from '@angular/router';
 import { isProvider } from './connections/providers';
 import { goHome, inStage, signedInFirst, signedOut } from './core/guards';
 
@@ -194,6 +195,23 @@ export const routes: Routes = [
               import('./projects/component-settings').then((file) => file.ComponentSettings),
           },
           {
+            path: 'settings/versions',
+            title: 'Versiones',
+            loadComponent: () =>
+              import('./versions/version-settings').then((file) => file.VersionSettingsPage),
+          },
+          {
+            path: 'versions/new',
+            title: 'Crear versión',
+            loadComponent: () => import('./versions/new-version').then((file) => file.NewVersion),
+          },
+          {
+            path: 'versions/:versionId',
+            title: 'Crear versión',
+            loadComponent: () =>
+              import('./versions/version-progress').then((file) => file.VersionProgress),
+          },
+          {
             path: 'deploy',
             title: 'Desplegar',
             loadComponent: () => import('./deploy/deploy-page').then((file) => file.DeployPage),
@@ -357,9 +375,13 @@ export const routes: Routes = [
           },
           {
             path: 'projects/:projectId/libraries/new',
-            title: 'Añadir componente',
-            loadComponent: () =>
-              import('./projects/add-libraries').then((file) => file.AddLibraries),
+            redirectTo: ({ params }) =>
+              inject(Router).createUrlTree(
+                ['/projects', params['projectId'], 'components', 'new'],
+                {
+                  queryParams: { type: 'npm' },
+                },
+              ),
           },
           {
             path: 'libraries',
