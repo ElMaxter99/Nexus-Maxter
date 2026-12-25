@@ -17,24 +17,31 @@ export async function passwordChallenge({ database, hasher }: Services, identifi
 }
 
 export async function matchesPassword(
-  { hasher }: Services,
+  { hasher, now }: Services,
   password: typeof passwords.$inferSelect | null | undefined,
   proof: string,
 ): Promise<boolean> {
   const verifier = await hasher.hash('password', password?.userId ?? '', proof);
-  return sameHash(verifier, password?.verifier ?? '');
+  const expired = password?.expiresAt != null && password.expiresAt <= now();
+  return sameHash(verifier, password?.verifier ?? '') && !expired;
 }
 
 export async function savePassword(
   { database, hasher, now }: Services,
   userId: string,
   { salt, proof }: NewPassword,
-  { resetByEmail }: { resetByEmail: boolean },
+  {
+    resetByEmail,
+    mustChange = false,
+    expiresAt = null,
+  }: { resetByEmail: boolean; mustChange?: boolean; expiresAt?: Date | null },
 ) {
   const values = {
     salt,
     verifier: await hasher.hash('password', userId, proof),
     resetByEmail,
+    mustChange,
+    expiresAt,
     updatedAt: now(),
   };
   await database

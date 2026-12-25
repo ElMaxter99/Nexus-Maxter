@@ -1,8 +1,8 @@
 import { and, desc, eq, gt, lte, ne } from 'drizzle-orm';
-import { type firstFactors, type sessionStages, sessions, users } from '../db/schema';
+import { type firstFactors, passwords, type sessionStages, sessions, users } from '../db/schema';
 import { randomToken } from '../security/random';
 import type { Services } from '../services';
-import { hasPassword, type User } from './users';
+import type { User } from './users';
 
 export type Stage = (typeof sessionStages)[number];
 export type FirstFactor = (typeof firstFactors)[number];
@@ -13,6 +13,7 @@ const MINUTE = 60_000;
 const DURATION: Record<Stage, number> = {
   secondFactor: 15 * MINUTE,
   newPassword: 15 * MINUTE,
+  changePassword: 15 * MINUTE,
   setup: 60 * MINUTE,
   active: 30 * 24 * 60 * MINUTE,
 };
@@ -93,7 +94,12 @@ export async function stageAfterSecondFactor(
   database: Services['database'],
   user: User,
 ): Promise<Stage> {
-  return user.secondFactor && (await hasPassword(database, user.id)) ? 'active' : 'setup';
+  const [password] = await database
+    .select({ mustChange: passwords.mustChange })
+    .from(passwords)
+    .where(eq(passwords.userId, user.id));
+  if (!user.secondFactor || !password) return 'setup';
+  return password.mustChange ? 'changePassword' : 'active';
 }
 
 export async function markVerified({ database, now }: Services, session: Session) {

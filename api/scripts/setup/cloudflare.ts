@@ -1,5 +1,6 @@
+import { stripVTControlCharacters } from 'node:util';
 import { z } from 'zod';
-import { d1Executor, runWrangler, wrangler } from '../wrangler';
+import { d1Executor, followWrangler, runWrangler, wrangler } from '../wrangler';
 import { SetupError } from './terminal';
 
 const API = process.env['CLOUDFLARE_API_BASE_URL'] ?? 'https://api.cloudflare.com/client/v4';
@@ -9,7 +10,8 @@ const TOKEN_PERMISSIONS = [
 ];
 const NO_SUBDOMAIN = 10007;
 
-export const TOKEN_URL = `https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=${encodeURIComponent(JSON.stringify(TOKEN_PERMISSIONS))}&name=Nexus`;
+export const TOKENS_PAGE = 'https://dash.cloudflare.com/?to=/:account/api-tokens';
+export const TOKEN_URL = `${TOKENS_PAGE}&permissionGroupKeys=${encodeURIComponent(JSON.stringify(TOKEN_PERMISSIONS))}&name=Nexus`;
 
 const envelope = z.object({
   success: z.boolean(),
@@ -24,10 +26,27 @@ export function listAccounts(): CloudflareAccount[] | undefined {
   return status === 0 ? JSON.parse(stdout).accounts : undefined;
 }
 
-export function logIn() {
-  if (runWrangler(['login'], { interactive: true }).status !== 0) {
-    throw new SetupError('No se ha podido entrar en Cloudflare.');
+/** Wrangler opens the browser. Its output is only shown when something goes wrong. */
+export async function logIn(onWait: (seconds: number, url: string | undefined) => void) {
+  const started = Date.now();
+  let output = '';
+  const wait = () => {
+    const url = output.match(/https:\/\/\S+\/oauth2\/\S+(?=\s)/)?.[0];
+    onWait(Math.floor((Date.now() - started) / 1000), url);
+  };
+  wait();
+  const timer = setInterval(wait, 1000);
+  const status = await followWrangler(['login'], (text) => {
+    output += text;
+  }).finally(() => clearInterval(timer));
+  if (status === 0) return;
+  if (output.includes('Timed out waiting')) {
+    throw new SetupError(
+      'Han pasado 2 minutos sin autorizar a Nexus en Cloudflare. Repite el comando.',
+    );
   }
+  const reason = stripVTControlCharacters(output).match(/\[ERROR\] (.+)/)?.[1];
+  throw new SetupError(`No se ha podido entrar en Cloudflare. ${reason ?? 'Repite el comando.'}`);
 }
 
 async function call(token: string, path: string, body?: unknown) {
@@ -65,6 +84,16 @@ export async function acceptsToken(accountId: string, token: string): Promise<bo
     call(token, `/accounts/${accountId}/workers/scripts`),
   ]);
   return answers.every(({ success }) => success);
+}
+
+/** Null when the token never expires, and undefined when Cloudflare does not tell. */
+export async function readTokenExpiry(accountId: string, token: string) {
+  const answer = await call(token, `/accounts/${accountId}/tokens/verify`);
+  if (!answer.success) return undefined;
+  const { expires_on: expiry } = z
+    .object({ expires_on: z.string().nullish() })
+    .parse(answer.result);
+  return expiry ? new Date(expiry) : null;
 }
 
 export function hasDatabase(): boolean {
