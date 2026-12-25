@@ -90,7 +90,17 @@ type Question = { account?: string };
         <div class="column compact" role="status" aria-label="Cargando" aria-busy="true">
           <span class="skeleton identity"></span>
           <span class="skeleton heading"></span>
-          <span class="skeleton half-block"></span>
+          <div class="list">
+            @for (row of [1, 2]; track row) {
+              <div class="row">
+                <span class="skeleton tile"></span>
+                <span class="lines">
+                  <span class="skeleton text"></span>
+                  <span class="skeleton text short"></span>
+                </span>
+              </div>
+            }
+          </div>
           <span class="skeleton control"></span>
         </div>
       }
