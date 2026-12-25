@@ -408,7 +408,7 @@ a.card.project:hover {
   gap: 14px;
 }
 
-.facts.plain dd {
+.facts.text dd {
   font-family: inherit;
 }
 
@@ -555,6 +555,16 @@ a.card.project:hover {
 .toast > span {
   min-width: 0;
   flex: 1;
+}
+
+.toast > .detail {
+  min-height: 44px;
+  padding-right: 8px;
+  display: flex;
+  flex: none;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .toast button {

@@ -13,6 +13,8 @@ import { Icon } from './icon';
           <span>{{ toast.text }}</span>
           @if (toast.action; as action) {
             <button type="button" (click)="toasts.close(); action.run()">{{ action.label }}</button>
+          } @else if (toast.detail) {
+            <span class="detail">{{ toast.detail }}</span>
           } @else {
             <button type="button" (click)="toasts.close()">Cerrar</button>
           }

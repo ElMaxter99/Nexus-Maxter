@@ -124,6 +124,7 @@ describe('failure alerts', () => {
       proFailure: true,
       preFailure: true,
       approvalPending: true,
+      connections: true,
       success: false,
     });
     expect((await ana.put('/alerts', { ...preferences, preFailure: false })).status).toBe(200);
