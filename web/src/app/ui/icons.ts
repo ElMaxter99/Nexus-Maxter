@@ -1,4 +1,5 @@
 export const icons = {
+  audit: 'M9 3h6v4H9zM9 5H5v16h14V5h-4M9 12h6M9 16h4',
   back: 'M15 5l-7 7 7 7',
   books: 'M4 5h5v15H4zM9 5h5v15H9zM15 6l4-1 3 14-4 1z',
   branch:
@@ -12,8 +13,10 @@ export const icons = {
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   download: 'M5 9l7 7 7-7',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  export: 'M12 4v11M7 11l5 5 5-5M5 20h14',
   external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',
+  flask: 'M9 3h6M10 3v6L5 20h14L14 9V3',
   gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M10 15v4',
   git: 'M7 4v16M7 14c6 0 10-1 10-6M17 8a2 2 0 100-4 2 2 0 000 4zM7 6a2 2 0 100-4 2 2 0 000 4zM7 22a2 2 0 100-4 2 2 0 000 4',
   globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
@@ -35,6 +38,7 @@ export const icons = {
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16.5 16.5L21 21',
   server: 'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01',
   shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  signIn: 'M10 4H5v16h5M9 12h11M16 8l4 4-4 4',
   signOut: 'M10 4H5v16h5M14 8l4 4-4 4M18 12H9',
   spinner: 'M12 3a9 9 0 109 9',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
