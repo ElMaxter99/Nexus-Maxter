@@ -212,7 +212,7 @@ test('says when too many attempts block the account', async ({ nexus, page }) =>
 test('says when Nexus cannot be reached', async ({ nexus, page }) => {
   await page.route('**/api/**', (route) => route.abort());
   await page.goto('/login');
-  await expect(page.getByText('Sin conexión con Nexus')).toBeVisible();
+  await expect(page.locator('nx-note').getByText('Sin conexión con Nexus')).toBeVisible();
   await nexus.expectAccessible();
   await page.goto('/nada');
   await expect(page.getByRole('heading', { name: 'Página no encontrada' })).toBeVisible();
