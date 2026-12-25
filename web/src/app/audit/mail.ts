@@ -28,41 +28,43 @@ const fixedInSettings: (Reason | null)[] = ['credentials', 'sender', 'encryption
   imports: [Badge, Icon, LoadError, MailContent, Note, Page, RouterLink, SubmitButton],
   template: `
     <nx-page [heading]="heading()" [back]="back">
-      @if (mail.value(); as current) {
-        @if (current.canRetry) {
-          <ng-container action>
-            @if (needsSettings()) {
-              <a class="button wide-only" routerLink="/mail">Revisar correo</a>
-            }
-            <button
-              nxSubmit
-              class="wide-only"
-              type="button"
-              busyLabel="Enviando"
-              [busy]="!!sending()"
-              (click)="retry()"
-            >
-              <nx-icon name="retry" [size]="18" />
-              Reintentar
-            </button>
-          </ng-container>
-          <ng-container foot>
-            @if (needsSettings()) {
-              <a class="button phone-only" routerLink="/mail">Revisar correo</a>
-            }
-            <button
-              nxSubmit
-              class="phone-only"
-              type="button"
-              busyLabel="Enviando"
-              [busy]="!!sending()"
-              (click)="retry()"
-            >
-              <nx-icon name="retry" [size]="18" />
-              Reintentar
-            </button>
-          </ng-container>
+      <ng-container action>
+        @if (canRetry()) {
+          @if (needsSettings()) {
+            <a class="button wide-only" routerLink="/mail">Revisar correo</a>
+          }
+          <button
+            nxSubmit
+            class="wide-only"
+            type="button"
+            busyLabel="Enviando"
+            [busy]="!!sending()"
+            (click)="retry()"
+          >
+            <nx-icon name="retry" [size]="18" />
+            Reintentar
+          </button>
         }
+      </ng-container>
+      <ng-container foot>
+        @if (canRetry()) {
+          @if (needsSettings()) {
+            <a class="button phone-only" routerLink="/mail">Revisar correo</a>
+          }
+          <button
+            nxSubmit
+            class="phone-only"
+            type="button"
+            busyLabel="Enviando"
+            [busy]="!!sending()"
+            (click)="retry()"
+          >
+            <nx-icon name="retry" [size]="18" />
+            Reintentar
+          </button>
+        }
+      </ng-container>
+      @if (mail.value(); as current) {
         <div class="mail-details">
           <div class="stack">
             @if (current.status === 'failed' && current.reason && !sending()) {
@@ -183,6 +185,7 @@ export class AuditMail {
     return mail?.preview?.title ?? mail?.subject ?? 'Correo';
   });
   protected readonly attempts = computed(() => this.mail.value()?.attempts.toReversed() ?? []);
+  protected readonly canRetry = computed(() => !!this.mail.value()?.canRetry);
   protected readonly needsSettings = computed(
     () => !this.sending() && fixedInSettings.includes(this.mail.value()?.reason ?? null),
   );

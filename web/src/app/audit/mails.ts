@@ -69,7 +69,7 @@ const periods: Period[] = ['month', 'today', 'week', 'quarter'];
       } @else if (mails.value()) {
         @if (blank()) {
           @if (settings.value() === null) {
-            <nx-note kind="wait">Correo sin configurar</nx-note>
+            <nx-note kind="wait" icon="warning">Correo sin configurar</nx-note>
           }
           <div class="empty">
             <span class="emblem accent"><nx-icon name="mail" [size]="32" /></span>
