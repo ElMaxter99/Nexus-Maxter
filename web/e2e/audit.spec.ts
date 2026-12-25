@@ -165,6 +165,10 @@ test('shows what each user did', async ({ nexus, page }) => {
   await page.getByRole('button', { name: 'Suspender' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Suspender' }).click();
   await expect(page.getByText(/suspendida/)).toBeVisible();
+  await nexus.expectAccessible();
+  await page.getByRole('link', { name: 'Actividad' }).click();
+  await expect(page).toHaveURL(`/audit/activity?user=${id}`);
+  await expect(page.getByRole('combobox', { name: 'Usuario' })).toHaveValue(id);
 
   await page.getByRole('link', { name: 'Auditoría' }).click();
   await page.getByRole('link', { name: 'Actividad' }).click();

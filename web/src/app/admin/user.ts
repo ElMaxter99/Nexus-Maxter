@@ -1,4 +1,6 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Api } from '../core/api';
 import { type Cancelled, Confirmation, cancelled } from '../core/confirmation';
 import { SessionStore } from '../core/session';
@@ -32,7 +34,9 @@ const factorNames = { app: 'App de autenticación', email: 'Código por correo' 
     Icon,
     LoadError,
     MailPassword,
+    NgTemplateOutlet,
     Page,
+    RouterLink,
     SubmitButton,
     Toggle,
   ],
@@ -86,7 +90,15 @@ const factorNames = { app: 'App de autenticación', email: 'Código por correo' 
             Reactivar
           </button>
         }
+        <ng-template #activity>
+          <a class="card line-link" routerLink="/audit/activity" [queryParams]="{ user: user.id }">
+            <nx-icon name="audit" />
+            <span class="lines">Actividad</span>
+            <nx-icon name="chevron" [size]="18" />
+          </a>
+        </ng-template>
         <div class="sheet" [class.suspended]="suspended()">
+          <div class="sheet-column">
           <div class="card">
             <div class="identity-row">
               <span class="tile round"><nx-icon name="user" [size]="24" /></span>
@@ -120,6 +132,10 @@ const factorNames = { app: 'App de autenticación', email: 'Código por correo' 
                 <dd>{{ user.passkeys || 'Ninguna' }}</dd>
               </div>
             </dl>
+          </div>
+          @if (suspended()) {
+            <div class="wide-only"><ng-container [ngTemplateOutlet]="activity" /></div>
+          }
           </div>
           @if (!suspended()) {
             <section class="card">
@@ -159,6 +175,7 @@ const factorNames = { app: 'App de autenticación', email: 'Código por correo' 
               }
             </section>
           }
+          <div class="sheet-column sessions">
           <section class="card sessions">
             <div class="sheet-head">
               <h2>Sesiones</h2>
@@ -200,6 +217,10 @@ const factorNames = { app: 'App de autenticación', email: 'Código por correo' 
               }
             </ul>
           </section>
+          @if (!suspended()) {
+            <div class="wide-only"><ng-container [ngTemplateOutlet]="activity" /></div>
+          }
+          </div>
           <section class="card factor">
             <div class="sheet-head">
               <div>
@@ -224,6 +245,7 @@ const factorNames = { app: 'App de autenticación', email: 'Código por correo' 
               }
             </div>
           </section>
+          <div class="phone-only"><ng-container [ngTemplateOutlet]="activity" /></div>
           @if (!isSelf() && !suspended()) {
             <button
               class="button wide phone-only"
