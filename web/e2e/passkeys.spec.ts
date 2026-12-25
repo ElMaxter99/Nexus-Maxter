@@ -236,7 +236,9 @@ test('closes a session with a passkey or the password', async ({ nexus, page }) 
 
 test('offers to retry when the passkeys do not load', async ({ nexus, page }) => {
   await enter(nexus);
-  await page.route('**/api/account/passkeys', (route) => route.abort(), { times: 1 });
+  await page.route('**/api/account/passkeys', (route) => route.fulfill({ status: 500 }), {
+    times: 1,
+  });
   await page.goto('/account/passkeys');
   await expect(page.getByRole('heading', { name: 'No se han podido cargar' })).toBeVisible();
   await nexus.expectAccessible();

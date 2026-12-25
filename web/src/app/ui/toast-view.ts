@@ -9,7 +9,7 @@ import { Icon } from './icon';
     <div class="toast-region" role="status">
       @if (toasts.current(); as toast) {
         <div class="toast">
-          <nx-icon [name]="toast.kind === 'ok' ? 'check' : 'warning'" [size]="18" [weight]="2.25" />
+          <nx-icon [name]="icons[toast.kind]" [size]="18" [weight]="2.25" />
           <span>{{ toast.text }}</span>
           @if (toast.action; as action) {
             <button type="button" (click)="toasts.close(); action.run()">{{ action.label }}</button>
@@ -22,5 +22,6 @@ import { Icon } from './icon';
   `,
 })
 export class ToastView {
+  protected readonly icons = { ok: 'check', bad: 'warning', update: 'save' } as const;
   protected readonly toasts = inject(Toasts);
 }

@@ -7,6 +7,7 @@ import { EnvironmentTag } from '../ui/environment-tag';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
+import { NeedsConnection } from '../ui/needs-connection';
 import { Note as Notice } from '../ui/note';
 import type { ComponentDetails, EnvironmentName, Note, Version } from './deployment';
 import { createFollower } from './follow-operation';
@@ -16,7 +17,7 @@ import { shortCommit, versionName } from './wording';
 type VersionDetails = Version & { failure: string | null; changesUrl: string };
 
 @Component({
-  imports: [Badge, EnvironmentTag, Icon, LoadError, Notice, Page, ReleaseSheet],
+  imports: [NeedsConnection, Badge, EnvironmentTag, Icon, LoadError, Notice, Page, ReleaseSheet],
   template: `
     <nx-page [heading]="heading()" [back]="back()">
       @if (version.value() && component.value()) {
@@ -44,7 +45,7 @@ type VersionDetails = Version & { failure: string | null; changesUrl: string };
               @if (current.returnMethod || (current.url && !current.expired)) {
                 <div class="actions wrapping">
                   @if (current.returnMethod) {
-                    <button class="button primary" type="button" (click)="open(current)">
+                    <button nxNeedsConnection class="button primary" type="button" (click)="open(current)">
                       <nx-icon
                         [name]="current.returnMethod === 'build' ? 'rocket' : 'retry'"
                         [size]="18"
@@ -57,7 +58,7 @@ type VersionDetails = Version & { failure: string | null; changesUrl: string };
                     </button>
                   }
                   @if (current.url && !current.expired) {
-                    <a class="button" [href]="current.url" target="_blank" rel="noopener">
+                    <a nxNeedsConnection class="button" [href]="current.url" target="_blank" rel="noopener">
                       <nx-icon name="external" [size]="18" />
                       Abrir
                     </a>
@@ -108,7 +109,7 @@ type VersionDetails = Version & { failure: string | null; changesUrl: string };
       }
       @if (version.value()?.changesUrl; as link) {
         <ng-container foot>
-          <a class="button grow" [href]="link" target="_blank" rel="noopener">
+          <a nxNeedsConnection class="button grow" [href]="link" target="_blank" rel="noopener">
             <nx-icon name="external" [size]="18" />
             Ver cambios en GitHub
           </a>

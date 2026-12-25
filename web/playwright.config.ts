@@ -22,6 +22,7 @@ export default defineConfig({
     ignoreHTTPSErrors: safari,
     locale: 'es-ES',
     timezoneId: 'Europe/Madrid',
+    serviceWorkers: 'block',
     trace: 'retain-on-failure',
   },
   // The virtual passkeys are only in Chromium, and WebKit drops secure cookies without HTTPS.

@@ -227,3 +227,15 @@ test('reads the activity in parts and can start over after an error', async ({ n
   await expect(page.getByText('avisos@example.com')).toBeVisible();
   await nexus.expectAccessible();
 });
+
+test('loads the mails when Nexus answers again', async ({ nexus, page }) => {
+  await page.route('**/api/admin/audit/mails?*', (route) => route.abort());
+  await page.goto('/audit');
+  await expect(page.getByText('Nexus no responde')).toBeVisible();
+  await nexus.expectAccessible();
+  await page.unroute('**/api/admin/audit/mails?*');
+  await page.getByRole('button', { name: 'Reintentar' }).last().click();
+  await expect(page.getByText('Actualizado', { exact: true })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Usuario' })).toBeVisible();
+  await expect(page.getByText('Esta página no está guardada')).toHaveCount(0);
+});
