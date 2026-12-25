@@ -1,10 +1,11 @@
-import { asc, eq, or } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, or } from 'drizzle-orm';
 import { mailInvitation } from '../auth/codes';
-import { removePasskeys } from '../auth/passkeys';
+import { countPasskeys, removePasskeys } from '../auth/passkeys';
+import { findPassword, type NewPassword, savePassword } from '../auth/passwords';
 import { removeSecondFactor } from '../auth/second-factor';
-import { closeSessions } from '../auth/sessions';
+import { closeSession, closeSessions, listSessions } from '../auth/sessions';
 import type { User } from '../auth/users';
-import { oneTimeCodes, passwords, users } from '../db/schema';
+import { oneTimeCodes, passwords, schedules, sessions, users } from '../db/schema';
 import { Problem } from '../http/problem';
 import type { Services } from '../services';
 
@@ -18,8 +19,27 @@ const visible = {
   lastAccessAt: users.lastAccessAt,
 };
 
-export function listUsers({ database }: Services) {
-  return database.select(visible).from(users).orderBy(asc(users.username));
+const TEMPORARY_PASSWORD_HOURS = 24;
+
+export async function listUsers({ database, now }: Services) {
+  const [found, open] = await Promise.all([
+    database
+      .select({ ...visible, mustChangePassword: passwords.mustChange })
+      .from(users)
+      .leftJoin(passwords, eq(passwords.userId, users.id))
+      .orderBy(asc(users.username)),
+    database
+      .select({ userId: sessions.userId, total: count() })
+      .from(sessions)
+      .where(and(eq(sessions.stage, 'active'), gt(sessions.expiresAt, now())))
+      .groupBy(sessions.userId),
+  ]);
+  const totals = new Map(open.map(({ userId, total }) => [userId, total]));
+  return found.map(({ mustChangePassword, ...user }) => ({
+    ...user,
+    mustChangePassword: mustChangePassword ?? false,
+    sessions: totals.get(user.id) ?? 0,
+  }));
 }
 
 export async function getUser({ database }: Services, id: string) {
@@ -28,10 +48,68 @@ export async function getUser({ database }: Services, id: string) {
   return user;
 }
 
-export async function getVisibleUser({ database }: Services, id: string) {
-  const [user] = await database.select(visible).from(users).where(eq(users.id, id));
+export async function getVisibleUser(services: Services, id: string) {
+  const { database } = services;
+  const [user] = await database
+    .select({ ...visible, createdAt: users.createdAt })
+    .from(users)
+    .where(eq(users.id, id));
   if (!user) throw new Problem('notFound');
-  return user;
+  const [password, passkeys, [scheduled]] = await Promise.all([
+    findPassword(services, id),
+    countPasskeys(services, id),
+    database
+      .select({ total: count() })
+      .from(schedules)
+      .where(and(eq(schedules.userId, id), inArray(schedules.status, ['active', 'blocked']))),
+  ]);
+  return {
+    ...user,
+    password: password && {
+      changedAt: password.updatedAt,
+      expiresAt: password.expiresAt,
+      mustChange: password.mustChange,
+    },
+    passkeys,
+    schedules: scheduled?.total ?? 0,
+  };
+}
+
+export async function listUserSessions(services: Services, user: User) {
+  const open = await listSessions(services, user.id);
+  return open.map(({ id, device, place, lastSeenAt }) => ({ id, device, place, lastSeenAt }));
+}
+
+export async function closeUserSessions(services: Services, user: User, sessionId?: string) {
+  return sessionId
+    ? Number(await closeSession(services, user.id, sessionId))
+    : closeSessions(services, user.id);
+}
+
+export async function setPassword(
+  services: Services,
+  user: User,
+  password: NewPassword,
+  options: { mustChange: boolean; closeSessions: boolean },
+) {
+  if (user.status === 'disabled') throw new Problem('forbidden');
+  await savePassword(services, user.id, password, {
+    resetByEmail: false,
+    mustChange: options.mustChange,
+    expiresAt: options.mustChange
+      ? new Date(services.now().getTime() + TEMPORARY_PASSWORD_HOURS * 3600_000)
+      : null,
+  });
+  if (options.closeSessions) await closeSessions(services, user.id);
+}
+
+export async function requirePasswordChange({ database }: Services, user: User, required: boolean) {
+  const changed = await database
+    .update(passwords)
+    .set({ mustChange: required, ...(!required && { expiresAt: null }) })
+    .where(eq(passwords.userId, user.id))
+    .returning({ userId: passwords.userId });
+  if (changed.length === 0) throw new Problem('notFound');
 }
 
 export async function inviteUser(
