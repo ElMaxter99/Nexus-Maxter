@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { renderAccess, repositoryName, repositoryToken, vercelAccess } from '../connections/access';
-import { getConnection } from '../connections/connections';
+import { findPackageOwners } from '../connections/npm-accounts';
 import {
   type ComponentTree,
   findComponent,
@@ -24,7 +24,6 @@ import { componentState, environmentState } from '../domain/pending';
 import { Problem } from '../http/problem';
 import { resumeAutoDeploy } from '../operations/auto-deploy';
 import { listCommits, readRepository } from '../providers/github';
-import { listPackages } from '../providers/npm';
 import { readService } from '../providers/render';
 import { readProject } from '../providers/vercel';
 import { randomToken } from '../security/random';
@@ -295,18 +294,17 @@ export async function addComponents(
   const { database, now } = services;
   const project = await findProject(database, userId, projectId);
   if (!project) throw new Problem('notFound');
-  const taken = (name: string) =>
-    project.components.some((component) => sameName(component.name, name));
 
   const values =
     request.target === 'npm'
-      ? (await describeLibraries(services, userId, request.packages)).filter(
-          ({ name }) => !taken(name),
+      ? newLibraries(
+          project.components,
+          await describeLibraries(services, userId, request.packages),
         )
       : [await describeNew(services, userId, request)];
-  if (request.target !== 'npm' && values.some(({ name }) => taken(name))) {
-    throw new Problem('nameTaken');
-  }
+  const taken = ({ name }: ComponentValues) =>
+    project.components.some((component) => sameName(component.name, name));
+  if (values.some(taken)) throw new Problem('nameTaken');
 
   const added = values.map(({ environments, ...component }) => ({
     component: { ...component, userId, projectId, id: randomToken(), createdAt: now() },
@@ -402,26 +400,32 @@ async function requireRepository(services: Services, userId: string, repository:
   return { repository: found.name, name: found.name.split('/')[1] ?? found.name };
 }
 
+/** Two accounts can have a library with the same short name: the second one keeps its scope. */
+function newLibraries(present: ComponentTree[], libraries: ComponentValues[]) {
+  const names = present.map(({ name }) => name);
+  const taken = (name: string) => names.some((other) => sameName(other, name));
+  return libraries.flatMap((library) => {
+    const isPresent = present.some(
+      ({ target, externalId }) => target === 'npm' && externalId === library.externalId,
+    );
+    const name = [library.name, library.externalId ?? ''].find((name) => !taken(name));
+    if (isPresent || !name) return [];
+    names.push(name);
+    return [{ ...library, name }];
+  });
+}
+
 async function describeLibraries(
   services: Services,
   userId: string,
   packages: string[],
 ): Promise<ComponentValues[]> {
-  const { account } = await getConnection(services, userId, 'npm');
-  const scope = `@${account}/`;
-  const chosen = [...new Set(packages)];
-  const inScope = (name: string) =>
-    name.startsWith(scope) && /^[\w.~-]+$/.test(name.slice(scope.length));
-  const others = chosen.filter((name) => !inScope(name));
-  if (others.length > 0) {
-    const available = new Set(await listPackages(account));
-    if (others.some((name) => !available.has(name))) throw new Problem('invalidRequest');
-  }
-  return chosen.map((name) => ({
-    name: name.replace(scope, ''),
+  const chosen = await findPackageOwners(services, userId, [...new Set(packages)]);
+  return chosen.map(({ name, owner }) => ({
+    name: name.replace(`@${owner.name}/`, ''),
     repository: '',
     target: 'npm' as const,
-    connectionId: 'npm',
+    connectionId: owner.id,
     externalId: name,
     environments: [{ name: 'pro' as const }],
   }));
@@ -466,6 +470,7 @@ const publicComponent = ({ environments, approval, ...component }: ComponentTree
   target: component.target,
   repository: component.repository,
   usesTemplate: component.templateSettings !== null,
+  ...(component.target === 'npm' && { package: component.externalId }),
   state: stateOf({ ...component, environments, approval }),
   approval,
   environments: environments.map((environment) => ({

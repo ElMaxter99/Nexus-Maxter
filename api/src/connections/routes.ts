@@ -12,7 +12,6 @@ import {
 } from '../http/session';
 import { requireIntegration } from '../integrations/settings';
 import * as github from '../providers/github';
-import { listPackages } from '../providers/npm';
 import * as render from '../providers/render';
 import * as vercel from '../providers/vercel';
 import type { Services } from '../services';
@@ -25,27 +24,24 @@ import {
 } from './access';
 import { checkState, codeChallenge, codeVerifier, createState, redirectUri } from './authorization';
 import {
-  connectNpm,
   describeConnection,
-  getConnection,
   listConnections,
   removeConnection,
   saveConnection,
 } from './connections';
+import { addNpmAccount, listNpmPackages, removeNpmAccounts } from './npm-accounts';
 
 const token = z.string().trim().min(1).max(500);
 const authorization = z.object({
   code: z.string().min(1).max(500),
   state: z.string().min(1).max(200),
 });
-const npmAccount = z.object({
-  account: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .regex(/^@?[a-z0-9~][a-z0-9._~-]{0,213}$/)
-    .transform((account) => account.replace('@', '')),
-});
+const npmAccount = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^@?[a-z0-9~][a-z0-9._~-]{0,213}$/)
+  .transform((account) => account.replace('@', ''));
 
 const providerNames = { github: 'GitHub', vercel: 'Vercel', render: 'Render', npm: 'npm' } as const;
 
@@ -91,8 +87,19 @@ export function connectionRoutes(services: Services) {
   });
 
   routes.get('/npm/packages', async (context) => {
-    const { account } = await getConnection(services, context.get('session').userId, 'npm');
-    return context.json(await listPackages(account));
+    const accounts = await listNpmPackages(services, context.get('session').userId);
+    return context.json(accounts.map(({ name, packages }) => ({ account: name, packages })));
+  });
+
+  routes.delete('/npm/:account', recent, async (context) => {
+    const { success, data: account } = npmAccount.safeParse(context.req.param('account'));
+    if (!success) throw new Problem('notFound');
+    await removeNpmAccounts(services, context.get('session').userId, account);
+    await recordAction(services, context, {
+      action: 'connection',
+      summary: `${account} quitada de npm`,
+    });
+    return context.body(null, 204);
   });
 
   routes.get('/:provider', async (context) =>
@@ -186,8 +193,8 @@ export function connectionRoutes(services: Services) {
   });
 
   routes.put('/npm', recent, async (context) => {
-    const { account } = await readBody(context, npmAccount);
-    await connectNpm(services, context.get('session').userId, account);
+    const { account } = await readBody(context, z.object({ account: npmAccount }));
+    await addNpmAccount(services, context.get('session').userId, account);
     await recordConnection(context, 'npm');
     return context.json({ connected: true });
   });
