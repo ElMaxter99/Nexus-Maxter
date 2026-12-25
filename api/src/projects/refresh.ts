@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { renderAccess, repositoryToken, vercelAccess } from '../connections/access';
 import { findComponent } from '../db/projects';
-import { environments } from '../db/schema';
+import { components, environments } from '../db/schema';
 import { Problem } from '../http/problem';
 import {
   branchHead,
@@ -105,6 +105,12 @@ async function refreshLibrary(services: Services, component: Component) {
   const published = await readLatest(externalId ?? '');
   const repository = published.repository ?? component.repository;
   if (!repository) throw new Problem('providerRejected', { reason: 'repository' });
+  if (!component.repository) {
+    await services.database
+      .update(components)
+      .set({ repository })
+      .where(and(eq(components.userId, userId), eq(components.id, componentId)));
+  }
   const token = await repositoryToken(services, userId, repository, { contents: 'read' });
   const { defaultBranch } = await readRepository(token, repository);
   const [head, file, tags] = await Promise.all([
