@@ -35,7 +35,7 @@ import type { IconName } from '../ui/icons';
           </header>
         } @else {
           <header class="brand">
-            <span class="logo large"><nx-icon name="logo" [size]="38" [weight]="2.5" /></span>
+            <img class="logo large" src="/logo.svg" alt="" />
             <div class="brand-title">
               <h1 tabindex="-1">{{ heading() }}</h1>
               @if (version()) {
