@@ -11,6 +11,7 @@ import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
+import { Soldier } from '../ui/soldier';
 import { TargetIcon } from '../ui/target-icon';
 import { CheckFailures } from './check-failures';
 import {
@@ -32,6 +33,7 @@ import { Refresher } from './refresher';
     Note,
     Page,
     RouterLink,
+    Soldier,
     TargetIcon,
   ],
   template: `
@@ -99,7 +101,7 @@ import { Refresher } from './refresher';
             </ul>
           } @else {
             <div class="empty">
-              <span class="emblem accent"><nx-icon name="package" [size]="32" /></span>
+              <nx-soldier class="large" mood="asleep" />
               <h2>Sin proyectos</h2>
               <a nxNeedsConnection class="button primary" routerLink="new">
                 <nx-icon name="plus" [size]="18" />

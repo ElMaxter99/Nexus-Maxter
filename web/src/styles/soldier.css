@@ -1,0 +1,325 @@
+.soldier {
+  --hat: light-dark(#7b3f61, #f4eee9);
+  --letter: light-dark(#faf7f4, #1c1816);
+  --hair: light-dark(#d3c7bd, #f4eee9);
+  --gold: light-dark(#d9a441, #e9bf6b);
+  --skin: #ebcdb0;
+  --ink: #2a2420;
+  width: 48px;
+  flex: none;
+}
+
+.soldier.large {
+  width: 128px;
+}
+
+.soldier svg {
+  width: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.soldier path {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.soldier-hair {
+  fill: var(--hair);
+}
+
+.soldier-skin {
+  fill: var(--skin);
+}
+
+.soldier-ink {
+  fill: var(--ink);
+}
+
+.soldier-white {
+  fill: #ffffff;
+}
+
+.soldier-cheeks {
+  fill: #dda48c;
+}
+
+.soldier-mouth {
+  fill: #5a2b46;
+}
+
+.soldier-gold {
+  fill: var(--gold);
+}
+
+.soldier-cloth {
+  fill: var(--hat);
+}
+
+.soldier-line,
+.soldier-gap,
+.soldier-letter,
+.soldier-snore {
+  fill: none;
+}
+
+.soldier-line {
+  stroke: var(--ink);
+}
+
+.soldier .soldier-gap {
+  stroke: var(--skin);
+  stroke-width: 4;
+  stroke-linecap: butt;
+}
+
+.soldier-letter {
+  stroke: var(--letter);
+  stroke-width: 22;
+}
+
+.soldier-snore {
+  stroke: var(--hat);
+  stroke-width: 7;
+}
+
+.soldier-head {
+  transform-origin: 256px 470px;
+}
+
+.soldier-hat {
+  transform-origin: 256px 236px;
+}
+
+.soldier-eyes {
+  transform-origin: 256px 292px;
+}
+
+[data-mood="working"] .soldier-eyes {
+  animation: soldier-blink 3.6s ease-in-out infinite;
+}
+
+[data-mood="working"] .soldier-jaw {
+  animation: soldier-chew 0.9s ease-in-out infinite;
+}
+
+[data-mood="working"] .soldier-hat {
+  animation: soldier-bob 0.9s ease-in-out infinite;
+}
+
+[data-mood="succeeded"] .soldier-pupils {
+  transform: translateY(-4px);
+}
+
+[data-mood="succeeded"] .soldier-head {
+  animation: soldier-hop 2.4s ease-in-out;
+}
+
+[data-mood="succeeded"] .soldier-hat {
+  animation: soldier-toss 2.4s ease-in-out;
+}
+
+[data-mood="failed"] .soldier-jaw {
+  transform: translateY(24px);
+  animation: soldier-gasp 2.8s ease-in-out;
+}
+
+[data-mood="failed"] .soldier-head {
+  animation: soldier-shiver 2.8s ease-in-out;
+}
+
+[data-mood="failed"] .soldier-hat {
+  animation: soldier-startle 2.8s ease-in-out;
+}
+
+[data-mood="asleep"] .soldier-pupils {
+  transform: translateY(8px);
+}
+
+[data-mood="asleep"] .soldier-head {
+  animation: soldier-nod 3.6s ease-in-out infinite;
+}
+
+[data-mood="asleep"] .soldier-jaw {
+  animation: soldier-breathe 3.6s ease-in-out infinite;
+}
+
+.soldier-snore {
+  animation: soldier-snore 3.6s ease-in-out infinite;
+}
+
+.soldier-snore.late {
+  animation-delay: 0.9s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .soldier * {
+    animation: none !important;
+  }
+}
+
+@keyframes soldier-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+
+  96% {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes soldier-chew {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(24px);
+  }
+}
+
+@keyframes soldier-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes soldier-hop {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+
+  8% {
+    transform: translateY(0) scale(1.05, 0.94);
+  }
+
+  22% {
+    transform: translateY(-34px) scale(0.98, 1.03);
+  }
+
+  36% {
+    transform: translateY(0) scale(1.04, 0.96);
+  }
+
+  44% {
+    transform: translateY(-8px) scale(1);
+  }
+
+  52% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes soldier-toss {
+  0%,
+  10%,
+  42%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+
+  26% {
+    transform: translateY(-30px) rotate(-7deg);
+  }
+}
+
+@keyframes soldier-gasp {
+  0%,
+  100% {
+    transform: translateY(24px);
+  }
+
+  5%,
+  30% {
+    transform: translateY(34px);
+  }
+
+  40% {
+    transform: translateY(24px);
+  }
+}
+
+@keyframes soldier-shiver {
+  0%,
+  30%,
+  100% {
+    transform: translateX(0);
+  }
+
+  4%,
+  12%,
+  20% {
+    transform: translateX(-8px);
+  }
+
+  8%,
+  16%,
+  24% {
+    transform: translateX(8px);
+  }
+}
+
+@keyframes soldier-startle {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  5%,
+  30% {
+    transform: translateY(-20px);
+  }
+
+  40% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes soldier-nod {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+
+  50% {
+    transform: rotate(3deg) translateY(6px);
+  }
+}
+
+@keyframes soldier-breathe {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(9px);
+  }
+}
+
+@keyframes soldier-snore {
+  0% {
+    transform: translate(0, 14px);
+    opacity: 0;
+  }
+
+  30%,
+  70% {
+    opacity: 1;
+  }
+
+  100% {
+    transform: translate(10px, -20px);
+    opacity: 0;
+  }
+}
