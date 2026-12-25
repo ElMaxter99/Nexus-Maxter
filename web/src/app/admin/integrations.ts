@@ -9,10 +9,8 @@ import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 
 const integrations = [
-  { ...providers.github, detail: 'App instalable', provider: 'github' },
-  { ...providers.vercel, detail: 'Inicio de sesión', provider: 'vercel' },
-  { ...providers.render, detail: 'Clave de cada usuario', provider: undefined },
-  { ...providers.npm, detail: 'Datos públicos', provider: undefined },
+  { ...providers.github, detail: 'App de Nexus', provider: 'github' },
+  { ...providers.vercel, detail: 'Integración de Nexus', provider: 'vercel' },
 ];
 
 @Component({
@@ -20,39 +18,28 @@ const integrations = [
   template: `
     <nx-page heading="Integraciones">
       @if (rows(); as all) {
-        <ul class="list">
-          @for (row of all; track row.name) {
+        <ul class="list settings-list">
+          @for (row of all; track row.provider) {
             <li>
-              @if (row.provider) {
-                <a class="row" [routerLink]="['/integrations', row.provider]">
-                  <span class="tile"><nx-icon [name]="row.icon" [size]="19" /></span>
-                  <span class="lines">
-                    <span class="label-main">{{ row.name }}</span>
-                    <span class="label-sub">{{ row.detail }}</span>
-                  </span>
-                  <nx-badge [kind]="row.active ? 'ok' : 'wait'">
-                    {{ row.active ? 'Activa' : 'Pendiente' }}
-                  </nx-badge>
-                  <nx-icon class="chevron" name="chevron" [size]="18" />
-                </a>
-              } @else {
-                <div class="row">
-                  <span class="tile"><nx-icon [name]="row.icon" [size]="19" /></span>
-                  <span class="lines">
-                    <span class="label-main">{{ row.name }}</span>
-                    <span class="label-sub">{{ row.detail }}</span>
-                  </span>
-                  <nx-badge kind="ok">Activa</nx-badge>
-                </div>
-              }
+              <a class="row" [routerLink]="['/integrations', row.provider]">
+                <span class="tile"><nx-icon [name]="row.icon" [size]="19" /></span>
+                <span class="lines">
+                  <span class="label-main">{{ row.name }}</span>
+                  <span class="label-sub">{{ row.detail }}</span>
+                </span>
+                <nx-badge [kind]="row.active ? 'ok' : 'wait'">
+                  {{ row.active ? 'Activa' : 'Pendiente' }}
+                </nx-badge>
+                <nx-icon class="chevron" name="chevron" [size]="18" />
+              </a>
             </li>
           }
         </ul>
       } @else if (stored.failure()) {
         <nx-load-error text="No se han podido cargar" (retry)="stored.load()" />
       } @else {
-        <ul class="list" aria-busy="true">
-          @for (row of [1, 2, 3, 4]; track row) {
+        <ul class="list settings-list" aria-busy="true">
+          @for (row of [1, 2]; track row) {
             <li class="row">
               <span class="skeleton tile"></span>
               <span class="lines stack tight">
