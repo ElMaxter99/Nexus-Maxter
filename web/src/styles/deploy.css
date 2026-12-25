@@ -499,8 +499,7 @@ mark {
   }
 
   .run-version {
-    flex: none;
-    max-width: 70%;
+    flex: 0 1 auto;
     display: flex;
     align-items: baseline;
     gap: 12px;
