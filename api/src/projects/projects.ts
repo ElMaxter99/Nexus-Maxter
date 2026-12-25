@@ -211,7 +211,8 @@ export async function changeProject(
   { name }: z.infer<typeof projectChanges>,
 ) {
   const all = await listProjects(database, userId);
-  if (!all.some((project) => project.id === id)) throw new Problem('notFound');
+  const current = all.find((project) => project.id === id);
+  if (!current) throw new Problem('notFound');
   if (all.some((project) => project.id !== id && sameName(project.name, name))) {
     throw new Problem('nameTaken');
   }
@@ -219,6 +220,7 @@ export async function changeProject(
     .update(projects)
     .set({ name })
     .where(and(eq(projects.userId, userId), eq(projects.id, id)));
+  return { previousName: current.name };
 }
 
 export async function removeProject(services: Services, userId: string, id: string) {
@@ -228,6 +230,7 @@ export async function removeProject(services: Services, userId: string, id: stri
   await services.database
     .delete(projects)
     .where(and(eq(projects.userId, userId), eq(projects.id, id)));
+  return { name: project.name };
 }
 
 export async function changeComponent(
@@ -270,7 +273,7 @@ export async function changeComponent(
         ),
       );
   }
-  return { deploysChanged: changed.length > 0 };
+  return { deploysChanged: changed.length > 0, previousName: component.name };
 }
 
 export async function removeComponent(services: Services, userId: string, id: string) {
@@ -280,6 +283,7 @@ export async function removeComponent(services: Services, userId: string, id: st
   await services.database
     .delete(components)
     .where(and(eq(components.userId, userId), eq(components.id, id)));
+  return { name: component.name };
 }
 
 export async function addComponents(
@@ -321,7 +325,10 @@ export async function addComponents(
       ),
     );
   }
-  return added.map(({ component: { id, name } }) => ({ id, name }));
+  return {
+    project: project.name,
+    added: added.map(({ component: { id, name } }) => ({ id, name })),
+  };
 }
 
 export async function listPendingCommits(services: Services, userId: string, id: string) {

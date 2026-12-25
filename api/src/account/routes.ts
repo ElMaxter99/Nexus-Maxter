@@ -1,6 +1,6 @@
-import { type Context, Hono } from 'hono';
+import { Hono } from 'hono';
 import { z } from 'zod';
-import { guess } from '../auth/attempts';
+import { guess, type Visitor } from '../auth/attempts';
 import { mailCode } from '../auth/codes';
 import {
   countPasskeys,
@@ -14,6 +14,7 @@ import {
 } from '../auth/passkeys';
 import { findPassword, matchesPassword, savePassword } from '../auth/passwords';
 import { approvePhoneAccess, rejectPhoneAccess, scanPhoneAccess } from '../auth/phone-access';
+import { appActivated, emailChosen } from '../auth/routes';
 import {
   activateApp,
   availableMethods,
@@ -45,17 +46,22 @@ import {
   secondFactorAnswer,
   sessionsToClose,
 } from '../http/request';
-import { describeClient, requireStage, type SessionVariables } from '../http/session';
+import {
+  describeClient,
+  describeVisitor,
+  recordAction,
+  requireStage,
+  type SessionVariables,
+} from '../http/session';
 import type { Services } from '../services';
 
 export function accountRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
-  const addressOf = (context: Context) => services.clientOf(context).address;
-  const checkPassword = async (userId: string, proof: string, address: string) => {
+  const checkPassword = async (userId: string, proof: string, visitor: Visitor) => {
     const current = await findPassword(services, userId);
     await guess(
       services,
-      { account: userId, kind: 'password', address },
+      { account: userId, userId, kind: 'password', visitor },
       'invalidCredentials',
       () => matchesPassword(services, current, proof),
     );
@@ -104,22 +110,31 @@ export function accountRoutes(services: Services) {
     if (body.method === 'passkey') {
       await finishPasskeyConfirmation(services, userId, body.answer);
     } else {
-      await checkPassword(userId, body.proof, addressOf(context));
+      await checkPassword(userId, body.proof, describeVisitor(services, context));
     }
     const closed = body.sessionId
       ? Number(await closeSession(services, userId, body.sessionId))
       : await closeSessions(services, userId, id);
+    await recordAction(services, context, {
+      action: 'sessions',
+      summary: closed === 1 ? '1 sesión cerrada' : `${closed} sesiones cerradas`,
+    });
     return context.json({ closed });
   });
 
   routes.put('/password', async (context) => {
     const { userId, id } = context.get('session');
     const body = await readBody(context, z.object({ currentProof: proof, password: newPassword }));
-    const current = await checkPassword(userId, body.currentProof, addressOf(context));
+    const current = await checkPassword(
+      userId,
+      body.currentProof,
+      describeVisitor(services, context),
+    );
     await savePassword(services, userId, body.password, {
       resetByEmail: current?.resetByEmail ?? false,
     });
     await closeSessions(services, userId, id);
+    await recordAction(services, context, { action: 'password', summary: 'Contraseña cambiada' });
     return context.body(null, 204);
   });
 
@@ -135,7 +150,7 @@ export function accountRoutes(services: Services) {
   routes.post('/confirmation', async (context) => {
     const session = context.get('session');
     const answer = await readBody(context, secondFactorAnswer);
-    await checkSecondFactor(services, session, answer, addressOf(context));
+    await checkSecondFactor(services, session, answer, describeVisitor(services, context));
     await markVerified(services, session);
     return context.body(null, 204);
   });
@@ -156,7 +171,12 @@ export function accountRoutes(services: Services) {
     const session = context.get('session');
     requireRecent(services, session);
     if (session.user.secondFactor !== 'app') throw new Problem('forbidden');
-    return context.json({ recoveryCodes: await replaceRecoveryCodes(services, session.userId) });
+    const recoveryCodes = await replaceRecoveryCodes(services, session.userId);
+    await recordAction(services, context, {
+      action: 'secondFactor',
+      summary: 'Códigos de recuperación renovados',
+    });
+    return context.json({ recoveryCodes });
   });
 
   routes.post('/second-factor/app', async (context) => {
@@ -172,6 +192,7 @@ export function accountRoutes(services: Services) {
     const recoveryCodes = await activateApp(services, session.userId, code);
     if (!recoveryCodes) throw new Problem('invalidCode');
     await closeSessions(services, session.userId, session.id);
+    await recordAction(services, context, appActivated);
     return context.json({ recoveryCodes });
   });
 
@@ -180,6 +201,7 @@ export function accountRoutes(services: Services) {
     requireRecent(services, session);
     await useEmail(services, session.user);
     await closeSessions(services, session.userId, session.id);
+    await recordAction(services, context, emailChosen);
     return context.body(null, 204);
   });
 
@@ -198,30 +220,39 @@ export function accountRoutes(services: Services) {
     requireRecent(services, session);
     const answer = await readBody(context, newPasskey);
     const { device } = describeClient(services, context);
-    return context.json(
-      await finishPasskeyRegistration(services, session.userId, answer, device),
-      201,
-    );
+    const passkey = await finishPasskeyRegistration(services, session.userId, answer, device);
+    await recordAction(services, context, {
+      action: 'passkey',
+      summary: `Passkey añadida: ${passkey.name}`,
+    });
+    return context.json(passkey, 201);
   });
 
   routes.put('/passkeys/:id', async (context) => {
     const { name } = await readBody(context, z.object({ name: passkeyName }));
     await renamePasskey(services, context.get('session').userId, context.req.param('id'), name);
+    await recordAction(services, context, {
+      action: 'passkey',
+      summary: `Passkey renombrada: ${name}`,
+    });
     return context.body(null, 204);
   });
 
   routes.delete('/passkeys/:id', async (context) => {
     const session = context.get('session');
     requireRecent(services, session);
-    await removePasskey(services, session.userId, context.req.param('id'));
+    const { name } = await removePasskey(services, session.userId, context.req.param('id'));
+    await recordAction(services, context, {
+      action: 'passkey',
+      summary: `Passkey eliminada: ${name}`,
+    });
     return context.body(null, 204);
   });
 
   routes.post('/phone-access/scan', async (context) => {
     const { code } = await readBody(context, accessCode);
-    return context.json(
-      await scanPhoneAccess(services, context.get('session').id, code, addressOf(context)),
-    );
+    const { address } = services.clientOf(context);
+    return context.json(await scanPhoneAccess(services, context.get('session').id, code, address));
   });
 
   routes.post('/phone-access/approve', async (context) => {

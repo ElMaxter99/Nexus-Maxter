@@ -1,7 +1,7 @@
 import { localDate, TIME_ZONE } from '../domain/calendar';
 import type { Blocker, EnvironmentName } from '../domain/rules';
 
-export type Message = { subject: string; text: string; html: string };
+export type Message = { subject: string; text: string; html: string; preview: Preview };
 
 export type LogLine = { text: string; failed: boolean };
 type AlertBase = {
@@ -30,6 +30,12 @@ type Content = {
   log?: LogLine[];
   button?: { label: string; url: string };
   footnote?: string;
+};
+
+/** What a mail said, without the code it may have carried. */
+export type Preview = Pick<Content, 'title' | 'label' | 'rows' | 'log'> & {
+  hidesCode: boolean;
+  button?: string;
 };
 
 const FONT = "'Instrument Sans',system-ui,-apple-system,'Segoe UI',sans-serif";
@@ -195,7 +201,15 @@ ${blocks.map((block) => `<div style="padding:11px 0">${block}</div>`).join('\n')
 </td></tr></table>
 </body>
 </html>`;
-  return { subject: prefix ? `${prefix} · ${title}` : title, text, html };
+  const preview = {
+    title,
+    ...(label && { label }),
+    rows,
+    log,
+    hidesCode: Boolean(code),
+    ...(button && { button: button.label }),
+  };
+  return { subject: prefix ? `${prefix} · ${title}` : title, text, html, preview };
 }
 
 function headerWithBadge(label: Label) {

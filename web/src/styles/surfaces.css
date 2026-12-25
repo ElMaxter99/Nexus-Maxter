@@ -769,6 +769,27 @@ a.card.project:hover {
   gap: 14px;
 }
 
+.sheet-column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.card.line-link {
+  min-height: 56px;
+  padding: 0 16px;
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color var(--fast);
+}
+
+.card.line-link:hover {
+  border-color: var(--accent);
+}
+
 .checkbox-target {
   width: 44px;
   height: 44px;

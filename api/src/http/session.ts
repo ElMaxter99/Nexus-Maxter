@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { createMiddleware } from 'hono/factory';
+import { type ActivityEntry, recordActivity } from '../audit/activity';
 import { deviceName } from '../auth/client';
 import {
   closeSession,
@@ -51,13 +52,15 @@ export async function startSession(
   stage: Stage,
   firstFactor: FirstFactor,
 ) {
-  const { token, expiresAt } = await openSession(
-    services,
-    userId,
-    stage,
-    firstFactor,
-    describeClient(services, context),
-  );
+  const client = describeClient(services, context);
+  const { token, expiresAt } = await openSession(services, userId, stage, firstFactor, client);
+  if (stage === 'active') {
+    await recordActivity(
+      services,
+      { userId, ...client },
+      { action: 'signIn', summary: 'Ha entrado' },
+    );
+  }
   setCookie(context, COOKIE, token, {
     path: '/',
     secure: true,
@@ -87,3 +90,21 @@ export function describeClient(services: Services, context: Context) {
     place: services.clientOf(context).place,
   };
 }
+
+export function describeVisitor(services: Services, context: Context) {
+  return {
+    ...describeClient(services, context),
+    address: services.clientOf(context).address,
+  };
+}
+
+export const actorOf = (services: Services, context: Context<SessionVariables>) => ({
+  userId: context.get('session').userId,
+  ...describeClient(services, context),
+});
+
+export const recordAction = (
+  services: Services,
+  context: Context<SessionVariables>,
+  entry: ActivityEntry,
+) => recordActivity(services, actorOf(services, context), entry);

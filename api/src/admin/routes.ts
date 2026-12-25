@@ -2,10 +2,11 @@ import { type Context, Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { z } from 'zod';
 import { requireRecent } from '../account/routes';
+import { auditRoutes } from '../audit/routes';
 import { integrationProviders, userRoles } from '../db/schema';
 import { Problem } from '../http/problem';
 import { newPassword, readBody } from '../http/request';
-import { requireStage, type SessionVariables } from '../http/session';
+import { recordAction, requireStage, type SessionVariables } from '../http/session';
 import {
   integrationRequests,
   listIntegrations,
@@ -16,6 +17,7 @@ import {
 import { testMessage } from '../mail/messages';
 import { mailRequest, publicMailSettings, saveMailSettings, sendTest } from '../mail/settings';
 import type { Services } from '../services';
+import { describeIntegrationChange, describeMailChange } from './changes';
 import {
   closeUserSessions,
   disableUser,
@@ -67,25 +69,43 @@ export function adminRoutes(services: Services) {
     return getUser(services, id);
   }
 
+  const recordUserAction = (
+    context: Context<SessionVariables>,
+    summary: string,
+    action: 'user' | 'userPassword' = 'user',
+  ) => recordAction(services, context, { action, summary });
+
   routes.get('/users', async (context) => context.json(await listUsers(services)));
 
-  routes.post('/users', async (context) =>
-    context.json(await inviteUser(services, await readBody(context, invitation)), 201),
-  );
+  routes.post('/users', async (context) => {
+    const user = await inviteUser(services, await readBody(context, invitation));
+    await recordUserAction(context, `Usuario ${user.username} invitado`);
+    return context.json(user, 201);
+  });
 
   routes.get('/users/:id', async (context) =>
     context.json(await getVisibleUser(services, context.req.param('id'))),
   );
 
   const actions = {
-    'reset-second-factor': resetSecondFactor,
-    disable: disableUser,
-    enable: enableUser,
+    'reset-second-factor': {
+      run: resetSecondFactor,
+      summary: (username: string) => `Segundo factor de ${username} quitado`,
+    },
+    disable: {
+      run: disableUser,
+      summary: (username: string) => `Usuario ${username} suspendido`,
+    },
+    enable: {
+      run: enableUser,
+      summary: (username: string) => `Usuario ${username} reactivado`,
+    },
   };
-  for (const [name, action] of Object.entries(actions)) {
+  for (const [name, { run, summary }] of Object.entries(actions)) {
     routes.post(`/users/:id/${name}`, async (context) => {
       const user = await otherUser(context, context.req.param('id') ?? '');
-      await action(services, user);
+      await run(services, user);
+      await recordUserAction(context, summary(user.username));
       return context.json(await getVisibleUser(services, user.id));
     });
   }
@@ -98,13 +118,23 @@ export function adminRoutes(services: Services) {
   routes.post('/users/:id/sessions/close', async (context) => {
     const { sessionId } = await readBody(context, z.object({ sessionId: z.uuid().optional() }));
     const user = await otherUser(context, context.req.param('id'));
-    return context.json({ closed: await closeUserSessions(services, user, sessionId) });
+    const closed = await closeUserSessions(services, user, sessionId);
+    await recordUserAction(
+      context,
+      `${sessionId ? 'Sesión' : 'Sesiones'} de ${user.username} ${sessionId ? 'cerrada' : 'cerradas'}`,
+    );
+    return context.json({ closed });
   });
 
   routes.post('/users/:id/password/mail', async (context) => {
     const options = await readBody(context, z.object({ closeSessions: z.boolean() }));
     const user = await otherUser(context, context.req.param('id'));
     await mailPassword(services, user, options);
+    await recordUserAction(
+      context,
+      `Correo de contraseña enviado a ${user.username}`,
+      'userPassword',
+    );
     return context.json(await getVisibleUser(services, user.id));
   });
 
@@ -112,6 +142,8 @@ export function adminRoutes(services: Services) {
     const { password, ...options } = await readBody(context, chosenPassword);
     const user = await otherUser(context, context.req.param('id'));
     await setPassword(services, user, password, options);
+    const kind = options.mustChange ? 'Contraseña temporal generada' : 'Contraseña generada';
+    await recordUserAction(context, `${kind} para ${user.username}`, 'userPassword');
     return context.json(await getVisibleUser(services, user.id));
   });
 
@@ -119,20 +151,30 @@ export function adminRoutes(services: Services) {
     const { required } = await readBody(context, z.object({ required: z.boolean() }));
     const user = await otherUser(context, context.req.param('id'));
     await requirePasswordChange(services, user, required);
+    await recordUserAction(
+      context,
+      `Cambio de contraseña ${required ? 'exigido a' : 'retirado a'} ${user.username}`,
+      'userPassword',
+    );
     return context.json(await getVisibleUser(services, user.id));
   });
 
   routes.get('/mail', async (context) => context.json(await publicMailSettings(services)));
 
   routes.put('/mail', async (context) => {
-    await saveMailSettings(services, await readBody(context, mailRequest));
-    return context.json(await publicMailSettings(services));
+    const request = await readBody(context, mailRequest);
+    const before = await publicMailSettings(services);
+    await saveMailSettings(services, request);
+    const after = await publicMailSettings(services);
+    await recordAction(services, context, describeMailChange(before, after));
+    return context.json(after);
   });
 
   routes.post('/mail/test', async (context) => {
     const request = await readBody(context, mailRequest);
-    const recipient = context.get('session').user.email ?? request.sender;
-    await sendTest(services, request, recipient, testMessage());
+    const { userId, user } = context.get('session');
+    const to = user.email ?? request.sender;
+    await sendTest(services, request, { userId, to }, testMessage());
     return context.body(null, 204);
   });
 
@@ -145,8 +187,12 @@ export function adminRoutes(services: Services) {
     routes.get(path, async (context) => context.json(await publicIntegration(services, provider)));
 
     routes.put(path, async (context) => {
-      await saveIntegration(services, await readRequest(context));
-      return context.json(await publicIntegration(services, provider));
+      const request = await readRequest(context);
+      const before = await publicIntegration(services, provider);
+      await saveIntegration(services, request);
+      const after = await publicIntegration(services, provider);
+      await recordAction(services, context, describeIntegrationChange(provider, before, after));
+      return context.json(after);
     });
 
     routes.post(`${path}/test`, async (context) => {
@@ -154,6 +200,8 @@ export function adminRoutes(services: Services) {
       return context.body(null, 204);
     });
   }
+
+  routes.route('/audit', auditRoutes(services));
 
   return routes;
 }

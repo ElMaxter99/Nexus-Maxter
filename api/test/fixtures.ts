@@ -1,5 +1,6 @@
 import type { Database } from '../src/db/database';
 import {
+  activity,
   attempts,
   components,
   connections,
@@ -7,6 +8,7 @@ import {
   environments,
   operations,
   projects,
+  sentMails,
   sessions,
   users,
 } from '../src/db/schema';
@@ -96,4 +98,23 @@ export async function seedActivity(database: Database, userId: string) {
     expiresAt: createdAt,
   });
   await database.insert(attempts).values({ key: 'mail', count: 1, resetsAt: createdAt });
+  await database.insert(sentMails).values({
+    id: 'mail-1',
+    userId,
+    recipient: `${userId}@example.com`,
+    kind: 'code',
+    subject: title,
+    status: 'failed',
+    attempts: [{ at: createdAt.toISOString(), reason: 'quota' }],
+    createdAt,
+  });
+  await database.insert(activity).values({
+    id: 'activity-1',
+    action: 'signIn',
+    area: 'access',
+    summary: title,
+    status: 'succeeded',
+    change: { before: null, after: title },
+    createdAt,
+  });
 }

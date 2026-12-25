@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { repositoryName } from '../connections/access';
 import { readBody } from '../http/request';
 import {
+  recordAction,
   requireRecentIdentity,
   requireRole,
   requireStage,
@@ -45,12 +46,26 @@ export function setupRoutes(services: Services) {
 
   routes.post('/branch', recent, async (context) => {
     const request = await readBody(context, setupRequest);
-    return context.json(await createSetupBranch(services, context.get('session').userId, request));
+    const created = await createSetupBranch(services, context.get('session').userId, request);
+    if (created.branch) {
+      await recordAction(services, context, {
+        action: 'project',
+        summary: `Rama de configuración creada en ${request.repository}`,
+      });
+    }
+    return context.json(created);
   });
 
   routes.post('/pull-request', recent, async (context) => {
     const request = await readBody(context, setupRequest);
-    return context.json(await openSetup(services, context.get('session').userId, request));
+    const opened = await openSetup(services, context.get('session').userId, request);
+    if (opened.pullRequest) {
+      await recordAction(services, context, {
+        action: 'project',
+        summary: `PR de configuración abierta en ${request.repository}`,
+      });
+    }
+    return context.json(opened);
   });
 
   routes.post('/secrets/key', async (context) => {
@@ -61,6 +76,10 @@ export function setupRoutes(services: Services) {
   routes.put('/secrets', recent, async (context) => {
     const request = await readBody(context, secretValue);
     await storeSecret(services, context.get('session').userId, request);
+    await recordAction(services, context, {
+      action: 'project',
+      summary: `Secreto ${request.name} guardado en ${request.repository}`,
+    });
     return context.body(null, 204);
   });
 

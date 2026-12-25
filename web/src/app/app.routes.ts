@@ -244,6 +244,29 @@ export const routes: Routes = [
         loadComponent: () => import('./admin/mail').then((file) => file.Mail),
       },
       {
+        path: 'audit',
+        title: 'Auditoría',
+        canActivate: [inStage('active', 'superadmin')],
+        children: [
+          {
+            path: '',
+            loadComponent: () => import('./audit/mails').then((file) => file.AuditMails),
+          },
+          {
+            path: 'mails/:id',
+            loadComponent: () => import('./audit/mail').then((file) => file.AuditMail),
+          },
+          {
+            path: 'activity',
+            loadComponent: () => import('./audit/activity').then((file) => file.AuditActivity),
+          },
+          {
+            path: 'activity/:id',
+            loadComponent: () => import('./audit/action').then((file) => file.AuditAction),
+          },
+        ],
+      },
+      {
         path: 'integrations',
         canActivate: [inStage('active', 'superadmin')],
         children: [

@@ -1,8 +1,10 @@
 import { eq, lte, sql } from 'drizzle-orm';
+import { recordActivity } from '../audit/activity';
 import { attempts } from '../db/schema';
 import { Problem } from '../http/problem';
 import type { Services } from '../services';
 import { addressRange } from './client';
+import type { Device } from './sessions';
 
 export type Limit = { max: number; minutes: number };
 
@@ -15,6 +17,7 @@ export const limits = {
   passkeyFromAddress: { max: 60, minutes: 15 },
   phoneAccessFromAddress: { max: 60, minutes: 15 },
   mail: { max: 5, minutes: 60 },
+  mailRetry: { max: 1, minutes: 1 },
   mailFromAddress: { max: 20, minutes: 60 },
 } satisfies Record<string, Limit>;
 
@@ -44,26 +47,45 @@ export async function countAttempt(
   return { left: limit.max - row.count };
 }
 
+export type Visitor = Device & { address: string };
 export type Guess = {
+  /** What is limited: the user, or whatever was typed when nobody has that name. */
   account: string;
+  userId: string | undefined;
   kind: 'password' | 'code' | 'secondFactor';
-  address: string;
+  visitor: Visitor;
+};
+
+const wrongAnswers: Record<Guess['kind'], string> = {
+  password: 'Contraseña incorrecta',
+  code: 'Código incorrecto',
+  secondFactor: 'Código incorrecto',
 };
 
 export async function guess<Result>(
   services: Services,
-  { account, kind, address }: Guess,
+  { account, userId, kind, visitor }: Guess,
   failure: 'invalidCredentials' | 'invalidCode',
   check: () => Promise<Result | null | undefined | false>,
 ): Promise<Result> {
-  const range = addressRange(address);
+  const range = addressRange(visitor.address);
   const key = `${kind}:${account}:${range}`;
   await countAttempt(services, `address:${range}`, limits.address);
   const { left } = await countAttempt(services, key, limits.account);
   await countAttempt(services, `${kind}:${account}`, limits[`${kind}FromAnywhere`]);
   const result = await check();
-  if (result === null || result === undefined || result === false)
+  if (result === null || result === undefined || result === false) {
+    if (userId) {
+      const { device, place } = visitor;
+      const actor = { userId, device, place };
+      await recordActivity(services, actor, {
+        action: 'signIn',
+        summary: wrongAnswers[kind],
+        failed: true,
+      });
+    }
     throw new Problem(failure, { attemptsLeft: left });
+  }
   await forgetAttempts(services, key);
   return result;
 }

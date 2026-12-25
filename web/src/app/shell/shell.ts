@@ -33,6 +33,7 @@ const destinations: Record<'user' | 'superadmin', Destination[]> = {
     { path: '/users', label: 'Usuarios', icon: 'users' },
     { path: '/integrations', label: 'Integraciones', icon: 'external' },
     { path: '/mail', label: 'Correo', icon: 'mail' },
+    { path: '/audit', label: 'Auditoría', icon: 'audit' },
     { path: '/account', label: 'Cuenta', icon: 'user' },
   ],
 };
