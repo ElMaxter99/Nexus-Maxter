@@ -5,6 +5,7 @@ import { Passkeys } from '../core/passkeys';
 import { Passwords } from '../core/password';
 import { SessionStore } from '../core/session';
 import { problemText } from '../core/text';
+import { version } from '../core/version';
 import { Field } from '../ui/field';
 import { Icon } from '../ui/icon';
 import { Note } from '../ui/note';
@@ -16,7 +17,7 @@ import { Gate } from './gate';
 @Component({
   imports: [Field, Gate, Icon, Note, RouterLink, SubmitButton],
   template: `
-    <nx-gate heading="Nexus">
+    <nx-gate heading="Nexus" [version]="version">
       <form (submit)="$event.preventDefault(); signIn()">
         <div class="stack">
           @if (notice(); as notice) {
@@ -81,6 +82,7 @@ import { Gate } from './gate';
   `,
 })
 export class Login {
+  protected readonly version = version;
   private readonly api = inject(Api);
   private readonly passwords = inject(Passwords);
   protected readonly session = inject(SessionStore);
