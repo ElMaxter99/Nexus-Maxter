@@ -5,6 +5,7 @@ import { Api } from '../core/api';
 import { SessionStore } from '../core/session';
 import { displayName, plural } from '../core/text';
 import { ThemeStore, themes } from '../core/theme';
+import { Brand } from '../shell/brand';
 import { Page } from '../shell/page';
 import { Badge } from '../ui/badge';
 import { Icon } from '../ui/icon';
@@ -15,7 +16,7 @@ import { FirstSteps } from './first-steps';
 import { type Connection, providers } from './providers';
 
 @Component({
-  imports: [Badge, Icon, LoadError, MailAlerts, Page, RouterLink, Segments],
+  imports: [Badge, Brand, Icon, LoadError, MailAlerts, Page, RouterLink, Segments],
   template: `
     <nx-page heading="Ajustes">
       <div class="columns">
@@ -66,6 +67,7 @@ import { type Connection, providers } from './providers';
           />
         </div>
       </div>
+      <nx-brand class="page-brand" />
     </nx-page>
   `,
 })

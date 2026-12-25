@@ -55,7 +55,7 @@ Decide también la dirección. El comando usa la gratuita, `https://nexus.<subdo
 3. **Tus cuentas.** Entra con tu usuario de diario y conecta GitHub y el resto en *Conexiones*.
 4. **Primera comprobación.** Mira [la tarea de cada minuto](deployment.md#comprobar-la-tarea-de-cada-minuto) y [el límite de CPU](deployment.md#comprobar-el-límite-de-cpu).
 
-Las siguientes versiones se publican en *Actions → Desplegar Nexus → Run workflow*.
+Las siguientes versiones se publican en *Actions → Desplegar Nexus → Run workflow*. Antes de cada una, sube el número con `npm version patch --no-git-tag-version` en una PR: `patch` para arreglos, `minor` para novedades y `major` para cambios grandes. Nexus lo muestra bajo su nombre.
 
 ## Con la ayuda de un agente
 
