@@ -137,10 +137,13 @@ test('confirms who you are before adding libraries', async ({ nexus, page }) => 
   const added = 'POST /projects/p1/components';
   const api = await SetupApi.start(page, {
     'GET /connections': [{ provider: 'npm', account: 'acme' }],
-    'GET /connections/npm/packages': ['@acme/precios', '@acme/textos'],
+    'GET /connections/npm/packages': [
+      { account: 'acme', packages: ['@acme/precios', '@acme/textos'] },
+    ],
     [added]: unconfirmed({ id: 'c1' }),
   });
   await page.goto('/projects/p1/libraries/new');
+  await page.getByRole('checkbox', { name: 'Seleccionar todas' }).check();
   const add = page.getByRole('button', { name: 'Añadir 2' });
   await add.click();
   await expect(asking(page)).toBeVisible();

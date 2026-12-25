@@ -62,6 +62,7 @@ export type ComponentDetails = {
   name: string;
   target: Target;
   repository: string | null;
+  package?: string;
   state: State;
   approval: Approval | null;
   environments: Environment[];

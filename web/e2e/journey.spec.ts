@@ -179,12 +179,14 @@ test('a superadmin invites somebody, who connects everything and adds a componen
 
   await link(page, 'Añadir componente').click();
   await link(page, /Librerías npm/).click();
+  await page.getByRole('checkbox', { name: 'Seleccionar todas' }).check();
   await page.getByRole('checkbox', { name: /iconos/ }).uncheck();
   await button(page, 'Añadir 2').click();
   await expect(page.getByText('2 librerías añadidas')).toBeVisible();
   await link(page, 'Añadir componente').click();
   await link(page, /Librerías npm/).click();
-  await expect(button(page, 'Añadir 1')).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /^@/ })).toHaveCount(1);
+  await expect(page.getByRole('checkbox', { name: /iconos/ })).toBeVisible();
 });
 
 test('a version goes through PRE and its approval to PRO, and back', async ({ nexus, page }) => {

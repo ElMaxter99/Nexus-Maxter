@@ -391,7 +391,7 @@ nx-select-field,
     gap: 16px;
   }
 
-  .search {
+  .search:not(.wide) {
     width: 300px;
   }
 

@@ -293,6 +293,18 @@ export const routes: Routes = [
             loadComponent: () => import('./connections/settings').then((file) => file.Settings),
           },
           {
+            path: 'connections/npm',
+            title: 'Conexión',
+            loadComponent: () =>
+              import('./connections/npm-connection').then((file) => file.NpmConnection),
+          },
+          {
+            path: 'connections/npm/add',
+            title: 'Añadir cuenta',
+            loadComponent: () =>
+              import('./connections/add-npm-account').then((file) => file.AddNpmAccount),
+          },
+          {
             path: 'connections/:provider',
             title: 'Conexión',
             canMatch: [knownProvider],

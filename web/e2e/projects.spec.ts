@@ -103,6 +103,8 @@ test('adds libraries one by one and retries the one that fails', async ({ nexus,
   const { project } = await openShop(nexus, page);
   await page.goto(`/projects/${project}/libraries/new`);
   const add = button(page, 'Añadir');
+  await expect(add).toBeDisabled();
+  await page.getByRole('checkbox', { name: 'Seleccionar todas' }).check();
   await expect(add).toBeEnabled();
   await nexus.expectAccessible();
   await page.route(
