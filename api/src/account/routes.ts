@@ -94,13 +94,6 @@ export function accountRoutes(services: Services) {
     );
   });
 
-  routes.delete('/sessions/:id', async (context) => {
-    const { userId } = context.get('session');
-    const closed = await closeSession(services, userId, context.req.param('id'));
-    if (!closed) throw new Problem('notFound');
-    return context.body(null, 204);
-  });
-
   routes.post('/sessions/close', async (context) => {
     const { userId, id } = context.get('session');
     const body = await readBody(context, sessionsToClose);

@@ -374,7 +374,8 @@ describe('sessions', () => {
     expect(body).toHaveLength(2);
     const remote = body.find((session: { current: boolean }) => !session.current);
     expect(remote).toMatchObject({ device: 'iPhone, Safari', place: 'Málaga' });
-    expect((await browser.delete(`/account/sessions/${remote.id}`)).status).toBe(204);
+    const request = { method: 'password', proof: PROOF, sessionId: remote.id };
+    expect((await browser.post('/account/sessions/close', request)).body).toEqual({ closed: 1 });
     expect((await other.get('/account')).status).toBe(401);
     const abandoned = browser.copy();
     await browser.delete('/auth/session');

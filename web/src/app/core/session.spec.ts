@@ -79,7 +79,12 @@ describe('SessionStore', () => {
   it('goes to the login when it is over', async () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     vi.stubGlobal('fetch', async () => new Response(null, { status: 204 }));
-    await TestBed.inject(SessionStore).leave();
+    const store = TestBed.inject(SessionStore);
+    await store.leave();
     expect(navigate).toHaveBeenCalledWith('/login');
+    expect(store.endedElsewhere()).toBe(false);
+    await store.forget();
+    expect(navigate).toHaveBeenCalledTimes(2);
+    expect(store.endedElsewhere()).toBe(true);
   });
 });

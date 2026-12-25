@@ -21,6 +21,8 @@ import { Gate } from './gate';
         <div class="stack">
           @if (notice(); as notice) {
             <nx-note [kind]="notice.kind">{{ notice.text }}</nx-note>
+          } @else if (session.endedElsewhere()) {
+            <nx-note kind="wait" icon="warning">Se ha cerrado tu sesión</nx-note>
           }
           <nx-field
             label="Usuario o correo"
@@ -81,7 +83,7 @@ import { Gate } from './gate';
 export class Login {
   private readonly api = inject(Api);
   private readonly passwords = inject(Passwords);
-  private readonly session = inject(SessionStore);
+  protected readonly session = inject(SessionStore);
   protected readonly passkeys = inject(Passkeys);
   protected readonly attempt = new Attempt();
   protected readonly passkeyAttempt = new Attempt();

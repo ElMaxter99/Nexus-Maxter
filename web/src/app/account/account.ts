@@ -15,9 +15,20 @@ import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { Segments } from '../ui/segments';
 import type { AccountDetails, OpenSession } from './account-details';
+import { CloseSessions } from './close-sessions';
 
 @Component({
-  imports: [Badge, Dialog, Icon, LoadError, Page, RecoveryCodes, RouterLink, Segments],
+  imports: [
+    Badge,
+    CloseSessions,
+    Dialog,
+    Icon,
+    LoadError,
+    Page,
+    RecoveryCodes,
+    RouterLink,
+    Segments,
+  ],
   template: `
     @if (recoveryCodes(); as codes) {
       <nx-page heading="Códigos de recuperación" [form]="true" [task]="true">
@@ -95,7 +106,14 @@ import type { AccountDetails, OpenSession } from './account-details';
           </section>
           <div class="column">
             <section class="column">
-              <h2>Sesiones</h2>
+              <div class="column-head">
+                <h2>Sesiones</h2>
+                @if (sessions().length > 2) {
+                  <button class="button ghost" type="button" (click)="closing.set('others')">
+                    Cerrar las demás
+                  </button>
+                }
+              </div>
               <ul class="list">
                 @for (session of sessions(); track session.id) {
                   <li class="row">
@@ -113,8 +131,7 @@ import type { AccountDetails, OpenSession } from './account-details';
                         class="button ghost"
                         type="button"
                         [attr.aria-label]="'Cerrar ' + session.device"
-                        [disabled]="closing() === session.id"
-                        (click)="close(session)"
+                        (click)="closing.set(session)"
                       >
                         Cerrar
                       </button>
@@ -156,6 +173,15 @@ import type { AccountDetails, OpenSession } from './account-details';
       }
     </nx-page>
     }
+    @if (closing(); as target) {
+      <nx-close-sessions
+        [session]="target === 'others' ? undefined : target"
+        [others]="sessions().length - 1"
+        [hasPasskeys]="!!data.value()?.passkeys"
+        [whenClosed]="forgetClosed(target)"
+        (dismissed)="closing.set(null)"
+      />
+    }
     @if (askingForCodes()) {
       <nx-dialog label="Crear códigos nuevos" (closed)="askingForCodes.set(false)">
         <h2>¿Crear códigos nuevos?</h2>
@@ -179,7 +205,7 @@ export class Account {
   protected readonly displayName = displayName;
   protected readonly plural = plural;
   protected readonly admin = this.session.current()?.user.role === 'superadmin';
-  protected readonly closing = signal<string | null>(null);
+  protected readonly closing = signal<OpenSession | 'others' | null>(null);
   protected readonly leaving = signal(false);
   protected readonly askingForCodes = signal(false);
   protected readonly recoveryCodes = signal<string[] | undefined>(undefined);
@@ -208,7 +234,7 @@ export class Account {
   }
 
   protected isPhone(session: OpenSession) {
-    return /iPhone|Android/.test(session.device);
+    return /iPhone|iPad|Android/.test(session.device);
   }
 
   protected describe({ place, lastSeenAt, current }: OpenSession) {
@@ -216,24 +242,22 @@ export class Account {
     return place ? `${place} · ${when}` : when.charAt(0).toUpperCase() + when.slice(1);
   }
 
-  protected async close(session: OpenSession) {
-    this.closing.set(session.id);
-    try {
-      const result = await this.confirmation.guard(() =>
-        this.api.delete(`/account/sessions/${session.id}`),
-      );
-      if (result === cancelled) return;
-      const current = this.data.value();
-      if (current) {
-        const sessions = current.sessions.filter(({ id }) => id !== session.id);
-        this.data.set({ ...current, sessions });
+  protected forgetClosed(target: OpenSession | 'others') {
+    return (closed: number) => {
+      const account = this.data.value();
+      if (account) {
+        const sessions = account.sessions.filter(
+          ({ id, current }) => current || (target !== 'others' && id !== target.id),
+        );
+        this.data.set({ ...account, sessions });
       }
-      this.toasts.show(`Sesión de ${session.device.split(',')[0]} cerrada`);
-    } catch (error) {
-      this.toasts.show(problemText(error), 'bad');
-    } finally {
       this.closing.set(null);
-    }
+      this.toasts.show(
+        target === 'others'
+          ? plural(closed, 'sesión cerrada', 'sesiones cerradas')
+          : `Sesión de ${target.device.split(',')[0]} cerrada`,
+      );
+    };
   }
 
   protected async renewCodes() {

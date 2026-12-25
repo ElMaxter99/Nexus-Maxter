@@ -23,6 +23,7 @@ export class SessionStore {
 
   readonly current = this.state.asReadonly();
   readonly unreachable = signal(false);
+  readonly endedElsewhere = signal(false);
 
   load() {
     this.loading ??= this.read();
@@ -37,6 +38,7 @@ export class SessionStore {
   async enter() {
     const settingUp = this.current()?.stage === 'setup';
     const session = await this.refresh();
+    this.endedElsewhere.set(false);
     if (this.unreachable()) throw new ApiProblem('offline');
     const connecting = settingUp && session?.stage === 'active' && session.user.role === 'user';
     await this.router.navigateByUrl(connecting ? '/connections' : homeOf(session));
@@ -44,10 +46,13 @@ export class SessionStore {
 
   async leave() {
     await this.api.delete('/auth/session');
-    await this.forget();
+    this.clear();
+    await this.router.navigateByUrl('/login');
   }
 
+  /** The server no longer accepts the session, as when it is closed from another device. */
   async forget() {
+    this.endedElsewhere.set(true);
     this.clear();
     await this.router.navigateByUrl('/login');
   }
