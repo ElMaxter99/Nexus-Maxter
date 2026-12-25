@@ -192,6 +192,10 @@ export const connections = sqliteTable(
     provider: text('provider', { enum: providers }).notNull(),
     account: text('account').notNull(),
     encryptedCredential: text('encrypted_credential').notNull(),
+    expiryKnown: integer('expiry_known', { mode: 'boolean' }).notNull().default(false),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
+    checkedAt: integer('checked_at', { mode: 'timestamp_ms' }),
+    lostAccessAt: integer('lost_access_at', { mode: 'timestamp_ms' }),
     createdAt: createdAt(),
   },
   (table) => [
