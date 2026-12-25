@@ -2,7 +2,7 @@ import { and, eq, gt, lte } from 'drizzle-orm';
 import { type codePurposes, oneTimeCodes, users } from '../db/schema';
 import { Problem } from '../http/problem';
 import { codeMessage, invitationMessage, type Message, passwordMessage } from '../mail/messages';
-import { sendMail } from '../mail/settings';
+import { type Delivery, sendMail } from '../mail/settings';
 import { randomDigits } from '../security/random';
 import type { Services } from '../services';
 import { countAttempt, limits } from './attempts';
@@ -49,13 +49,13 @@ export async function mailCode(
   const age = services.now().getTime() - (current?.createdAt.getTime() ?? 0);
   if (current?.provesEmail && age < RESEND_SECONDS * 1000) return;
   await countAttempt(services, `mail:${purpose}:${user.id}`, limits.mail);
-  await deliver(services, user, purpose, CODE_MINUTES, (code, expiresAt) =>
+  await deliver(services, user, 'code', purpose, CODE_MINUTES, (code, expiresAt) =>
     codeMessage({ code, expiresAt, ...client }),
   );
 }
 
 export async function mailInvitation(services: Services, user: User) {
-  await deliver(services, user, 'access', INVITATION_MINUTES, (code, expiresAt) =>
+  await deliver(services, user, 'invitation', 'access', INVITATION_MINUTES, (code, expiresAt) =>
     invitationMessage({
       code,
       expiresAt,
@@ -66,7 +66,7 @@ export async function mailInvitation(services: Services, user: User) {
 }
 
 export async function mailPasswordReset(services: Services, user: User) {
-  await deliver(services, user, 'recovery', INVITATION_MINUTES, (code, expiresAt) =>
+  await deliver(services, user, 'password', 'recovery', INVITATION_MINUTES, (code, expiresAt) =>
     passwordMessage({
       code,
       expiresAt,
@@ -106,12 +106,13 @@ export async function purgeCodes({ database, now }: Services) {
 async function deliver(
   services: Services,
   user: User,
+  kind: Delivery['kind'],
   purpose: CodePurpose,
   minutes: number,
   message: (code: string, expiresAt: Date) => Message,
 ) {
   if (!user.email) throw new Problem('forbidden');
-  await sendMail(services, user.email, async () => {
+  await sendMail(services, { userId: user.id, to: user.email, kind }, async () => {
     const { code, expiresAt } = await createCode(services, user.id, purpose, {
       minutes,
       provesEmail: true,

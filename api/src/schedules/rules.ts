@@ -124,11 +124,12 @@ export async function updateRule(
 }
 
 export async function deleteRule({ database }: Services, userId: string, id: string) {
-  const deleted = await database
+  const [deleted] = await database
     .delete(rules)
     .where(and(eq(rules.userId, userId), eq(rules.id, id)))
     .returning();
-  if (deleted.length === 0) throw new Problem('notFound');
+  if (!deleted) throw new Problem('notFound');
+  return deleted;
 }
 
 async function requireComponents(

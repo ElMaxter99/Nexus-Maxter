@@ -1,4 +1,5 @@
 import { and, asc, eq, lte } from 'drizzle-orm';
+import { abandonMail } from '../audit/mails';
 import { alerts, users } from '../db/schema';
 import { type AlertContent, alertMessage } from '../mail/messages';
 import { sendMail } from '../mail/settings';
@@ -48,13 +49,25 @@ async function deliver(services: Services, alert: StoredAlert) {
   const { content } = claimed;
   const [user] = await services.database.select().from(users).where(eq(users.id, claimed.userId));
   const email = user?.status === 'active' && user.email;
-  if (!email) return finish(services, claimed);
+  if (!email) {
+    await abandonMail(services, claimed.userId, claimed.key);
+    return finish(services, claimed);
+  }
+  const minutes = RETRY_MINUTES[claimed.attempts - 1];
   try {
     const { origin, now } = services;
-    await sendMail(services, email, async () => alertMessage(content, { origin, now: now() }));
+    await sendMail(
+      services,
+      {
+        userId: claimed.userId,
+        to: email,
+        kind: 'alert',
+        alert: { key: claimed.key, content, willRetry: minutes !== undefined },
+      },
+      async () => alertMessage(content, { origin, now: now() }),
+    );
   } catch (error) {
     console.error('Alert not sent', error);
-    const minutes = RETRY_MINUTES[claimed.attempts - 1];
     if (minutes) return postpone(services, claimed, minutes);
   }
   await finish(services, claimed);

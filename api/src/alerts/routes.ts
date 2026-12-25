@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { countAttempt, limits } from '../auth/attempts';
 import { Problem } from '../http/problem';
 import { readBody } from '../http/request';
-import { requireRole, requireStage, type SessionVariables } from '../http/session';
+import { recordAction, requireRole, requireStage, type SessionVariables } from '../http/session';
 import { testMessage } from '../mail/messages';
 import { sendMail } from '../mail/settings';
 import type { Services } from '../services';
@@ -19,6 +19,10 @@ export function alertRoutes(services: Services) {
   routes.put('/', async (context) => {
     const preferences = await readBody(context, preferencesRequest);
     await savePreferences(services, context.get('session').userId, preferences);
+    await recordAction(services, context, {
+      action: 'alerts',
+      summary: 'Avisos por correo cambiados',
+    });
     return context.json(preferences);
   });
 
@@ -27,7 +31,9 @@ export function alertRoutes(services: Services) {
     const { email } = user;
     if (!email) throw new Problem('forbidden');
     await countAttempt(services, `alert-test:${user.id}`, limits.mail);
-    await sendMail(services, email, async () => testMessage());
+    await sendMail(services, { userId: user.id, to: email, kind: 'test' }, async () =>
+      testMessage(),
+    );
     return context.body(null, 204);
   });
 

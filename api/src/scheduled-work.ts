@@ -1,4 +1,6 @@
 import { deliverAlerts } from './alerts/outbox';
+import { purgeActivity } from './audit/activity';
+import { purgeMails } from './audit/mails';
 import { checkOldestConnection } from './connections/check';
 import { refreshRunning } from './operations/operations';
 import { refreshOldest } from './projects/refresh-oldest';
@@ -12,6 +14,7 @@ const tasks = {
   alerts: deliverAlerts,
   components: refreshOldest,
   connections: checkOldestConnection,
+  audit: purgeAudit,
 };
 
 export async function runScheduledWork(services: Services) {
@@ -22,4 +25,10 @@ export async function runScheduledWork(services: Services) {
       console.error(`Scheduled work failed: ${name}`, error);
     }
   }
+}
+
+async function purgeAudit(services: Services) {
+  if (services.now().getUTCMinutes() !== 0) return;
+  await purgeMails(services);
+  await purgeActivity(services);
 }

@@ -114,7 +114,7 @@ export function aroundFailure(log: LogLine[]): LogLine[] {
   return log.slice(Math.max(0, last - LINES_BEFORE), last + LINES_AFTER + 1);
 }
 
-async function labelOf({ database }: Services, component: Component) {
+export async function labelOf({ database }: Services, component: Component) {
   const [project] = await database
     .select({ name: projects.name })
     .from(projects)
@@ -135,7 +135,11 @@ async function activeVersion(
   });
 }
 
-async function versionsOf({ services, component, operation }: Task) {
+export async function versionsOf({
+  services,
+  component,
+  operation,
+}: Pick<Task, 'services' | 'component' | 'operation'>) {
   const [numbered] = await withNumbers(services, component, [operation]);
   return {
     version: versionLabel({ ...operation, number: numbered?.number }),

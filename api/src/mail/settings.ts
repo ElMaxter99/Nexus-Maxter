@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { mailSettings } from '../db/schema';
+import { recordMail } from '../audit/mails';
+import { type MailReason, type mailKinds, mailReasons, mailSettings } from '../db/schema';
 import { Problem } from '../http/problem';
 import type { Services } from '../services';
-import type { Message } from './messages';
+import type { AlertContent, Message } from './messages';
 import { sendByResend } from './resend';
 import { sendBySmtp } from './smtp';
 
@@ -25,6 +26,14 @@ export const mailRequest = z.discriminatedUnion('provider', [
 type MailRequest = z.infer<typeof mailRequest>;
 type MailSettings = MailRequest &
   ({ provider: 'resend'; token: string } | { provider: 'smtp'; password: string });
+
+export type AlertMail = { key: string; content: AlertContent; willRetry: boolean };
+export type Delivery = {
+  userId: string;
+  to: string;
+  kind: (typeof mailKinds)[number];
+  alert?: AlertMail;
+};
 
 const context = { use: 'mail' } as const;
 
@@ -62,21 +71,48 @@ export async function saveMailSettings(services: Services, request: MailRequest)
 
 export async function sendMail(
   services: Services,
-  to: string,
+  delivery: Delivery,
   createMessage: () => Promise<Message>,
 ) {
   const settings = await readMailSettings(services);
-  if (!settings) throw new Problem('mailNotConfigured');
-  await sendWith(services, settings, to, await createMessage());
+  if (!settings && !delivery.alert) throw new Problem('mailNotConfigured');
+  await deliver(services, settings, delivery, await createMessage());
 }
 
 export async function sendTest(
   services: Services,
   request: MailRequest,
-  to: string,
+  delivery: Pick<Delivery, 'userId' | 'to'>,
   message: Message,
 ) {
-  await sendWith(services, await withStoredSecret(services, request), to, message);
+  const settings = await withStoredSecret(services, request);
+  await deliver(services, settings, { ...delivery, kind: 'test' }, message);
+}
+
+async function deliver(
+  services: Services,
+  settings: MailSettings | undefined,
+  delivery: Delivery,
+  message: Message,
+) {
+  const record = (reason: MailReason | null) =>
+    recordMail(services, delivery, { message, settings, reason }).catch((error) =>
+      console.error('Mail not recorded', error),
+    );
+  try {
+    if (!settings) throw new Problem('mailNotConfigured');
+    await sendWith(services, settings, delivery.to, message);
+  } catch (error) {
+    await record(reasonOf(error));
+    throw error;
+  }
+  await record(null);
+}
+
+function reasonOf(error: unknown): MailReason {
+  if (!(error instanceof Problem)) return 'unexpected';
+  if (error.code === 'mailNotConfigured') return 'notConfigured';
+  return mailReasons.find((reason) => reason === error.details.reason) ?? 'unexpected';
 }
 
 async function sendWith(services: Services, settings: MailSettings, to: string, message: Message) {

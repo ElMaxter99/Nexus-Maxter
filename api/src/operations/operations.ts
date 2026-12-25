@@ -2,6 +2,9 @@ import { and, desc, eq, isNull, lte, notExists, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { describeApproval, describeFailure, describeSuccess } from '../alerts/describe';
 import { sendAlert } from '../alerts/outbox';
+import { markActivityFailed } from '../audit/activity';
+import { recordDeployment } from '../audit/deployments';
+import type { Device } from '../auth/sessions';
 import { environments, operations, type operationTriggers } from '../db/schema';
 import { type Outcome, planStages } from '../domain/stages';
 import { Problem } from '../http/problem';
@@ -30,6 +33,7 @@ export type StartRequest = PlanRequest & {
   trigger?: Trigger;
   requiresApproval?: boolean;
   idempotencyKey?: string;
+  device?: Device | undefined;
   review?: (plan: Plan) => Promise<boolean>;
 };
 
@@ -65,7 +69,7 @@ export async function startDeployment(
   }
   const task = { services, ...plan, operation };
   if (requiresApproval) await alertApproval(task).catch(console.error);
-  else await launch(task);
+  else await launch(task, request.device);
   return { operationId: operation.id, deduplicated: false };
 }
 
@@ -110,7 +114,12 @@ function driverFor({ target }: Component): Driver {
   return actionsDriver;
 }
 
-async function launch(task: Task, start: () => Promise<Launch> = () => launchWith(task)) {
+async function launch(
+  task: Task,
+  device: Device | undefined,
+  start: () => Promise<Launch> = () => launchWith(task),
+) {
+  await recordDeployment(task, device).catch(console.error);
   const started = await start().catch(async (error) => {
     const failure = error instanceof Problem ? (error.details.reason ?? error.code) : 'unexpected';
     await finish(task, { outcome: 'failed', stages: task.operation.stages, failure });
@@ -279,6 +288,7 @@ async function finish(task: Task, progress: Ending) {
   if (!finished) return;
 
   const succeeded = progress.outcome === 'succeeded';
+  if (progress.outcome === 'failed') await markActivityFailed(services, operation.id);
   await services.database
     .update(environments)
     .set({
@@ -381,7 +391,7 @@ const planOf = ({ component, operation }: Task): StartRequest => ({
     : { ref: operation.version ?? operation.commit }),
 });
 
-export async function approveOperation(task: Task) {
+export async function approveOperation(task: Task, device: Device) {
   const { services, component, operation } = task;
   if (operation.status !== 'waiting') throw new Problem('alreadyDone');
   const plan = await preparePlan(services, component.userId, component.id, planOf(task));
@@ -411,7 +421,7 @@ export async function approveOperation(task: Task) {
     );
     throw new Problem(running ? 'deploymentInProgress' : 'alreadyDone');
   }
-  await launch({ ...task, environment, operation: approved });
+  await launch({ ...task, environment, operation: approved }, device);
 }
 
 function nothingRunning({ database }: Services, { component, environment }: Task) {
@@ -455,14 +465,14 @@ export async function cancelOperation(task: Task) {
   await driverFor(task.component).cancel(task);
 }
 
-export async function retryOperation(task: Task): Promise<{ operationId: string }> {
+export async function retryOperation(task: Task, device: Device): Promise<{ operationId: string }> {
   const { services, component, operation } = task;
   if (operation.status !== 'failed' && operation.status !== 'cancelled') {
     throw new Problem('alreadyDone');
   }
   const { retry } = driverFor(component);
   if (!retry || !operation.externalId || operation.status === 'cancelled') {
-    return startDeployment(services, planOf(task));
+    return startDeployment(services, { ...planOf(task), device });
   }
   const [again] = await services.database
     .insert(operations)
@@ -482,7 +492,7 @@ export async function retryOperation(task: Task): Promise<{ operationId: string 
     .returning();
   if (!again) throw new Problem('deploymentInProgress');
   const next = { ...task, operation: again };
-  await launch(next, () => retry(next, operation));
+  await launch(next, device, () => retry(next, operation));
   return { operationId: again.id };
 }
 

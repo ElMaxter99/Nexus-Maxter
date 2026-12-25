@@ -4,6 +4,7 @@ import { providers } from '../db/schema';
 import { Problem } from '../http/problem';
 import { readBody } from '../http/request';
 import {
+  recordAction,
   requireRecentIdentity,
   requireRole,
   requireStage,
@@ -46,10 +47,22 @@ const npmAccount = z.object({
     .transform((account) => account.replace('@', '')),
 });
 
+const providerNames = { github: 'GitHub', vercel: 'Vercel', render: 'Render', npm: 'npm' } as const;
+
 export function connectionRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
   const recent = requireRecentIdentity(services);
   routes.use(requireStage(services, 'active'), requireRole('user'));
+
+  const recordConnection = (
+    context: Context<SessionVariables>,
+    provider: keyof typeof providerNames,
+    outcome: 'conectado' | 'desconectado' = 'conectado',
+  ) =>
+    recordAction(services, context, {
+      action: 'connection',
+      summary: `${providerNames[provider]} ${outcome}`,
+    });
 
   routes.get('/', async (context) =>
     context.json(await listConnections(services, context.get('session').userId)),
@@ -89,7 +102,9 @@ export function connectionRoutes(services: Services) {
   );
 
   routes.delete('/:provider', recent, async (context) => {
-    await removeConnection(services, context.get('session').userId, providerOf(context));
+    const provider = providerOf(context);
+    await removeConnection(services, context.get('session').userId, provider);
+    await recordConnection(context, provider, 'desconectado');
     return context.body(null, 204);
   });
 
@@ -122,6 +137,7 @@ export function connectionRoutes(services: Services) {
         return context.json({ connected: false, installUrl: github.installationUrl(app) });
       }
       await saveConnection(services, userId, 'github', user.login, { installations });
+      await recordConnection(context, 'github');
       return context.json({ connected: true });
     } finally {
       services.runInBackground(context, github.revokeUserToken(app, access_token));
@@ -147,6 +163,7 @@ export function connectionRoutes(services: Services) {
     const access = await vercel.accessToken(integration, credential);
     const account = await vercel.accountName(access, credential.teamId);
     await saveConnection(services, userId, 'vercel', account, credential);
+    await recordConnection(context, 'vercel');
     return context.json({ connected: true });
   });
 
@@ -156,6 +173,7 @@ export function connectionRoutes(services: Services) {
     const expiry = await vercel.tokenExpiry(body.token);
     const { userId } = context.get('session');
     await saveConnection(services, userId, 'vercel', account, credential, expiry);
+    await recordConnection(context, 'vercel');
     return context.json({ connected: true });
   });
 
@@ -163,12 +181,14 @@ export function connectionRoutes(services: Services) {
     const body = await readBody(context, z.object({ token }));
     const account = await render.accountName(body.token);
     await saveConnection(services, context.get('session').userId, 'render', account, body);
+    await recordConnection(context, 'render');
     return context.json({ connected: true });
   });
 
   routes.put('/npm', recent, async (context) => {
     const { account } = await readBody(context, npmAccount);
     await connectNpm(services, context.get('session').userId, account);
+    await recordConnection(context, 'npm');
     return context.json({ connected: true });
   });
 

@@ -127,11 +127,12 @@ export async function renamePasskey(
 }
 
 export async function removePasskey({ database }: Services, userId: string, id: string) {
-  const removed = await database
+  const [removed] = await database
     .delete(passkeys)
     .where(and(eq(passkeys.userId, userId), eq(passkeys.id, id)))
-    .returning({ id: passkeys.id });
-  if (removed.length === 0) throw new Problem('notFound');
+    .returning({ name: passkeys.name });
+  if (!removed) throw new Problem('notFound');
+  return removed;
 }
 
 export async function removePasskeys({ database }: Services, userId: string) {
