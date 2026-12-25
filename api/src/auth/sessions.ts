@@ -123,12 +123,12 @@ export async function closeSession({ database }: Services, userId: string, id: s
   return closed.length > 0;
 }
 
-export async function closeSessions({ database }: Services, userId: string, exceptId = '') {
+export async function closeSessions({ database, now }: Services, userId: string, exceptId = '') {
   const closed = await database
     .delete(sessions)
     .where(and(eq(sessions.userId, userId), ne(sessions.id, exceptId)))
     .returning();
-  return closed.filter(({ stage }) => stage === 'active').length;
+  return closed.filter(({ stage, expiresAt }) => stage === 'active' && expiresAt > now()).length;
 }
 
 export async function purgeSessions({ database, now }: Services) {

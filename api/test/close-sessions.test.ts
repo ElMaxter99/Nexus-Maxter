@@ -7,6 +7,7 @@ import { SoftwarePasskey } from './software-passkey';
 import { Browser, createTestServices, OTHER_PROOF, PASSWORD, PROOF, signIn } from './support';
 
 let services: Services;
+let clock: { now: Date };
 let owner: Browser;
 let computer: Browser;
 let tablet: Browser;
@@ -38,7 +39,7 @@ async function addPasskey() {
 }
 
 beforeEach(async () => {
-  ({ services } = await createTestServices(await createTestDatabase()));
+  ({ services, clock } = await createTestServices(await createTestDatabase()));
   owner = await signIn(services, 'ana');
   await savePassword(services, 'ana-id', PASSWORD, { resetByEmail: false });
   computer = await openElsewhere();
@@ -74,6 +75,18 @@ describe('closing sessions', () => {
     expect((await owner.post('/account/sessions/close', request)).body).toEqual({ closed: 1 });
     expect(await statuses(owner, computer, tablet)).toEqual([200, 401, 200]);
     expect((await owner.post('/account/sessions/close', request)).body).toEqual({ closed: 0 });
+  });
+
+  it('does not count the sessions that had already expired', async () => {
+    clock.now = new Date(clock.now.getTime() + 31 * 24 * 60 * 60_000);
+    const { token } = await openSession(services, 'ana-id', 'active', 'password', {
+      device: 'Mac, Chrome',
+      place: null,
+    });
+    owner.useToken(token);
+    await openElsewhere();
+
+    expect((await owner.post('/account/sessions/close', byPassword)).body).toEqual({ closed: 1 });
   });
 
   it('closes nothing without a valid proof, even right after signing in', async () => {
