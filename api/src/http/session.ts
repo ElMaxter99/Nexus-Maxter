@@ -13,14 +13,17 @@ import {
   type Stage,
 } from '../auth/sessions';
 import type { Services } from '../services';
+import { makeRoomFor } from './accounts';
 import { Problem } from './problem';
 
 export type SessionVariables = { Variables: { session: Session } };
 
 const COOKIE = '__Host-nexus';
 
+export const sessionToken = (context: Context) => getCookie(context, COOKIE);
+
 export function currentSession(services: Services, context: Context) {
-  const token = getCookie(context, COOKIE);
+  const token = sessionToken(context);
   return token ? findSession(services, token) : undefined;
 }
 
@@ -53,6 +56,7 @@ export async function startSession(
   firstFactor: FirstFactor,
 ) {
   const client = describeClient(services, context);
+  await makeRoomFor(services, context, userId);
   const { token, expiresAt } = await openSession(services, userId, stage, firstFactor, client);
   if (stage === 'active') {
     await recordActivity(
@@ -61,12 +65,16 @@ export async function startSession(
       { action: 'signIn', summary: 'Ha entrado' },
     );
   }
+  keepCookie(context, token, expiresAt);
+}
+
+export function keepCookie(context: Context, token: string, expires: Date) {
   setCookie(context, COOKIE, token, {
     path: '/',
     secure: true,
     httpOnly: true,
     sameSite: 'Lax',
-    expires: expiresAt,
+    expires,
   });
 }
 

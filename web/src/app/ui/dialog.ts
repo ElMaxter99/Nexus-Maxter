@@ -13,19 +13,25 @@ import { rememberFocus } from '../core/focus';
 @Component({
   selector: 'nx-dialog',
   template: `
-    <dialog #dialog class="dialog" [attr.aria-label]="label()" (cancel)="dismiss($event)">
+    <dialog #dialog class="dialog" [class.floating]="floating()" [attr.aria-label]="label()" (cancel)="dismiss($event)" (click)="leave($event)">
       <ng-content />
     </dialog>
   `,
 })
 export class Dialog {
   readonly label = input.required<string>();
+  /** On a computer it opens next to its button, and a click outside closes it. */
+  readonly floating = input(false);
   readonly closed = output<void>();
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
 
   constructor() {
     inject(DestroyRef).onDestroy(rememberFocus());
     afterNextRender(() => this.dialog().nativeElement.showModal());
+  }
+
+  protected leave({ target }: Event) {
+    if (this.floating() && target === this.dialog().nativeElement) this.closed.emit();
   }
 
   protected dismiss(event: Event) {

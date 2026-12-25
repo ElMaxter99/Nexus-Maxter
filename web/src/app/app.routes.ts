@@ -14,6 +14,13 @@ export const routes: Routes = [
     loadComponent: () => import('./access/login').then((file) => file.Login),
   },
   {
+    path: 'accounts/add',
+    title: 'Añadir cuenta',
+    canActivate: [inStage('active')],
+    data: { adding: true },
+    loadComponent: () => import('./access/login').then((file) => file.Login),
+  },
+  {
     path: 'login/code',
     title: 'Entrar con un código',
     canActivate: [signedOut],
@@ -93,6 +100,16 @@ export const routes: Routes = [
     path: '',
     loadComponent: () => import('./shell/shell').then((file) => file.Shell),
     children: [
+      {
+        path: 'switching',
+        loadComponent: () => import('./shell/switching').then((file) => file.Switching),
+      },
+      {
+        path: 'other-account',
+        title: 'Otra cuenta',
+        canActivate: [inStage('active')],
+        loadComponent: () => import('./accounts/other-account').then((file) => file.OtherAccount),
+      },
       {
         path: 'approve',
         title: 'Entrar en un ordenador',

@@ -69,7 +69,7 @@ export async function addUser(
 }
 
 export class Browser {
-  private cookie = '';
+  private cookies = new Map<string, string>();
 
   constructor(
     private readonly services: Services,
@@ -84,13 +84,17 @@ export class Browser {
         'content-type': 'application/json',
         'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0) Version/19.0 Safari/604.1',
         'x-test-address': this.address,
-        cookie: this.cookie,
+        cookie: [...this.cookies].map((pair) => pair.join('=')).join('; '),
         ...headers,
       },
       ...(body !== undefined && { body: JSON.stringify(body) }),
     });
     const cookie = response.headers.get('set-cookie');
-    if (cookie) this.cookie = cookie.split(';')[0] ?? '';
+    for (const change of response.headers.getSetCookie()) {
+      const [, name = '', value = ''] = /^([^=]+)=([^;]*)/.exec(change) ?? [];
+      if (value) this.cookies.set(name, value);
+      else this.cookies.delete(name);
+    }
     const text = await response.text();
     return { status: response.status, body: text ? JSON.parse(text) : null, setCookie: cookie };
   }
@@ -101,12 +105,12 @@ export class Browser {
   delete = (path: string) => this.send('DELETE', path);
 
   useToken(token: string) {
-    this.cookie = `__Host-nexus=${token}`;
+    this.cookies.set('__Host-nexus', token);
   }
 
   copy() {
     const other = new Browser(this.services, this.address);
-    other.cookie = this.cookie;
+    other.cookies = new Map(this.cookies);
     return other;
   }
 }
