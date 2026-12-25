@@ -1,0 +1,1 @@
+ALTER TABLE `alert_preferences` ADD `connections` integer DEFAULT true NOT NULL;

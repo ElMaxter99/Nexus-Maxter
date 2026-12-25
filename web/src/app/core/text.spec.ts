@@ -1,5 +1,5 @@
 import { ApiProblem } from './api';
-import { displayName, onDay, problemText, relativeDay, relativeTime } from './text';
+import { displayName, fullDay, onDay, problemText, relativeDay, relativeTime } from './text';
 
 const now = new Date(2026, 11, 23, 9, 30);
 
@@ -21,6 +21,10 @@ describe('text', () => {
   it('puts the article before a date', () => {
     expect(onDay(new Date(2026, 10, 12), now)).toBe('el 12 nov');
     expect(onDay(new Date(2026, 11, 22), now)).toBe('ayer');
+  });
+
+  it('writes the whole date, even within the year', () => {
+    expect(fullDay(new Date(2026, 11, 31))).toBe('31 dic 2026');
   });
 
   it('adds the time', () => {

@@ -58,7 +58,19 @@ const answers: [RegExp, Answer][] = [
   ],
   [/\/check-runs$/, () => ({ total_count: 0, check_runs: [] })],
   [/\/status$/, () => ({ state: 'success', statuses: [] })],
-  [/^GET api.vercel.com\/v2\/user$/, () => ({ user: { id: 'usr_1', username: 'ana-dev' } })],
+  [
+    /^GET api.vercel.com\/v2\/user$/,
+    ({ token }) =>
+      token === 'vcp_malo' ? failure(403) : { user: { id: 'usr_1', username: 'ana-dev' } },
+  ],
+  [/^GET api.vercel.com\/v2\/teams$/, () => ({ teams: [] })],
+  [
+    /^GET api.vercel.com\/v5\/user\/tokens\/current$/,
+    ({ token }) => {
+      const [, days] = /^vcp_(-?\d+)$/.exec(token) ?? [];
+      return { token: days ? { expiresAt: Date.now() + Number(days) * 86_400_000 } : {} };
+    },
+  ],
   [/^GET api.vercel.com\/v\d+\/projects$/, () => ({ projects: [], pagination: { next: null } })],
   [
     /^GET api.render.com\/v1\/owners$/,
