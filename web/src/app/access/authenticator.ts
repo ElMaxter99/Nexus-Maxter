@@ -1,14 +1,14 @@
 import { Component, computed, input, model } from '@angular/core';
-import { encode } from 'uqr';
 import { CopyButton } from '../ui/copy-button';
 import { Field } from '../ui/field';
 import { Icon } from '../ui/icon';
+import { Qr } from '../ui/qr';
 
 export type AppSecret = { secret: string; uri: string };
 
 @Component({
   selector: 'nx-authenticator',
-  imports: [CopyButton, Field, Icon],
+  imports: [CopyButton, Field, Icon, Qr],
   template: `
     <div class="stack">
       @if (secret(); as current) {
@@ -17,14 +17,7 @@ export type AppSecret = { secret: string; uri: string };
           Abrir en la app
         </a>
         <div class="qr">
-          <svg
-            role="img"
-            aria-label="Código QR"
-            [attr.viewBox]="'0 0 ' + qr().size + ' ' + qr().size"
-            shape-rendering="crispEdges"
-          >
-            <path fill="#2a2420" [attr.d]="qr().path" />
-          </svg>
+          <nx-qr [text]="current.uri" />
         </div>
         <div class="card">
           <div class="secret">
@@ -55,11 +48,4 @@ export class Authenticator {
       ?.secret.match(/.{1,4}/g)
       ?.join(' '),
   );
-  protected readonly qr = computed(() => {
-    const { data, size } = encode(this.secret()?.uri ?? '', { border: 0 });
-    const path = data
-      .flatMap((row, y) => row.map((filled, x) => (filled ? `M${x} ${y}h1v1h-1z` : '')))
-      .join('');
-    return { path, size };
-  });
 }

@@ -1,11 +1,13 @@
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, ApiProblem } from '../core/api';
+import { matchesMedia } from '../core/media';
 import { Passkeys } from '../core/passkeys';
 import { Passwords } from '../core/password';
 import { SessionStore } from '../core/session';
 import { problemText } from '../core/text';
 import { version } from '../core/version';
+import { PhonePanel } from '../phone/phone-panel';
 import { Field } from '../ui/field';
 import { Icon } from '../ui/icon';
 import { Note } from '../ui/note';
@@ -15,7 +17,7 @@ import { Attempt } from './attempt';
 import { Gate } from './gate';
 
 @Component({
-  imports: [Field, Gate, Icon, Note, RouterLink, SubmitButton],
+  imports: [Field, Gate, Icon, Note, PhonePanel, RouterLink, SubmitButton],
   template: `
     <nx-gate heading="Nexus" [version]="version">
       <form (submit)="$event.preventDefault(); signIn()">
@@ -24,6 +26,9 @@ import { Gate } from './gate';
             <nx-note [kind]="notice.kind" [icon]="notice.icon">{{ notice.text }}</nx-note>
           } @else if (session.endedElsewhere()) {
             <nx-note kind="wait" icon="warning">Se ha cerrado tu sesión</nx-note>
+          }
+          @if (session.resumeAt()) {
+            <nx-note kind="plain" icon="laptop">Entra para aprobar el ordenador</nx-note>
           }
           <nx-field
             label="Usuario o correo"
@@ -78,6 +83,12 @@ import { Gate } from './gate';
           </a>
         </div>
       </div>
+      @if (wide()) {
+        <ng-container aside>
+          <span class="gate-line"></span>
+          <nx-phone-panel />
+        </ng-container>
+      }
     </nx-gate>
   `,
 })
@@ -87,6 +98,7 @@ export class Login {
   private readonly passwords = inject(Passwords);
   protected readonly session = inject(SessionStore);
   protected readonly passkeys = inject(Passkeys);
+  protected readonly wide = matchesMedia('(min-width: 768px)');
   protected readonly attempt = new Attempt();
   protected readonly passkeyAttempt = new Attempt();
   protected readonly identifier = inject(AccessFlow).identifier;

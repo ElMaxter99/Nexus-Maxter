@@ -24,6 +24,8 @@ export class SessionStore {
   readonly current = this.state.asReadonly();
   readonly unreachable = signal(false);
   readonly endedElsewhere = signal(false);
+  /** Where someone wanted to go before having to sign in. */
+  readonly resumeAt = signal<string | null>(null);
 
   load() {
     this.loading ??= this.read();
@@ -41,7 +43,8 @@ export class SessionStore {
     this.endedElsewhere.set(false);
     if (this.unreachable()) throw new ApiProblem('offline');
     const connecting = settingUp && session?.stage === 'active' && session.user.role === 'user';
-    await this.router.navigateByUrl(connecting ? '/connections' : homeOf(session));
+    const resumeAt = session?.stage === 'active' ? this.resumeAt() : null;
+    await this.router.navigateByUrl(resumeAt ?? (connecting ? '/connections' : homeOf(session)));
   }
 
   async leave() {

@@ -13,6 +13,7 @@ import {
   startPasskeyRegistration,
 } from '../auth/passkeys';
 import { findPassword, matchesPassword, savePassword } from '../auth/passwords';
+import { approvePhoneAccess, rejectPhoneAccess, scanPhoneAccess } from '../auth/phone-access';
 import { appActivated, emailChosen } from '../auth/routes';
 import {
   activateApp,
@@ -33,6 +34,8 @@ import {
 } from '../auth/sessions';
 import { Problem } from '../http/problem';
 import {
+  accessApproval,
+  accessCode,
   digits,
   newPasskey,
   newPassword,
@@ -243,6 +246,26 @@ export function accountRoutes(services: Services) {
       action: 'passkey',
       summary: `Passkey eliminada: ${name}`,
     });
+    return context.body(null, 204);
+  });
+
+  routes.post('/phone-access/scan', async (context) => {
+    const { code } = await readBody(context, accessCode);
+    const { address } = services.clientOf(context);
+    return context.json(await scanPhoneAccess(services, context.get('session').id, code, address));
+  });
+
+  routes.post('/phone-access/approve', async (context) => {
+    const session = context.get('session');
+    requireRecent(services, session);
+    const { code, number } = await readBody(context, accessApproval);
+    await approvePhoneAccess(services, session.id, code, number);
+    return context.body(null, 204);
+  });
+
+  routes.post('/phone-access/reject', async (context) => {
+    const { code } = await readBody(context, accessCode);
+    await rejectPhoneAccess(services, context.get('session').id, code);
     return context.body(null, 204);
   });
 

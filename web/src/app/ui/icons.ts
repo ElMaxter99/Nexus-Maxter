@@ -4,6 +4,7 @@ export const icons = {
   books: 'M4 5h5v15H4zM9 5h5v15H9zM15 6l4-1 3 14-4 1z',
   branch:
     'M7 4v16M7 14c6 0 10-1 10-6M17 8a2 2 0 100-4 2 2 0 000 4zM7 6a2 2 0 100-4 2 2 0 000 4zM7 22a2 2 0 100-4 2 2 0 000 4',
+  camera: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM3 3l18 18',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   chevron: 'M9 5l7 7-7 7',
   clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2',
@@ -33,6 +34,7 @@ export const icons = {
   play: 'M8 5l11 7-11 7z',
   minus: 'M5 12h14',
   plus: 'M12 5v14M5 12h14',
+  qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2h-2z',
   retry: 'M4 9h10a6 6 0 010 12h-3M8 5L4 9l4 4',
   rocket: 'M12 20V5M6 11l6-6 6 6',
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16.5 16.5L21 21',

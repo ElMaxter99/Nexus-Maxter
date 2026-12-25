@@ -40,6 +40,14 @@ const base64Url = (maximum: number) =>
     .min(1)
     .max(maximum)
     .regex(/^[A-Za-z0-9_-]+$/);
+export const accessCode = z.object({ code: base64Url(22) });
+export const accessSecret = z.object({ secret: base64Url(43) });
+export const accessApproval = accessCode.extend({
+  number: z
+    .string()
+    .regex(/^\d{2}$/)
+    .optional(),
+});
 const credential = z.object({
   id: base64Url(1400),
   rawId: base64Url(1400),
