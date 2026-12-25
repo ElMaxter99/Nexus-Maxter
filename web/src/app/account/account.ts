@@ -2,6 +2,9 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { RecoveryCodes } from '../access/recovery-codes';
+import { DeviceAccounts } from '../accounts/device-accounts';
+import { LeaveAccount } from '../accounts/leave-account';
+import { Accounts } from '../core/accounts';
 import { Api } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { SessionStore } from '../core/session';
@@ -12,6 +15,7 @@ import { version } from '../core/version';
 import { NewVersion } from '../nexus/new-version';
 import { Brand } from '../shell/brand';
 import { Page } from '../shell/page';
+import { Avatar } from '../ui/avatar';
 import { Badge } from '../ui/badge';
 import { Dialog } from '../ui/dialog';
 import { Icon } from '../ui/icon';
@@ -23,11 +27,14 @@ import { CloseSessions } from './close-sessions';
 
 @Component({
   imports: [
+    Avatar,
     Badge,
     Brand,
     CloseSessions,
+    DeviceAccounts,
     Dialog,
     Icon,
+    LeaveAccount,
     NgTemplateOutlet,
     LoadError,
     Page,
@@ -48,7 +55,7 @@ import { CloseSessions } from './close-sessions';
       @if (data.value(); as account) {
         <div class="card">
           <div class="identity-row">
-            <span class="tile round"><nx-icon name="user" [size]="24" /></span>
+            <nx-avatar [account]="account" [size]="44" />
             <span class="lines">
               <span class="label-main">{{ displayName(account.username) }}</span>
               <span class="label-sub">{{ account.email }}</span>
@@ -76,13 +83,14 @@ import { CloseSessions } from './close-sessions';
             </li>
           </ul>
         </ng-template>
-        @if (admin) {
-          <section class="column phone-only">
-            <ng-container [ngTemplateOutlet]="nexus" />
-          </section>
-        }
         <div class="columns">
           <section class="column">
+            <nx-device-accounts />
+            @if (admin) {
+              <div class="column phone-only">
+                <ng-container [ngTemplateOutlet]="nexus" />
+              </div>
+            }
             <h2>Seguridad</h2>
             <ul class="list">
               <li>
@@ -183,7 +191,7 @@ import { CloseSessions } from './close-sessions';
                   </li>
                 }
               </ul>
-              <button class="button wide" type="button" [disabled]="leaving()" (click)="leave()">
+              <button class="button wide" type="button" [disabled]="leaving()" (click)="askToLeave()">
                 Salir
               </button>
             </section>
@@ -229,6 +237,9 @@ import { CloseSessions } from './close-sessions';
         (dismissed)="closing.set(null)"
       />
     }
+    @if (choosingExit()) {
+      <nx-leave-account (dismissed)="choosingExit.set(false)" />
+    }
     @if (askingForCodes()) {
       <nx-dialog label="Crear códigos nuevos" (closed)="askingForCodes.set(false)">
         <h2>¿Crear códigos nuevos?</h2>
@@ -244,6 +255,7 @@ import { CloseSessions } from './close-sessions';
 export class Account {
   private readonly api = inject(Api);
   private readonly session = inject(SessionStore);
+  private readonly accounts = inject(Accounts);
   private readonly confirmation = inject(Confirmation);
   private readonly toasts = inject(Toasts);
   protected readonly theme = inject(ThemeStore);
@@ -255,6 +267,7 @@ export class Account {
   protected readonly plural = plural;
   protected readonly admin = this.session.current()?.user.role === 'superadmin';
   protected readonly closing = signal<OpenSession | 'others' | null>(null);
+  protected readonly choosingExit = signal(false);
   protected readonly leaving = signal(false);
   protected readonly askingForCodes = signal(false);
   protected readonly recoveryCodes = signal<string[] | undefined>(undefined);
@@ -326,7 +339,12 @@ export class Account {
     void this.data.load();
   }
 
-  protected async leave() {
+  protected askToLeave() {
+    if (this.accounts.others().length) this.choosingExit.set(true);
+    else void this.leave();
+  }
+
+  private async leave() {
     this.leaving.set(true);
     try {
       await this.session.leave();

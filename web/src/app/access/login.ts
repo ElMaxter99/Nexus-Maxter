@@ -1,5 +1,6 @@
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, computed, DestroyRef, effect, inject, input, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { Accounts } from '../core/accounts';
 import { Api, ApiProblem } from '../core/api';
 import { matchesMedia } from '../core/media';
 import { Passkeys } from '../core/passkeys';
@@ -19,7 +20,14 @@ import { Gate } from './gate';
 @Component({
   imports: [Field, Gate, Icon, Note, PhonePanel, RouterLink, SubmitButton],
   template: `
-    <nx-gate heading="Nexus" [version]="version">
+    <nx-gate
+      [heading]="returning() ? 'Volver a entrar' : adding() ? 'Añadir cuenta' : 'Nexus'"
+      [version]="adding() ? undefined : version"
+      [compact]="adding()"
+      [account]="returning()"
+      [stepped]="adding()"
+      (stepBack)="cancel()"
+    >
       <form (submit)="$event.preventDefault(); signIn()">
         <div class="stack">
           @if (notice(); as notice) {
@@ -30,13 +38,17 @@ import { Gate } from './gate';
           @if (session.resumeAt()) {
             <nx-note kind="plain" icon="laptop">Entra para aprobar el ordenador</nx-note>
           }
-          <nx-field
-            label="Usuario o correo"
-            name="username"
-            autocomplete="username"
-            [(value)]="identifier"
-            [disabled]="attempt.busy() || passkeyAttempt.busy()"
-          />
+          @if (returning(); as known) {
+            <input class="visually-hidden" type="text" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" readonly [value]="known.username" />
+          } @else {
+            <nx-field
+              label="Usuario o correo"
+              name="username"
+              autocomplete="username"
+              [(value)]="identifier"
+              [disabled]="attempt.busy() || passkeyAttempt.busy()"
+            />
+          }
           <nx-field
             label="Contraseña"
             name="password"
@@ -93,6 +105,13 @@ import { Gate } from './gate';
   `,
 })
 export class Login {
+  readonly adding = input(false);
+  readonly user = input<string>();
+  private readonly accounts = inject(Accounts);
+  private readonly router = inject(Router);
+  protected readonly returning = computed(() =>
+    this.adding() ? this.accounts.find(this.user()) : undefined,
+  );
   protected readonly version = version;
   private readonly api = inject(Api);
   private readonly passwords = inject(Passwords);
@@ -113,7 +132,16 @@ export class Login {
   );
 
   constructor() {
+    effect(() => {
+      if (this.adding()) this.identifier.set(this.returning()?.username ?? '');
+    });
     inject(DestroyRef).onDestroy(() => this.passkeys.stopWaiting());
+  }
+
+  protected cancel() {
+    const url = this.accounts.cameFrom() ?? '/';
+    this.accounts.stopAdding();
+    return this.router.navigateByUrl(url);
   }
 
   protected async usePasskey() {

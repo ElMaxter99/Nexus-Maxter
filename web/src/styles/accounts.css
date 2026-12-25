@@ -1,0 +1,237 @@
+.avatar {
+  width: var(--size, 40px);
+  height: var(--size, 40px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: calc(var(--size, 40px) * 0.42);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.avatar.admin {
+  background: var(--text);
+  color: var(--background);
+}
+
+.toast .avatar.admin {
+  background: var(--background);
+  color: var(--text);
+}
+
+.toast:has(.avatar) {
+  padding-left: 12px;
+}
+
+.account-button {
+  width: 44px;
+  height: 44px;
+  margin-right: -4px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+}
+
+.account-button.named {
+  width: 100%;
+  height: auto;
+  min-height: 56px;
+  margin: 0;
+  padding: 6px 12px 6px 10px;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  text-align: left;
+  transition: background-color var(--fast);
+}
+
+.account-button.named:is(:hover, [aria-expanded="true"]) {
+  background: var(--sunken);
+}
+
+.account-button nx-icon {
+  color: var(--text-muted);
+}
+
+.nav nx-account-button {
+  margin-top: auto;
+}
+
+.sheet-head {
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sheet-head .icon-button {
+  margin: -6px -10px -6px 0;
+  color: var(--text-muted);
+}
+
+.accounts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.account {
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  transition: background-color var(--fast);
+}
+
+button.account:not(:disabled):hover,
+.account.chosen {
+  background: var(--sunken);
+}
+
+.account:disabled {
+  opacity: 0.55;
+}
+
+.account[aria-current] {
+  background: var(--accent-soft);
+}
+
+.account[aria-current] .avatar:not(.admin) {
+  background: var(--surface);
+}
+
+.account nx-icon,
+.account .enter {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.account .skeleton.name {
+  width: 45%;
+  height: 14px;
+}
+
+.account .skeleton.detail {
+  width: 65%;
+  height: 11px;
+  margin-top: 8px;
+}
+
+.label-sub.overdue {
+  color: var(--wait);
+  font-weight: 500;
+}
+
+.dialog.floating {
+  padding: 22px 16px calc(28px + env(safe-area-inset-bottom));
+  gap: 14px;
+}
+
+.other-account h1 {
+  font-size: 20px;
+}
+
+.account-exchange {
+  padding: 24px 8px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  text-align: center;
+}
+
+.account-exchange h2 {
+  font-size: 22px;
+}
+
+.account-exchange .avatars {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--text-muted);
+}
+
+.account-exchange .stack {
+  width: 100%;
+  max-width: 280px;
+}
+
+.brand.compact h1 {
+  font-size: 28px;
+}
+
+.brand.compact .logo.large {
+  width: 56px;
+  height: 56px;
+}
+
+.gate-heading.returning h1 {
+  font-size: 26px;
+}
+
+@media (min-width: 768px) {
+  .gate-back.labelled {
+    width: auto;
+    padding: 0 10px;
+    top: 24px;
+    left: 24px;
+    gap: 6px;
+    color: var(--accent);
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .dialog.floating {
+    width: 320px;
+    margin: 0;
+    padding: 12px;
+    position: fixed;
+    top: auto;
+    right: auto;
+    bottom: 92px;
+    left: 14px;
+    gap: 10px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+  }
+
+  .dialog.floating::backdrop {
+    background: transparent;
+  }
+
+  .other-account .page-header {
+    height: 0;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .other-account .page-body {
+    flex: 1;
+  }
+}
+
+.account-button .label-main {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,6 +1,14 @@
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import { recordActivity } from '../audit/activity';
+import {
+  leaveAccount,
+  leaveAllAccounts,
+  listAccounts,
+  removeAccount,
+  resumeSession,
+  switchAccount,
+} from '../http/accounts';
 import { Problem } from '../http/problem';
 import {
   accessSecret,
@@ -14,7 +22,6 @@ import {
 } from '../http/request';
 import {
   advanceSession,
-  currentSession,
   describeClient,
   describeVisitor,
   forgetCookie,
@@ -43,7 +50,6 @@ import {
   useEmail,
 } from './second-factor';
 import {
-  closeSession,
   closeSessions,
   type FirstFactor,
   purgeSessions,
@@ -191,21 +197,34 @@ export function authRoutes(services: Services) {
   });
 
   routes.get('/session', async (context) => {
-    const session = await currentSession(services, context);
+    const session = await resumeSession(services, context);
     if (!session) throw new Problem('signedOut');
     return context.json(await describeSession(services, session));
   });
 
   routes.delete('/session', async (context) => {
-    const session = await currentSession(services, context);
-    if (session) {
-      await closeSession(services, session.userId, session.id);
-      if (session.stage === 'active') {
-        context.set('session', session);
-        await recordAction(services, context, { action: 'signOut', summary: 'Ha salido' });
-      }
-    }
-    forgetCookie(context);
+    await leaveAccount(services, context);
+    return context.body(null, 204);
+  });
+
+  routes.get('/accounts', async (context) => {
+    const accounts = await listAccounts(services, context);
+    return context.json(accounts.map(({ username, email, role }) => ({ username, email, role })));
+  });
+
+  routes.post('/accounts/switch', async (context) => {
+    const { username } = await readBody(context, z.object({ username: identifier }));
+    if (!(await switchAccount(services, context, username))) throw new Problem('notFound');
+    return context.body(null, 204);
+  });
+
+  routes.delete('/accounts/:username', async (context) => {
+    await removeAccount(services, context, context.req.param('username'));
+    return context.body(null, 204);
+  });
+
+  routes.delete('/accounts', async (context) => {
+    await leaveAllAccounts(services, context);
     return context.body(null, 204);
   });
 

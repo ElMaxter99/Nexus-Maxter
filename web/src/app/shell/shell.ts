@@ -2,6 +2,9 @@ import { Component, computed, effect, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
+import { AccountButton } from '../accounts/account-button';
+import { AccountSheet } from '../accounts/account-sheet';
+import { Accounts } from '../core/accounts';
 import { Confirmation } from '../core/confirmation';
 import { SessionStore } from '../core/session';
 import { NewVersion } from '../nexus/new-version';
@@ -40,7 +43,7 @@ const destinations: Record<'user' | 'superadmin', Destination[]> = {
 };
 
 @Component({
-  imports: [Brand, ConfirmIdentity, Icon, RouterLink, RouterOutlet],
+  imports: [AccountButton, AccountSheet, Brand, ConfirmIdentity, Icon, RouterLink, RouterOutlet],
   template: `
     <div class="shell">
       <nav class="nav" [class.focused-task]="chrome.focusedTask()" aria-label="Principal">
@@ -56,9 +59,13 @@ const destinations: Record<'user' | 'superadmin', Destination[]> = {
             {{ destination.label }}
           </a>
         }
+        <nx-account-button class="wide-only" [named]="true" />
       </nav>
       <main class="shell-content"><router-outlet /></main>
     </div>
+    @if (chrome.choosingAccount()) {
+      <nx-account-sheet (closed)="chrome.choosingAccount.set(false)" />
+    }
     @if (confirmation.open()) {
       <nx-confirm-identity />
     }
@@ -84,6 +91,7 @@ export class Shell {
   );
 
   constructor() {
+    inject(Accounts).stopAdding();
     effect(() => {
       if (this.admin()) void this.newVersion.find();
     });
