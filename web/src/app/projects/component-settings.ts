@@ -14,6 +14,7 @@ import { createLoader } from '../ui/loader';
 import { Note } from '../ui/note';
 import { SelectField } from '../ui/select-field';
 import { SubmitButton } from '../ui/submit-button';
+import { VersionRow } from '../versions/version-row';
 import {
   byImportance,
   type Environment,
@@ -39,6 +40,7 @@ const hasOwnWorkflows = ({ target, usesTemplate }: FullComponent) =>
     RemoveDialog,
     SelectField,
     SubmitButton,
+    VersionRow,
   ],
   template: `
     <form (submit)="$event.preventDefault(); save()">
@@ -96,6 +98,9 @@ const hasOwnWorkflows = ({ target, usesTemplate }: FullComponent) =>
               </li>
             }
           </ul>
+          @if (current.target === 'server' || current.target === 'mobile') {
+            <nx-version-row [id]="id()" />
+          }
           @if (template(); as target) {
             <nx-component-workflows [id]="id()" [target]="target" />
           }

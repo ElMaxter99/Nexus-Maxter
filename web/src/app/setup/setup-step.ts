@@ -2,6 +2,7 @@ import { Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Page } from '../shell/page';
 import { Icon } from '../ui/icon';
+import { ComponentQueue } from './component-queue';
 import { Draft } from './draft';
 import { shortName, targetNames } from './setup';
 
@@ -9,10 +10,11 @@ const names = ['Repositorio', 'Plantilla', 'Entornos', 'Secretos'];
 
 @Component({
   selector: 'nx-setup-step',
-  imports: [Icon, Page, RouterLink],
+  imports: [ComponentQueue, Icon, Page, RouterLink],
   host: { '[class.narrow]': '!full()' },
   template: `
     <nx-page heading="Añadir componente" [back]="locked() ? undefined : back()" [task]="true">
+      <nx-component-queue [failing]="failing()" />
       @if (total() > 1) {
         <div class="steps" [class.phone-only]="full()">
           @for (name of names.slice(0, total()); track name; let index = $index) {
@@ -43,7 +45,7 @@ const names = ['Repositorio', 'Plantilla', 'Entornos', 'Secretos'];
           <a
             class="button wide-only"
             [routerLink]="back().path"
-            [queryParams]="back().query ?? null"
+            [queryParams]="back().query"
           >
             Atrás
           </a>
@@ -59,6 +61,7 @@ export class SetupStep {
   readonly total = input(1);
   /** While something is being created there is no way back. */
   readonly locked = input(false);
+  readonly failing = input(false);
   protected readonly names = names;
   protected readonly full = computed(() => this.total() === names.length);
 
@@ -73,7 +76,7 @@ export class SetupStep {
     return {
       path: this.draft.path,
       label,
-      ...(step > 1 && target && { query: { type: target, step: String(step - 1) } }),
+      query: step > 1 && target ? this.draft.queryFor(target, step - 1) : this.draft.listQuery(),
     };
   });
 }

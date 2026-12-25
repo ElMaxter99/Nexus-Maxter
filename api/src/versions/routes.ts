@@ -1,0 +1,94 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { labelOf } from '../alerts/describe';
+import { levels } from '../domain/version-plan';
+import { readBody } from '../http/request';
+import {
+  describeClient,
+  recordAction,
+  requireRole,
+  requireStage,
+  type SessionVariables,
+} from '../http/session';
+import { requireProConfirmation } from '../operations/routes';
+import type { Services } from '../services';
+import { advanceVersion, createVersion, describeVersion } from './creation';
+import { describeNext, startRehearsal } from './rehearsal';
+import { describeSettings, findSettings, saveSettings, settingsChanges } from './settings';
+
+const rehearsal = z.object({ level: z.enum(levels).default('minor') });
+const creation = z.object({
+  confirmation: z.string().max(100).optional(),
+  deployPre: z.boolean().default(false),
+});
+
+export function componentVersionRoutes(services: Services) {
+  const routes = new Hono<SessionVariables>();
+  routes.use(requireStage(services, 'active'), requireRole('user'));
+
+  routes.get('/:id/version', async (context) => {
+    const { userId } = context.get('session');
+    return context.json(await describeNext(services, userId, context.req.param('id')));
+  });
+
+  routes.get('/:id/version/summary', async (context) => {
+    const { userId } = context.get('session');
+    return context.json(await findSettings(services, userId, context.req.param('id')));
+  });
+
+  routes.get('/:id/version/settings', async (context) => {
+    const { userId } = context.get('session');
+    return context.json(await describeSettings(services, userId, context.req.param('id')));
+  });
+
+  routes.put('/:id/version/settings', async (context) => {
+    const { userId } = context.get('session');
+    const changes = await readBody(context, settingsChanges);
+    const component = await saveSettings(services, userId, context.req.param('id'), changes);
+    await recordAction(services, context, {
+      action: 'project',
+      summary: `Versiones de ${await labelOf(services, component)} cambiadas`,
+    });
+    return context.body(null, 204);
+  });
+
+  routes.post('/:id/version/rehearsals', async (context) => {
+    const { userId } = context.get('session');
+    const { level } = await readBody(context, rehearsal);
+    const { id, choices } = await startRehearsal(services, userId, context.req.param('id'), level);
+    return context.json({ ...(await describeVersion(services, userId, id)), choices }, 201);
+  });
+
+  return routes;
+}
+
+export function versionRoutes(services: Services) {
+  const routes = new Hono<SessionVariables>();
+  routes.use(requireStage(services, 'active'), requireRole('user'));
+
+  routes.get('/:id', async (context) => {
+    const { userId } = context.get('session');
+    return context.json(await describeVersion(services, userId, context.req.param('id')));
+  });
+
+  routes.post('/:id/advance', async (context) => {
+    const { userId } = context.get('session');
+    return context.json(await advanceVersion(services, userId, context.req.param('id')));
+  });
+
+  routes.post('/:id/create', async (context) => {
+    const session = context.get('session');
+    const id = context.req.param('id');
+    const { confirmation, deployPre } = await readBody(context, creation);
+    requireProConfirmation(services, session, 'pro', confirmation);
+    await createVersion(services, {
+      userId: session.userId,
+      id,
+      deployPre,
+      device: describeClient(services, context),
+    });
+    return context.json(await describeVersion(services, session.userId, id), 202);
+  });
+
+  return routes;
+}

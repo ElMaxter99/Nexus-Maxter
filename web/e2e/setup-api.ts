@@ -81,6 +81,12 @@ export const keys = nacl.box.keyPair();
 
 const replies: Record<string, Reply> = {
   'GET /projects/p1': { id: 'p1', name: 'Tienda', components: [{ id: 'c9', name: 'tienda-app' }] },
+  'GET /connections': [
+    { provider: 'github', account: 'acme' },
+    { provider: 'vercel', account: 'acme' },
+    { provider: 'render', account: 'acme' },
+    { provider: 'npm', account: 'acme' },
+  ],
   'GET /connections/github': { manageUrl: 'https://github.com/settings/installations' },
   'GET /connections/github/repositories': repositories,
   'GET /connections/github/repositories/acme/tienda-api': {

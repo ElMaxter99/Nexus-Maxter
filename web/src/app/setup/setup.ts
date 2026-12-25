@@ -67,6 +67,9 @@ export const environmentNames = ['pre', 'pro'] as const;
 
 export const fileName = (path: string) => path.split('/').at(-1) ?? path;
 export const shortName = (repository: string) => repository.split('/')[1] ?? repository;
+export const ownerOf = (repository: string) => repository.split('/')[0] ?? '';
+export const repositoryDetail = (repository: Repository) =>
+  `${ownerOf(repository.name)} · ${repository.private ? 'Privado' : 'Público'}`;
 
 export function obstacleText(obstacle: Obstacle, defaultBranch: string) {
   switch (obstacle.code) {

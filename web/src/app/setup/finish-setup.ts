@@ -1,17 +1,14 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
 import { Attempt } from '../access/attempt';
 import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
-import { Toasts } from '../core/toasts';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { Note } from '../ui/note';
 import { SubmitButton } from '../ui/submit-button';
-import { Creating, PullRequestOpened } from './creating';
+import { Creating, creatingProblem } from './creating';
 import { Draft } from './draft';
 import { FileList } from './file-list';
-import { GitHubAccess } from './github-access';
 import { lacksPermission, providerText } from './provider-text';
 import { PullRequestTask } from './pull-request-task';
 import { SecretList } from './secret-list';
@@ -21,28 +18,16 @@ import { WorkflowList } from './workflow-list';
 
 @Component({
   selector: 'nx-finish-setup',
-  imports: [
-    Creating,
-    FileList,
-    GitHubAccess,
-    LoadError,
-    Note,
-    PullRequestOpened,
-    SecretList,
-    SetupStep,
-    SubmitButton,
-    WorkflowList,
-  ],
+  imports: [Creating, FileList, LoadError, Note, SecretList, SetupStep, SubmitButton, WorkflowList],
   template: `
     <nx-setup-step
       [step]="4"
-      [total]="opened() ? 1 : 4"
-      [locked]="task.running() || opened()"
+      [total]="4"
+      [locked]="task.running() || task.phase() === 'done'"
+      [failing]="!!problem()"
     >
-      @if (opened()) {
-        <nx-pull-request-opened [task]="task" [projectId]="draft.projectId" />
-      } @else if (task.started()) {
-        <nx-creating [task]="task" />
+      @if (task.started()) {
+        <nx-creating [task]="task" [name]="draft.name().trim()" />
       } @else if (preview.failure(); as failure) {
         <nx-load-error [text]="providerText(failure)" (retry)="preview.load()" />
       } @else {
@@ -83,19 +68,9 @@ import { WorkflowList } from './workflow-list';
       }
 
       <ng-container ngProjectAs="[foot]">
-        @if (task.failure(); as failure) {
-          @if (lacksPermission(failure)) {
-            <nx-github-access [primary]="true">Dar permiso</nx-github-access>
-          }
-          <button
-            class="button"
-            [class.primary]="!lacksPermission(failure)"
-            type="button"
-            (click)="create()"
-          >
-            Reintentar
-          </button>
-        } @else if (!opened()) {
+        @if (task.failure()) {
+          <button class="button primary" type="button" (click)="create()">Reintentar</button>
+        } @else {
           @if (current) {
             <button
               nxSubmit
@@ -112,11 +87,23 @@ import { WorkflowList } from './workflow-list';
               nxSubmit
               type="button"
               busyLabel="Creando PR"
-              [busy]="task.running()"
+              [busy]="task.running() || task.phase() === 'done'"
               [disabled]="!ready()"
               (click)="create()"
             >
               Crear PR
+            </button>
+          }
+        }
+        @if (problem(); as problem) {
+          @if (draft.next(); as next) {
+            <button
+              class="button"
+              type="button"
+              [disabled]="attempt.busy()"
+              (click)="draft.skip(problem)"
+            >
+              Seguir con {{ next.short }}
             </button>
           }
         }
@@ -126,15 +113,12 @@ import { WorkflowList } from './workflow-list';
 })
 export class FinishSetup {
   private readonly api = inject(Api);
-  private readonly router = inject(Router);
-  private readonly toasts = inject(Toasts);
   private readonly confirmation = inject(Confirmation);
   protected readonly draft = inject(Draft);
   protected readonly task = new PullRequestTask();
   protected readonly attempt = new Attempt();
   protected readonly current = this.draft.source() === 'current';
   protected readonly repository = this.draft.repository()?.name ?? '';
-  protected readonly lacksPermission = lacksPermission;
   protected readonly providerText = providerText;
   protected readonly updating = signal(false);
   protected readonly failure = signal<string | undefined>(undefined);
@@ -164,9 +148,11 @@ export class FinishSetup {
     );
   });
 
-  protected readonly opened = computed(
-    () => this.task.phase() === 'done' && this.task.pullRequest() !== null,
-  );
+  protected readonly problem = computed(() => {
+    const failure = this.task.failure();
+    if (!failure) return this.failure();
+    return lacksPermission(failure) ? 'Falta permiso' : creatingProblem(failure);
+  });
 
   protected remember(name: string) {
     this.justSaved.update((names) => [...names, name]);
@@ -185,7 +171,7 @@ export class FinishSetup {
   protected async create() {
     const finish = (workflows: Preview['environments']) => this.draft.addComponent(workflows);
     await this.task.run(this.draft.request(), finish);
-    if (this.task.phase() === 'done' && !this.opened()) await this.leave();
+    if (this.task.phase() === 'done') await this.leave();
   }
 
   protected async add() {
@@ -207,8 +193,8 @@ export class FinishSetup {
   }
 
   private async leave() {
-    await this.router.navigateByUrl(`/projects/${this.draft.projectId}`);
-    this.toasts.show(`${this.draft.name().trim()} añadido`);
+    const name = this.draft.name().trim();
+    await this.draft.settle({ state: 'added', name, pullRequest: this.task.pullRequest()?.url });
   }
 
   private usedSecrets(): Secret[] {

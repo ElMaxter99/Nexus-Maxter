@@ -17,6 +17,7 @@ import { actionsDriver } from './drivers/actions';
 import type { Component, Driver, Launch, Operation, Progress, Task } from './drivers/driver';
 import { npmDriver } from './drivers/npm';
 import { renderDriver, renderStages } from './drivers/render';
+import { tagDriver } from './drivers/tag';
 import { vercelDriver, vercelStages } from './drivers/vercel';
 import { type Plan, type PlanRequest, preparePlan } from './prepare';
 import { releaseStage, releaseStages, waitsForNpm } from './publication';
@@ -107,7 +108,11 @@ function initialStages(component: Component, plan: Pick<Operation, 'method' | 'e
   return [];
 }
 
-function driverFor({ target }: Component): Driver {
+function driverFor({
+  component: { target },
+  operation: { method },
+}: Pick<Task, 'component' | 'operation'>): Driver {
+  if (method === 'tag') return tagDriver;
   if (target === 'vercel') return vercelDriver;
   if (target === 'render') return renderDriver;
   if (target === 'npm') return npmDriver;
@@ -144,7 +149,7 @@ async function record({ services, component, operation }: Task, status: Outcome)
   );
 }
 
-const launchWith = (task: Task) => driverFor(task.component).launch(task);
+const launchWith = (task: Task) => driverFor(task).launch(task);
 
 const isOperation = ({ userId, id }: Pick<Operation, 'userId' | 'id'>) =>
   and(eq(operations.userId, userId), eq(operations.id, id));
@@ -255,13 +260,14 @@ async function refresh(task: Task): Promise<null> {
     await finish(task, { outcome: 'failed', stages, failure: 'expired' });
     return null;
   }
-  if (!operation.externalId && (component.target !== 'render' || age > LAUNCH_GRACE_MS)) {
+  const appearsLater = component.target === 'render' || operation.method === 'tag';
+  if (!operation.externalId && (!appearsLater || age > LAUNCH_GRACE_MS)) {
     if (age > LAUNCH_GRACE_MS) {
       await finish(task, { outcome: 'failed', stages, failure: 'notStarted' });
     }
     return null;
   }
-  const progress = await driverFor(component).follow(task);
+  const progress = await driverFor(task).follow(task);
   if (progress.outcome === 'running') {
     await services.database
       .update(operations)
@@ -462,16 +468,19 @@ export async function cancelOperation(task: Task) {
     );
     return finish(task, { outcome: 'cancelled', stages });
   }
-  await driverFor(task.component).cancel(task);
+  await driverFor(task).cancel(task);
 }
 
 export async function retryOperation(task: Task, device: Device): Promise<{ operationId: string }> {
-  const { services, component, operation } = task;
+  const { services, operation } = task;
   if (operation.status !== 'failed' && operation.status !== 'cancelled') {
     throw new Problem('alreadyDone');
   }
-  const { retry } = driverFor(component);
-  if (!retry || !operation.externalId || operation.status === 'cancelled') {
+  const { retry } = driverFor(task);
+  // The tag is already there, so all that can be repeated is the run that it started.
+  const isTag = operation.method === 'tag';
+  if (isTag && !operation.externalId) throw new Problem('notSupported', { reason: 'workflow' });
+  if (!retry || !operation.externalId || (operation.status === 'cancelled' && !isTag)) {
     return startDeployment(services, { ...planOf(task), device });
   }
   const [again] = await services.database
@@ -497,4 +506,4 @@ export async function retryOperation(task: Task, device: Device): Promise<{ oper
 }
 
 export const readLog = (task: Task, stageId: string | null) =>
-  task.operation.externalId ? driverFor(task.component).log(task, stageId) : Promise.resolve(null);
+  task.operation.externalId ? driverFor(task).log(task, stageId) : Promise.resolve(null);

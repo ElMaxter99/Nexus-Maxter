@@ -221,6 +221,17 @@ nx-field {
     color var(--fast);
 }
 
+.segment.detailed {
+  min-height: 56px;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 13px;
+}
+
+.segment.detailed .mono {
+  font-size: 14px;
+}
+
 .segment input {
   position: absolute;
   inset: 0;
