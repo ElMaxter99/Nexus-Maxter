@@ -21,6 +21,8 @@ import { PasswordFields } from './password-fields';
         <form (submit)="$event.preventDefault(); save()">
           @if (attempt.notice(); as notice) {
             <nx-note [kind]="notice.kind">{{ notice.text }}</nx-note>
+          } @else if (required) {
+            <nx-note kind="wait" icon="key">Cámbiala para entrar</nx-note>
           }
           <nx-password-fields
             [username]="username"
@@ -34,7 +36,7 @@ import { PasswordFields } from './password-fields';
             [busy]="attempt.busy()"
             [disabled]="!fields()?.ready()"
           >
-            Guardar
+            {{ required ? 'Guardar y entrar' : 'Guardar' }}
           </button>
         </form>
       </nx-gate>
@@ -46,16 +48,18 @@ export class NewPassword {
   private readonly passwords = inject(Passwords);
   private readonly session = inject(SessionStore);
   protected readonly fields = viewChild(PasswordFields);
+  protected readonly required = this.session.current()?.stage === 'changePassword';
   protected readonly username = this.session.current()?.user.username ?? '';
   protected readonly password = signal('');
   protected readonly saved = signal(false);
   protected readonly attempt = new Attempt();
 
   protected async save() {
-    const saved = await this.attempt.run(async () =>
-      this.api.put('/auth/password', await this.passwords.create(this.password())),
-    );
-    if (!saved) return;
+    const saved = await this.attempt.run(async () => {
+      await this.api.put('/auth/password', await this.passwords.create(this.password()));
+      if (this.required) await this.session.enter();
+    });
+    if (!saved || this.required) return;
     this.session.clear();
     this.saved.set(true);
   }

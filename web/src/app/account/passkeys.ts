@@ -3,7 +3,7 @@ import { Attempt } from '../access/attempt';
 import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { type Passkey, Passkeys } from '../core/passkeys';
-import { problemText, relativeDay, relativeTime } from '../core/text';
+import { onDay, problemText, relativeDay, relativeTime } from '../core/text';
 import { Page } from '../shell/page';
 import { Dialog } from '../ui/dialog';
 import { Field } from '../ui/field';
@@ -199,9 +199,9 @@ export class PasskeysPage {
   }
 
   protected describe({ createdAt, lastUsedAt }: Passkey) {
-    if (!lastUsedAt) return `Creada ${dayText(createdAt)}`;
+    if (!lastUsedAt) return `Creada ${onDay(createdAt)}`;
     const day = relativeDay(lastUsedAt);
-    return `Usada ${day === 'hoy' ? relativeTime(lastUsedAt) : dayText(lastUsedAt)}`;
+    return `Usada ${day === 'hoy' ? relativeTime(lastUsedAt) : onDay(lastUsedAt)}`;
   }
 
   protected async add() {
@@ -272,9 +272,4 @@ function creationNotice(error: unknown): Notice {
     return { kind: 'wait', text: 'Este dispositivo ya tiene una passkey' };
   }
   return { kind: 'bad', text: 'No se ha creado la passkey', retry: true };
-}
-
-function dayText(value: string) {
-  const day = relativeDay(value);
-  return /^\d/.test(day) ? `el ${day}` : day;
 }

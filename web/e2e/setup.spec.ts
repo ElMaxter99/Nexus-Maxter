@@ -36,6 +36,26 @@ async function look(page: Page, name: string) {
   await page.screenshot({ path: `${directory}/${name}-${device}.png`, fullPage: true });
 }
 
+test('shows every repository at full size', async ({ page, nexus }) => {
+  await enter(nexus);
+  await SetupApi.start(page, {
+    'GET /connections/github/repositories': Array.from({ length: 12 }, (_, index) => ({
+      name: `acme/tienda-${index + 1}`,
+      private: true,
+      defaultBranch: 'main',
+    })),
+  });
+  await page.goto(`${wizard}?type=server`);
+  const list = page.getByRole('radiogroup', { name: 'Repositorio' });
+  await expect(list.getByRole('radio')).toHaveCount(12);
+  const clipped = await list.evaluate((element) => element.scrollHeight > element.clientHeight);
+  expect(clipped).toBe(false);
+  const search = await page.getByLabel('Repositorio', { exact: true }).first().boundingBox();
+  expect(search?.width).toBeGreaterThan(300);
+  expect(search?.height).toBeGreaterThanOrEqual(44);
+  await look(page, '00-repositorios');
+});
+
 test('sets up a server from the template', async ({ page, nexus }) => {
   await enter(nexus);
   const api = await SetupApi.start(page);

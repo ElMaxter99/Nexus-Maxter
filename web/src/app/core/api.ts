@@ -3,6 +3,7 @@ import { Connection } from './connection';
 import { Copies, isCopied } from './copies';
 
 export type ProblemCode =
+  | 'accountSuspended'
   | 'alreadyDone'
   | 'authorizationExpired'
   | 'checksFailed'

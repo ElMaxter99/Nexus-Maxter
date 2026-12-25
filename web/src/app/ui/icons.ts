@@ -40,6 +40,7 @@ export const icons = {
   server: 'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01',
   share: 'M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2',
   shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  signOut: 'M10 4H5v16h5M14 8l4 4-4 4M18 12H9',
   spinner: 'M12 3a9 9 0 109 9',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   usb: 'M8 9h8v12H8zM10 9V3h4v6M12 14v2',

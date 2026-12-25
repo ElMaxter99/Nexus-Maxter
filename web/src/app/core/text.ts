@@ -5,6 +5,7 @@ export function displayName(username: string) {
 }
 
 const messages: Partial<Record<string, string>> = {
+  accountSuspended: 'Tu cuenta está suspendida',
   authorizationExpired: 'La conexión ha caducado',
   emailTaken: 'Ya hay un usuario con ese correo',
   invalidCredentials: 'Usuario o contraseña incorrectos',
@@ -91,7 +92,14 @@ export function relativeDay(value: string | Date, now = new Date()) {
   const daysAgo = (startOf(now) - startOf(date)) / 86_400_000;
   if (daysAgo === 0) return 'hoy';
   if (daysAgo === 1) return 'ayer';
+  if (daysAgo === -1) return 'mañana';
   return (date.getFullYear() === now.getFullYear() ? day : dayOfAnotherYear).format(date);
+}
+
+/** The day as it goes after a verb: «Cambiada el 12 nov». */
+export function onDay(value: string | Date, now = new Date()) {
+  const day = relativeDay(value, now);
+  return /^\d/.test(day) ? `el ${day}` : day;
 }
 
 export function relativeTime(value: string | Date, now = new Date()) {

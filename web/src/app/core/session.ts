@@ -6,7 +6,7 @@ import { Copies } from './copies';
 
 export type Role = 'user' | 'superadmin';
 export type FactorMethod = 'app' | 'email' | 'recovery';
-export type Stage = 'secondFactor' | 'setup' | 'newPassword' | 'active';
+export type Stage = 'secondFactor' | 'setup' | 'newPassword' | 'changePassword' | 'active';
 
 export type Session = {
   stage: Stage;
@@ -119,6 +119,8 @@ export function homeOf(session: Session | null) {
       return '/second-factor';
     case 'newPassword':
       return '/new-password';
+    case 'changePassword':
+      return '/change-password';
     case 'setup':
       if (session.missing?.password) return '/setup/password';
       return session.emailVerified && session.user.role === 'user'
