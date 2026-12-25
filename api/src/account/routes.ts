@@ -40,6 +40,7 @@ import {
   proof,
   readBody,
   secondFactorAnswer,
+  sessionsToClose,
 } from '../http/request';
 import { describeClient, requireStage, type SessionVariables } from '../http/session';
 import type { Services } from '../services';
@@ -47,6 +48,16 @@ import type { Services } from '../services';
 export function accountRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
   const addressOf = (context: Context) => services.clientOf(context).address;
+  const checkPassword = async (userId: string, proof: string, address: string) => {
+    const current = await findPassword(services, userId);
+    await guess(
+      services,
+      { account: userId, kind: 'password', address },
+      'invalidCredentials',
+      () => matchesPassword(services, current, proof),
+    );
+    return current;
+  };
   routes.use(requireStage(services, 'active'));
 
   routes.get('/', async (context) => {
@@ -90,16 +101,25 @@ export function accountRoutes(services: Services) {
     return context.body(null, 204);
   });
 
+  routes.post('/sessions/close', async (context) => {
+    const { userId, id } = context.get('session');
+    const body = await readBody(context, sessionsToClose);
+    if (body.sessionId === id) throw new Problem('invalidRequest');
+    if (body.method === 'passkey') {
+      await finishPasskeyConfirmation(services, userId, body.answer);
+    } else {
+      await checkPassword(userId, body.proof, addressOf(context));
+    }
+    const closed = body.sessionId
+      ? Number(await closeSession(services, userId, body.sessionId))
+      : await closeSessions(services, userId, id);
+    return context.json({ closed });
+  });
+
   routes.put('/password', async (context) => {
     const { userId, id } = context.get('session');
     const body = await readBody(context, z.object({ currentProof: proof, password: newPassword }));
-    const current = await findPassword(services, userId);
-    await guess(
-      services,
-      { account: userId, kind: 'password', address: addressOf(context) },
-      'invalidCredentials',
-      () => matchesPassword(services, current, body.currentProof),
-    );
+    const current = await checkPassword(userId, body.currentProof, addressOf(context));
     await savePassword(services, userId, body.password, {
       resetByEmail: current?.resetByEmail ?? false,
     });

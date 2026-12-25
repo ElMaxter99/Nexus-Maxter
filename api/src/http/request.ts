@@ -57,6 +57,14 @@ export const passkeyAnswer = credential.extend({
     userHandle: base64Url(200).optional().catch(undefined),
   }),
 });
+export const sessionsToClose = z.discriminatedUnion('method', [
+  z.object({ method: z.literal('password'), proof, sessionId: z.uuid().optional() }),
+  z.object({
+    method: z.literal('passkey'),
+    answer: passkeyAnswer,
+    sessionId: z.uuid().optional(),
+  }),
+]);
 export const newPasskey = credential.extend({
   response: z.object({
     clientDataJSON: base64Url(4000),
