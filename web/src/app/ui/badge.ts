@@ -1,5 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { Icon } from './icon';
+import type { IconName } from './icons';
 
 export const badgeIcons = {
   ok: 'check',
@@ -14,12 +15,13 @@ export const badgeIcons = {
   imports: [Icon],
   template: `
     <span class="badge" [class]="kind()">
-      <nx-icon [name]="icon()" [size]="14" [weight]="2.25" />
+      <nx-icon [name]="shown()" [size]="14" [weight]="2.25" />
       <ng-content />
     </span>
   `,
 })
 export class Badge {
   readonly kind = input.required<keyof typeof badgeIcons>();
-  protected readonly icon = computed(() => badgeIcons[this.kind()]);
+  readonly icon = input<IconName>();
+  protected readonly shown = computed(() => this.icon() ?? badgeIcons[this.kind()]);
 }

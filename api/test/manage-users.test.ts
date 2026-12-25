@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
 import { savePassword } from '../src/auth/passwords';
 import { openSession } from '../src/auth/sessions';
+import { passwords } from '../src/db/schema';
 import type { Services } from '../src/services';
 import {
   Browser,
@@ -174,5 +175,54 @@ describe('a required password change', () => {
     expect(
       (await admin.put('/admin/users/nadie/password/change-required', { required: true })).status,
     ).toBe(404);
+  });
+});
+
+describe('a mail to change the password', () => {
+  const path = '/admin/users/ana-id/password/mail';
+
+  it('keeps the current password until a new one is chosen', async () => {
+    expect((await admin.post(path, { closeSessions: false })).status).toBe(200);
+    expect((await ana.get('/account')).status).toBe(200);
+    expect((await logIn(PROOF)).status).toBe(200);
+    expect(outbox.at(-1)?.subject).toBe('Cambia tu contraseña');
+
+    later(23);
+    const browser = new Browser(services);
+    const code = outbox.at(-1)?.code;
+    const answer = await browser.post('/auth/recovery/verify', { identifier: 'ana', code });
+    expect(answer.body).toEqual({ stage: 'newPassword' });
+    await browser.put('/auth/password', TEMPORARY);
+    expect((await logIn(PROOF)).status).toBe(401);
+    expect((await logIn(OTHER_PROOF)).status).toBe(200);
+  });
+
+  it('closes the sessions when asked', async () => {
+    await admin.post(path, { closeSessions: true });
+    expect((await ana.get('/account')).status).toBe(401);
+  });
+
+  it('changes nothing when it cannot be sent', async () => {
+    vi.stubGlobal('fetch', captureResend([], { status: 403, name: 'validation_error' }));
+    expect((await admin.post(path, { closeSessions: true })).status).toBe(502);
+    expect((await ana.get('/account')).status).toBe(200);
+  });
+
+  it('is an invitation without a password, and nothing when suspended', async () => {
+    await services.database.delete(passwords);
+    await admin.post(path, { closeSessions: false });
+    expect(outbox.at(-1)?.subject).toBe('Ya tienes acceso a Nexus');
+    await admin.post('/admin/users/ana-id/disable');
+    expect((await admin.post(path, { closeSessions: false })).status).toBe(403);
+  });
+});
+
+describe('a suspended account', () => {
+  it('is only told to who knows the password', async () => {
+    await admin.post('/admin/users/ana-id/disable');
+    expect((await logIn(PROOF)).body).toEqual({ code: 'accountSuspended' });
+    expect((await logIn(OTHER_PROOF)).body).toMatchObject({ code: 'invalidCredentials' });
+    await admin.post('/admin/users/ana-id/enable');
+    expect((await logIn(PROOF)).status).toBe(200);
   });
 });

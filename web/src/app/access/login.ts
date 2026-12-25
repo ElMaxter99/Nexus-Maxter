@@ -20,7 +20,7 @@ import { Gate } from './gate';
       <form (submit)="$event.preventDefault(); signIn()">
         <div class="stack">
           @if (notice(); as notice) {
-            <nx-note [kind]="notice.kind">{{ notice.text }}</nx-note>
+            <nx-note [kind]="notice.kind" [icon]="notice.icon">{{ notice.text }}</nx-note>
           } @else if (session.endedElsewhere()) {
             <nx-note kind="wait" icon="warning">Se ha cerrado tu sesión</nx-note>
           }
@@ -94,7 +94,7 @@ export class Login {
       this.attempt.notice() ??
       this.passkeyAttempt.notice() ??
       (this.session.unreachable()
-        ? { kind: 'bad' as const, text: problemText(new ApiProblem('offline')) }
+        ? { kind: 'bad' as const, text: problemText(new ApiProblem('offline')), icon: undefined }
         : undefined),
   );
 

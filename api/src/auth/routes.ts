@@ -41,7 +41,7 @@ import {
   stageAfterFirstFactor,
   stageAfterSecondFactor,
 } from './sessions';
-import { findUser, hasPassword, normalize, type User } from './users';
+import { findAccount, findUser, hasPassword, normalize, type User } from './users';
 
 export function authRoutes(services: Services) {
   const { database } = services;
@@ -49,6 +49,7 @@ export function authRoutes(services: Services) {
   const addressOf = (context: Context) => services.clientOf(context).address;
 
   async function signIn(context: Context, user: User, firstFactor: FirstFactor) {
+    if (user.status === 'disabled') throw new Problem('accountSuspended');
     const stage = await stageAfterFirstFactor(services, user, firstFactor);
     await startSession(services, context, user.id, stage, firstFactor);
     services.runInBackground(context, purgeExpired(services));
@@ -95,7 +96,7 @@ export function authRoutes(services: Services) {
 
   routes.post('/password/login', async (context) => {
     const body = await readBody(context, z.object({ identifier, proof }));
-    const found = await findUser(database, body.identifier);
+    const found = await findAccount(database, body.identifier);
     const user = await guess(
       services,
       {
