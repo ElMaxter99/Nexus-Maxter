@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { requireRecent } from '../account/routes';
 import { integrationProviders, userRoles } from '../db/schema';
 import { Problem } from '../http/problem';
-import { readBody } from '../http/request';
+import { newPassword, readBody } from '../http/request';
 import { requireStage, type SessionVariables } from '../http/session';
 import {
   integrationRequests,
@@ -17,14 +17,18 @@ import { testMessage } from '../mail/messages';
 import { mailRequest, publicMailSettings, saveMailSettings, sendTest } from '../mail/settings';
 import type { Services } from '../services';
 import {
+  closeUserSessions,
   disableUser,
   enableUser,
   getUser,
   getVisibleUser,
   inviteUser,
+  listUserSessions,
   listUsers,
+  requirePasswordChange,
   resetPassword,
   resetSecondFactor,
+  setPassword,
 } from './users';
 
 export const accountName = z
@@ -38,6 +42,12 @@ const invitation = z.object({
   username: accountName,
   email: accountEmail,
   role: z.enum(userRoles),
+});
+
+const chosenPassword = z.object({
+  password: newPassword,
+  mustChange: z.boolean(),
+  closeSessions: z.boolean(),
 });
 
 export function adminRoutes(services: Services) {
@@ -80,6 +90,31 @@ export function adminRoutes(services: Services) {
       return context.json(await getVisibleUser(services, user.id));
     });
   }
+
+  routes.get('/users/:id/sessions', async (context) => {
+    const user = await getUser(services, context.req.param('id'));
+    return context.json(await listUserSessions(services, user));
+  });
+
+  routes.post('/users/:id/sessions/close', async (context) => {
+    const { sessionId } = await readBody(context, z.object({ sessionId: z.uuid().optional() }));
+    const user = await otherUser(context, context.req.param('id'));
+    return context.json({ closed: await closeUserSessions(services, user, sessionId) });
+  });
+
+  routes.put('/users/:id/password', async (context) => {
+    const { password, ...options } = await readBody(context, chosenPassword);
+    const user = await otherUser(context, context.req.param('id'));
+    await setPassword(services, user, password, options);
+    return context.json(await getVisibleUser(services, user.id));
+  });
+
+  routes.put('/users/:id/password/change-required', async (context) => {
+    const { required } = await readBody(context, z.object({ required: z.boolean() }));
+    const user = await otherUser(context, context.req.param('id'));
+    await requirePasswordChange(services, user, required);
+    return context.json(await getVisibleUser(services, user.id));
+  });
 
   routes.get('/mail', async (context) => context.json(await publicMailSettings(services)));
 
