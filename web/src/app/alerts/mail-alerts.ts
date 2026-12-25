@@ -41,7 +41,7 @@ type Preferences = Record<keyof typeof alertNames, boolean>;
           {{ testing() ? 'Enviando prueba' : 'Enviar prueba' }}
         </button>
       } @else if (preferences.failure()) {
-        <nx-load-error (retry)="preferences.load()" />
+        <nx-load-error partial (retry)="preferences.load()" />
       } @else {
         <span class="skeleton block"></span>
       }

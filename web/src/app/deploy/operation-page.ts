@@ -19,6 +19,7 @@ import { EnvironmentTag } from '../ui/environment-tag';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
+import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
 import { Checks } from './checks';
 import { ConfirmPro } from './confirm-pro';
@@ -51,6 +52,7 @@ type Asking = 'approve' | 'retry';
 
 @Component({
   imports: [
+    NeedsConnection,
     Badge,
     Checks,
     ConfirmPro,
@@ -223,6 +225,7 @@ type Asking = 'approve' | 'retry';
           @switch (current.status) {
             @case ('running') {
               <button
+                nxNeedsConnection
                 class="button grow"
                 type="button"
                 [disabled]="busy() || silentSince() || !current.externalId"
@@ -233,11 +236,12 @@ type Asking = 'approve' | 'retry';
               </button>
             }
             @case ('waiting') {
-              <button class="button" type="button" [disabled]="busy()" (click)="reject()">
+              <button nxNeedsConnection class="button" type="button" [disabled]="busy()" (click)="reject()">
                 Rechazar
               </button>
               @if (approvable() || checking()) {
                 <button
+                  nxNeedsConnection
                   class="button primary"
                   type="button"
                   [disabled]="busy() || checking()"
@@ -251,7 +255,7 @@ type Asking = 'approve' | 'retry';
                   }
                 </button>
               } @else {
-                <button class="button primary" type="button" (click)="check()">
+                <button nxNeedsConnection class="button primary" type="button" (click)="check()">
                   <nx-icon name="retry" [size]="18" />
                   Volver a comprobar
                 </button>
@@ -267,7 +271,7 @@ type Asking = 'approve' | 'retry';
             }
             @default {
               @if (launched() || current.status === 'failed') {
-                <button class="button primary" type="button" [disabled]="busy()" (click)="askRetry()">
+                <button nxNeedsConnection class="button primary" type="button" [disabled]="busy()" (click)="askRetry()">
                   <nx-icon [name]="busy() === 'retry' ? 'spinner' : 'retry'" [size]="18" />
                   {{ current.status === 'failed' && provider() === 'GitHub' && current.externalId ? 'Repetir fallidas' : 'Repetir' }}
                 </button>

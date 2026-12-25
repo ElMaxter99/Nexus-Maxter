@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, ApiProblem } from '../core/api';
+import { Connection } from '../core/connection';
 import { SessionStore } from '../core/session';
 import { displayName, relativeTime } from '../core/text';
 import { RunningOperation } from '../projects/running-operation';
@@ -22,6 +23,7 @@ import { Field } from '../ui/field';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
+import { NeedsConnection } from '../ui/needs-connection';
 import { Segments } from '../ui/segments';
 import type { Activity, ComponentDetails, EnvironmentName, Version } from './deployment';
 import { fold, Highlight } from './highlight';
@@ -40,6 +42,7 @@ const SHOWN_NOTES = 2;
 
 @Component({
   imports: [
+    NeedsConnection,
     Badge,
     Field,
     Highlight,
@@ -86,7 +89,7 @@ const SHOWN_NOTES = 2;
           <div class="empty">
             <span class="emblem accent"><nx-icon name="retry" [size]="32" /></span>
             <h2>Sin despliegues en {{ name().toUpperCase() }}</h2>
-            <a
+            <a nxNeedsConnection
               class="button primary"
               [routerLink]="['/components', id(), 'deploy']"
               [queryParams]="{ environment: name() }"
@@ -167,7 +170,7 @@ const SHOWN_NOTES = 2;
                     </td>
                     <td>
                       @if (row.returns && !running()) {
-                        <button class="button" type="button" (click)="goBack(row)">
+                        <button nxNeedsConnection class="button" type="button" (click)="goBack(row)">
                           <nx-icon name="retry" [size]="18" />
                           Volver a esta versión
                         </button>
@@ -206,6 +209,7 @@ export class HistoryPage {
   private readonly api = inject(Api);
   private readonly session = inject(SessionStore);
   private readonly router = inject(Router);
+  private readonly connection = inject(Connection);
 
   readonly id = input.required<string>();
   readonly environment = input<string>();
@@ -360,7 +364,7 @@ export class HistoryPage {
       while (!complete) {
         const part = await this.api.get<HistoryPart>(`/components/${this.id()}/history?${query}`);
         if (request !== this.request) return;
-        complete = !part.incomplete || Boolean(part.failure);
+        complete = !part.incomplete || Boolean(part.failure) || this.connection.away();
         if (part.versions.length > 0 || complete) {
           this.versions.set([...previous, ...part.versions]);
         }

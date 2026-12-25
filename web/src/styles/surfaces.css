@@ -1058,6 +1058,80 @@ a.card.project:hover {
   }
 }
 
+.strip {
+  min-height: 44px;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 12px;
+  font-weight: 600;
+  animation: appear var(--slow);
+}
+
+.strip:has(.button) {
+  padding: 8px 8px 8px 16px;
+}
+
+.strip-text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+
+.strip:has(.button) .strip-text {
+  align-items: flex-start;
+  flex-direction: column;
+}
+
+.strip-time {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+nx-connection-strip:not(:has(.strip)) {
+  position: absolute;
+}
+
+.install-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.install-steps li {
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.install-steps li + li {
+  border-top: 1px solid var(--border);
+}
+
+.install-steps nx-icon {
+  color: var(--text-muted);
+}
+
+.step-number {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+}
+
 @media (min-width: 768px) and (max-width: 1099px) {
   .table.users :is(.col-role, .col-access) {
     display: none;

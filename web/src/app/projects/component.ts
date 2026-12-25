@@ -11,6 +11,7 @@ import { EnvironmentTag } from '../ui/environment-tag';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
+import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
 import { CheckFailures } from './check-failures';
 import { Commits } from './commits';
@@ -35,6 +36,7 @@ import { isOpen, RunningOperation } from './running-operation';
 
 @Component({
   imports: [
+    NeedsConnection,
     AutoDeployPause,
     Executions,
     ReleaseSheet,
@@ -54,10 +56,10 @@ import { isOpen, RunningOperation } from './running-operation';
     <nx-page [heading]="component.value()?.name ?? 'Componente'" [back]="back()">
       @if (component.value()) {
         <ng-container action>
-          <a class="icon-button phone-only" routerLink="settings" aria-label="Ajustes">
+          <a nxNeedsConnection class="icon-button phone-only" routerLink="settings" aria-label="Ajustes">
             <nx-icon name="gear" [size]="22" />
           </a>
-          <a class="button wide-only" routerLink="settings">
+          <a nxNeedsConnection class="button wide-only" routerLink="settings">
             <nx-icon name="gear" [size]="18" />
             Ajustes
           </a>
@@ -117,7 +119,7 @@ import { isOpen, RunningOperation } from './running-operation';
                     }
                     <div class="actions wrapping">
                       @if (usesWorkflows()) {
-                        <a
+                        <a nxNeedsConnection
                           class="button"
                           [class.primary]="environment.name === 'pre'"
                           routerLink="deploy"
@@ -136,7 +138,7 @@ import { isOpen, RunningOperation } from './running-operation';
                         </a>
                       } @else {
                         @if (environment.empty) {
-                          <a
+                          <a nxNeedsConnection
                             class="button primary"
                             routerLink="deploy"
                             [queryParams]="{ environment: environment.name }"
@@ -146,13 +148,13 @@ import { isOpen, RunningOperation } from './running-operation';
                           </a>
                         }
                         @if (environment.release; as next) {
-                          <button class="button primary" type="button" (click)="release.set(next)">
+                          <button nxNeedsConnection class="button primary" type="button" (click)="release.set(next)">
                             <nx-icon name="rocket" [size]="18" />
                             {{ next.label }}
                           </button>
                         }
                         @if (environment.url) {
-                      <a class="button" [class.ghost]="environment.release" [href]="environment.url" target="_blank" rel="noopener">
+                      <a nxNeedsConnection class="button" [class.ghost]="environment.release" [href]="environment.url" target="_blank" rel="noopener">
                         <nx-icon name="external" [size]="18" />
                         Abrir
                       </a>
