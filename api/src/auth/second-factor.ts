@@ -8,7 +8,7 @@ import {
 } from '../security/authenticator';
 import { randomRecoveryCode } from '../security/random';
 import type { Services } from '../services';
-import { guess } from './attempts';
+import { guess, type Visitor } from './attempts';
 import { consumeCode } from './codes';
 import { findPassword } from './passwords';
 import type { Session } from './sessions';
@@ -31,12 +31,12 @@ export async function checkSecondFactor(
   services: Services,
   session: Session,
   { method, code }: { method: Method; code: string },
-  address: string,
+  visitor: Visitor,
 ) {
   if (!(await availableMethods(services, session)).includes(method)) throw new Problem('forbidden');
   await guess(
     services,
-    { account: session.userId, kind: 'secondFactor', address },
+    { account: session.userId, userId: session.userId, kind: 'secondFactor', visitor },
     'invalidCode',
     () => verifySecondFactor(services, session.userId, method, code),
   );

@@ -1,5 +1,6 @@
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
+import { recordActivity } from '../audit/activity';
 import { Problem } from '../http/problem';
 import {
   digits,
@@ -14,7 +15,9 @@ import {
   advanceSession,
   currentSession,
   describeClient,
+  describeVisitor,
   forgetCookie,
+  recordAction,
   requireStage,
   type SessionVariables,
   startSession,
@@ -43,13 +46,29 @@ import {
 } from './sessions';
 import { findAccount, findUser, hasPassword, normalize, type User } from './users';
 
+export const appActivated = {
+  action: 'secondFactor',
+  summary: 'Segundo factor con app activado',
+} as const;
+export const emailChosen = {
+  action: 'secondFactor',
+  summary: 'Segundo factor por correo activado',
+} as const;
+
 export function authRoutes(services: Services) {
   const { database } = services;
   const routes = new Hono<SessionVariables>();
   const addressOf = (context: Context) => services.clientOf(context).address;
 
   async function signIn(context: Context, user: User, firstFactor: FirstFactor) {
-    if (user.status === 'disabled') throw new Problem('accountSuspended');
+    if (user.status === 'disabled') {
+      await recordActivity(
+        services,
+        { userId: user.id, ...describeClient(services, context) },
+        { action: 'signIn', summary: 'Entrada con la cuenta suspendida', failed: true },
+      );
+      throw new Problem('accountSuspended');
+    }
     const stage = await stageAfterFirstFactor(services, user, firstFactor);
     await startSession(services, context, user.id, stage, firstFactor);
     services.runInBackground(context, purgeExpired(services));
@@ -82,7 +101,12 @@ export function authRoutes(services: Services) {
     const account = found?.user.id ?? normalize(body.identifier);
     return guess(
       services,
-      { account, kind: 'code', address: addressOf(context) },
+      {
+        account,
+        userId: found?.user.id,
+        kind: 'code',
+        visitor: describeVisitor(services, context),
+      },
       'invalidCode',
       async () =>
         (await consumeCode(services, found?.user.id ?? '', purpose, body.code)) && found?.user,
@@ -101,8 +125,9 @@ export function authRoutes(services: Services) {
       services,
       {
         account: found?.user.id ?? normalize(body.identifier),
+        userId: found?.user.id,
         kind: 'password',
-        address: addressOf(context),
+        visitor: describeVisitor(services, context),
       },
       'invalidCredentials',
       async () => (await matchesPassword(services, found?.password, body.proof)) && found?.user,
@@ -143,7 +168,13 @@ export function authRoutes(services: Services) {
 
   routes.delete('/session', async (context) => {
     const session = await currentSession(services, context);
-    if (session) await closeSession(services, session.userId, session.id);
+    if (session) {
+      await closeSession(services, session.userId, session.id);
+      if (session.stage === 'active') {
+        context.set('session', session);
+        await recordAction(services, context, { action: 'signOut', summary: 'Ha salido' });
+      }
+    }
     forgetCookie(context);
     return context.body(null, 204);
   });
@@ -160,7 +191,7 @@ export function authRoutes(services: Services) {
   routes.post('/second-factor', requireStage(services, 'secondFactor'), async (context) => {
     const session = context.get('session');
     const answer = await readBody(context, secondFactorAnswer);
-    await checkSecondFactor(services, session, answer, addressOf(context));
+    await checkSecondFactor(services, session, answer, describeVisitor(services, context));
     const stage = await stageAfterSecondFactor(database, session.user);
     await advanceSession(services, context, session, stage);
     return context.json({ stage });
@@ -174,17 +205,23 @@ export function authRoutes(services: Services) {
     if (session.stage === 'newPassword') {
       await savePassword(services, session.userId, password, { resetByEmail: true });
       await closeSessions(services, session.userId);
+      await recordAction(services, context, {
+        action: 'password',
+        summary: 'Contraseña restablecida',
+      });
       forgetCookie(context);
       return context.body(null, 204);
     }
     if (session.stage === 'changePassword') {
       await savePassword(services, session.userId, password, { resetByEmail: false });
       await closeSessions(services, session.userId, session.id);
+      await recordAction(services, context, { action: 'password', summary: 'Contraseña cambiada' });
       await advanceSession(services, context, session, 'active');
       return context.json({ stage: 'active' });
     }
     if (await hasPassword(database, session.userId)) throw new Problem('alreadyDone');
     await savePassword(services, session.userId, password, { resetByEmail: false });
+    await recordAction(services, context, { action: 'password', summary: 'Contraseña creada' });
     return context.json({ stage: await continueSetup(context, session) });
   });
 
@@ -200,6 +237,7 @@ export function authRoutes(services: Services) {
     const { code } = await readBody(context, z.object({ code: digits }));
     const recoveryCodes = await activateApp(services, session.userId, code);
     if (!recoveryCodes) throw new Problem('invalidCode');
+    await recordAction(services, context, appActivated);
     return context.json({ recoveryCodes, stage: await continueSetup(context, session) });
   });
 
@@ -207,6 +245,7 @@ export function authRoutes(services: Services) {
     const session = context.get('session');
     if (session.user.secondFactor) throw new Problem('alreadyDone');
     await useEmail(services, session.user);
+    await recordAction(services, context, emailChosen);
     return context.json({ stage: await continueSetup(context, session) });
   });
 

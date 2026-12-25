@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
 import { openSession } from '../src/auth/sessions';
 import {
+  activity,
   autoDeployPauses,
   components,
   connections,
@@ -681,6 +682,26 @@ describe('a server deployment', () => {
     });
     replies[path] = accepted;
     expect((await deploy('pre', { ref: NEW })).status).toBe(202);
+  });
+
+  it('leaves its trace in the activity, with the result it had', async () => {
+    const recorded = async () =>
+      (await services.database.select().from(activity).orderBy(activity.createdAt)).map(
+        ({ summary, status, device }) => ({ summary, status, device }),
+      );
+    const path = `POST ${REPO}/actions/workflows/deploy-pre.yml/dispatches`;
+    const accepted = replies[path];
+    replies[path] = () => failure(422);
+    await deploy('pre', { ref: NEW });
+    replies[path] = accepted;
+    wait(1_000);
+    const { operationId } = (await deploy('pre', { ref: NEW })).body;
+    await follow(operationId);
+    const failed = { summary: 'Desplegar Tienda · API aaaaaaa en PRE', device: 'iPhone, Safari' };
+    expect(await recorded()).toEqual([
+      { ...failed, status: 'failed' },
+      { ...failed, status: 'succeeded' },
+    ]);
   });
 
   it('is asked about at most every two seconds and also without anyone watching', async () => {
