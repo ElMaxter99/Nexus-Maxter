@@ -15,7 +15,7 @@ const readable = [
   /^\/(projects|schedules|rules|libraries)$/,
   /^\/projects\/[^/?]+$/,
   /^\/schedules\/(?!targets$)[^/?]+$/,
-  /^\/components\/[^/?]+(\/(pending|operations|dependents|history(\/[^?]+)?)(\?.*)?)?$/,
+  /^\/components\/[^/?]+(\/(pending|operations|version|dependents|history(\/[^?]+)?)(\?.*)?)?$/,
 ];
 
 /** Logs, connections and accounts never stay on the device. */
