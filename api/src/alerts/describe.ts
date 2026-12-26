@@ -1,9 +1,12 @@
 import { and, eq } from 'drizzle-orm';
-import { projects } from '../db/schema';
+import { projects, scheduleRuns } from '../db/schema';
 import { componentLabel, versionLabel } from '../domain/names';
-import type { Blocker } from '../domain/rules';
+import type { Blocker, RunReason } from '../domain/rules';
+import type { AlertContent } from '../mail/messages';
+import { getEnvironment } from '../operations/components';
 import type { Component, Environment, LogLine, Task } from '../operations/drivers/driver';
 import { readNumbers, withNumbers } from '../operations/numbers';
+import type { Run } from '../schedules/run-description';
 import type { Schedule } from '../schedules/schedules';
 import type { Services } from '../services';
 import type { Alert } from './outbox';
@@ -64,8 +67,29 @@ export async function describeSuccess(task: Task): Promise<Alert> {
       previousVersion: previous,
       at: (operation.finishedAt ?? services.now()).toISOString(),
       path: `/operations/${operation.id}`,
+      ...(isAutomatic(operation) && {
+        automatic: true,
+        path: await returnPath(services, operation),
+      }),
     },
   };
+}
+
+const isAutomatic = ({ trigger, environment, kind }: Task['operation']) =>
+  trigger === 'schedule' && environment === 'pro' && kind === 'deploy';
+
+/** Where to go back from what was deployed with nobody around. */
+async function returnPath(
+  { database }: Services,
+  { userId, id, componentId }: Task['operation'],
+): Promise<`/${string}`> {
+  const [run] = await database
+    .select({ scheduleId: scheduleRuns.scheduleId })
+    .from(scheduleRuns)
+    .where(and(eq(scheduleRuns.userId, userId), eq(scheduleRuns.operationId, id)));
+  return run
+    ? `/schedules/${run.scheduleId}`
+    : `/components/${componentId}/history?environment=pro`;
 }
 
 export async function describeApproval(task: Task): Promise<Alert> {
@@ -109,6 +133,51 @@ export async function describeNotDeployed(
       activeVersion: await activeVersion(services, component, environment),
       path: `/schedules/${id}`,
     },
+  };
+}
+
+/** What a scheduled version could not do by itself. */
+export async function describeRunProblem(
+  services: Services,
+  run: Run,
+  reason: RunReason | 'review' | 'approval',
+  branches: string[],
+): Promise<Alert> {
+  const { userId, id, componentId, scheduleId, plannedAt, deployAt, tag, taggedAt, startedAt } =
+    run;
+  const { component, environment } = await getEnvironment(services, userId, componentId, 'pro');
+  const base = {
+    component: await labelOf(services, component),
+    environment: 'pro' as const,
+    version: tag ?? '',
+    at: plannedAt.toISOString(),
+    activeVersion: await activeVersion(services, component, environment),
+    path: `/schedules/${scheduleId}` as const,
+  };
+  const content = (): AlertContent => {
+    if (reason === 'approval') return { ...base, kind: 'approval' };
+    if (reason === 'review') {
+      return {
+        ...base,
+        kind: 'review',
+        path: `/components/${componentId}/versions/new?level=major`,
+      };
+    }
+    if (taggedAt) {
+      return {
+        ...base,
+        kind: 'notDeployed',
+        reasons: [reason],
+        at: (deployAt ?? plannedAt).toISOString(),
+      };
+    }
+    return { ...base, kind: 'notCreated', reason, branches };
+  };
+  return {
+    userId,
+    key: `run:${id}:${startedAt.getTime()}:${reason}`,
+    projectId: component.projectId,
+    content: content(),
   };
 }
 

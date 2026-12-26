@@ -58,7 +58,7 @@ export function gitRepository(fullName: string, { files }: { files: Record<strin
         commit: { message: commits[sha]?.message, committer: null, author: null },
         parents: commits[sha]?.parents.map((parent) => ({ sha: parent })),
       })),
-      files: [{ filename: 'src/app.ts' }, { filename: `only-${from}` }],
+      files: ahead.length ? [{ filename: 'src/app.ts' }, { filename: `only-${from}` }] : [],
     };
   }
 

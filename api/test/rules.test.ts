@@ -9,6 +9,7 @@ const ready: DeploymentFacts = {
   inProgress: false,
   version: 'available',
   serverOffline: false,
+  retired: false,
 };
 const none = { requireCi: false, requirePre: false, requireIdle: false };
 const all = withRules({ requireCi: true, requirePre: true, requireIdle: true }, [

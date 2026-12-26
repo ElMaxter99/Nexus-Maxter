@@ -1,14 +1,17 @@
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import { requireRecent } from '../account/routes';
+import type { Session } from '../auth/sessions';
 import { environmentNames } from '../db/schema';
-import type { EnvironmentName, RuleKind } from '../domain/rules';
+import type { RuleKind } from '../domain/rules';
 import { Problem } from '../http/problem';
 import { readBody } from '../http/request';
 import { recordAction, requireRole, requireStage, type SessionVariables } from '../http/session';
 import { requireProConfirmation } from '../operations/routes';
 import type { Services } from '../services';
+import { deploymentGateway } from './gateway';
 import { createRule, deleteRule, listRules, ruleRequest, updateRule } from './rules';
+import { deployRunNow, repeatRun, skipRun } from './runs';
 import {
   createSchedule,
   deleteSchedule,
@@ -17,10 +20,13 @@ import {
   listSchedules,
   pauseSchedule,
   resumeSchedule,
+  type Schedule,
   scheduleRequest,
   updateSchedule,
 } from './schedules';
 import { listDeployableVersions, listTargets } from './targets';
+
+type Confirmed = Pick<Schedule, 'action' | 'environment'> & { confirmation?: string | undefined };
 
 const ruleNames: Record<RuleKind, string> = {
   ciPassed: 'CI en verde',
@@ -34,13 +40,37 @@ export function scheduleRoutes(services: Services) {
 
   const recordSchedule = (
     context: Context<SessionVariables>,
-    { component, environment }: { component: string; environment: EnvironmentName },
+    {
+      component,
+      environment,
+      action,
+    }: Pick<Schedule, 'environment' | 'action'> & { component: string },
     outcome: string,
   ) =>
     recordAction(services, context, {
       action: 'schedule',
-      summary: `${component} ${outcome} en ${environment.toUpperCase()}`,
+      summary:
+        action === 'create'
+          ? `Versión de ${component} ${outcome}`
+          : `${component} ${outcome} en ${environment.toUpperCase()}`,
     });
+
+  const confirm = (session: Session, { action, environment, confirmation }: Confirmed) => {
+    if (action === 'create') requireRecent(services, session);
+    else requireProConfirmation(services, session, environment, confirmation);
+  };
+
+  const onRun = (path: string, act: typeof deployRunNow) =>
+    routes.post(`/:id/runs/:run/${path}`, async (context) => {
+      const session = context.get('session');
+      if (act !== skipRun) requireRecent(services, session);
+      const schedule = await getSchedule(services, session.userId, context.req.param('id'));
+      await act(services, deploymentGateway, schedule, context.req.param('run'));
+      return context.json(await describeSchedule(services, session.userId, schedule.id));
+    });
+  onRun('deploy', deployRunNow);
+  onRun('skip', skipRun);
+  onRun('repeat', repeatRun);
 
   routes.get('/', async (context) =>
     context.json(await listSchedules(services, context.get('session').userId)),
@@ -67,8 +97,8 @@ export function scheduleRoutes(services: Services) {
 
   routes.post('/', async (context) => {
     const session = context.get('session');
-    const { confirmation, ...request } = await readBody(context, scheduleRequest);
-    requireProConfirmation(services, session, request.environment, confirmation);
+    const request = await readBody(context, scheduleRequest);
+    confirm(session, request);
     const created = await createSchedule(services, session.userId, request);
     await recordSchedule(context, created, 'programada');
     return context.json(created, 201);
@@ -76,8 +106,8 @@ export function scheduleRoutes(services: Services) {
 
   routes.put('/:id', async (context) => {
     const session = context.get('session');
-    const { confirmation, ...request } = await readBody(context, scheduleRequest);
-    requireProConfirmation(services, session, request.environment, confirmation);
+    const request = await readBody(context, scheduleRequest);
+    confirm(session, request);
     const schedule = await getSchedule(services, session.userId, context.req.param('id'));
     const updated = await updateSchedule(services, schedule, request);
     await recordSchedule(context, updated, 'reprogramada');

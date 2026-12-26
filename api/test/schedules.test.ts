@@ -50,6 +50,7 @@ beforeEach(async () => {
     inProgress: false,
     version: 'available',
     serverOffline: false,
+    retired: false,
   };
   started = [];
   const keys = () => started.map(({ idempotencyKey }) => idempotencyKey);
@@ -170,6 +171,7 @@ describe('schedules', () => {
         id: 'api',
         name: 'Tienda · API',
         target: 'server',
+        tagDeploys: null,
         environments: [
           { name: 'pre', branch: 'develop', deployed: null },
           { name: 'pro', branch: null, deployed: 'v1.2.0' },

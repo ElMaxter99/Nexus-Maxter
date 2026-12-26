@@ -13,10 +13,20 @@ export const blockers = [
   'weekend',
   'missed',
   'unavailable',
+  'retired',
+] as const;
+export const runReasons = [
+  ...blockers,
+  'conflict',
+  'taken',
+  'protected',
+  'tagWorkflow',
+  'preFailed',
 ] as const;
 
 export type RuleKind = (typeof ruleKinds)[number];
 export type Blocker = (typeof blockers)[number];
+export type RunReason = (typeof runReasons)[number];
 export type EnvironmentName = (typeof environmentNames)[number];
 
 export type Conditions = {
@@ -32,6 +42,7 @@ export type DeploymentFacts = {
   inProgress: boolean;
   version: 'available' | 'missing' | 'unknown';
   serverOffline: boolean;
+  retired: boolean;
 };
 
 export type Verdict =
@@ -77,6 +88,7 @@ export function evaluate(
   }
   if (facts.version === 'missing') found.push('versionUnavailable');
   if (facts.version === 'unknown') found.push('unavailable');
+  if (facts.retired) found.push('retired');
   if (facts.serverOffline) found.push('serverOffline');
   if (conditions.requireIdle && facts.inProgress) found.push('deploymentInProgress');
 

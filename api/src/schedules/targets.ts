@@ -1,23 +1,29 @@
+import { eq } from 'drizzle-orm';
 import { listComponents, listProjects } from '../db/projects';
+import { versionSettings } from '../db/schema';
 import { componentLabel, versionLabel } from '../domain/names';
 import { type EnvironmentName, getEnvironment, listReleases } from '../operations/components';
 import type { Component, Environment } from '../operations/drivers/driver';
 import { readNumbers, showsNumber } from '../operations/numbers';
 import type { Services } from '../services';
+import { deploysWithTag } from '../versions/settings';
 
 const MAX_VERSIONS = 20;
 
 export async function listTargets({ database }: Services, userId: string) {
-  const [projects, components] = await Promise.all([
+  const [projects, components, settings] = await Promise.all([
     listProjects(database, userId),
     listComponents(database, userId),
+    database.select().from(versionSettings).where(eq(versionSettings.userId, userId)),
   ]);
+  const tagging = new Map(settings.map((one) => [one.componentId, deploysWithTag(one)]));
   const names = new Map(projects.map(({ id, name }) => [id, name]));
   return components
     .map((component) => ({
       id: component.id,
       name: componentLabel(names.get(component.projectId) ?? '', component.name),
       target: component.target,
+      tagDeploys: canCreate(component) ? (tagging.get(component.id) ?? null) : null,
       environments: component.environments
         .filter((environment) => canBeScheduled(component, environment))
         .map((environment) => ({
@@ -30,7 +36,7 @@ export async function listTargets({ database }: Services, userId: string) {
           }),
         })),
     }))
-    .filter(({ environments }) => environments.length > 0)
+    .filter(({ environments, tagDeploys }) => environments.length > 0 || tagDeploys !== null)
     .sort((one, other) => one.name.localeCompare(other.name, 'es'));
 }
 
@@ -63,6 +69,9 @@ export async function listDeployableVersions(
     .slice(0, MAX_VERSIONS)
     .map((version) => ({ ...version, number: ofCommit(version.commit) }));
 }
+
+const canCreate = ({ target, environments }: { target: string; environments: Environment[] }) =>
+  (target === 'server' || target === 'mobile') && environments.some(({ name }) => name === 'pro');
 
 function canBeScheduled({ target }: Pick<Component, 'target'>, environment: Environment) {
   if (target === 'npm') return false;

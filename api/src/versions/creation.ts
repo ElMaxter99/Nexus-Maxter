@@ -19,29 +19,42 @@ import {
   versionToken,
 } from './rehearsal';
 import { createCommit, readVersionState } from './repository';
-import { getVersioned } from './settings';
+import { deploysWithTag, getVersioned } from './settings';
 
-type Request = { userId: string; id: string; deployPre: boolean; device: Device };
+type Request = {
+  userId: string;
+  id: string;
+  deployPre: boolean;
+  /** Without a device, Nexus creates it by itself because it was scheduled. */
+  device?: Device;
+  idempotencyKey?: string;
+};
 
 /** Moves the branches and creates the tag. The workflow that the tag starts is followed as any other. */
 export async function createVersion(
   services: Services,
-  { userId, id, deployPre, device }: Request,
+  { userId, id, deployPre, device, idempotencyKey }: Request,
 ) {
   const version = await getVersion(services, userId, id);
   const { component, environments } = await getVersioned(services, userId, version.componentId);
   const environment = environments.find(({ name }) => name === 'pro');
-  if (!environment) throw new Problem('notFound');
+  const deploys = deploysWithTag(version);
+  if (deploys && !environment) throw new Problem('notFound');
   if (version.status !== 'ready') throw new Problem('alreadyDone');
   if (version.checks.some(({ blocking, status }) => blocking && status !== 'passed')) {
     throw new Problem('checksFailed');
   }
 
-  const operation = await openOperation(services, version, environment);
-  const forget = () =>
-    services.database
+  const operation =
+    deploys && environment
+      ? await openOperation(services, version, environment, idempotencyKey)
+      : null;
+  const forget = async () => {
+    if (!operation) return;
+    await services.database
       .delete(operations)
       .where(and(eq(operations.userId, userId), eq(operations.id, operation.id)));
+  };
   const startedAt = services.now();
   const preBranch = deployPre ? environments.find(({ name }) => name === 'pre')?.branch : null;
   let refusal: Refusal | null;
@@ -60,7 +73,7 @@ export async function createVersion(
       finishedAt: services.now(),
     })
     .where(and(eq(versions.userId, userId), eq(versions.id, id)));
-  if (!refusal) {
+  if (!refusal && operation && environment) {
     await recordDeployment({ services, component, environment, operation }, device).catch(
       console.error,
     );
@@ -69,16 +82,21 @@ export async function createVersion(
   await forget();
   await recordActivity(
     services,
-    { userId, ...device },
+    { userId, device: null, place: null, ...device },
     {
       action: 'deployment',
       summary: `Crear ${await labelOf(services, component)} ${version.tag}`,
-      failed: true,
+      ...(refusal && { failed: true }),
     },
   );
 }
 
-async function openOperation(services: Services, version: Version, environment: Environment) {
+async function openOperation(
+  services: Services,
+  version: Version,
+  environment: Environment,
+  idempotencyKey?: string,
+) {
   const { userId, componentId, tag } = version;
   const [operation] = await services.database
     .insert(operations)
@@ -89,7 +107,8 @@ async function openOperation(services: Services, version: Version, environment: 
       environment: 'pro',
       kind: 'deploy',
       method: 'tag',
-      trigger: 'manual',
+      trigger: version.trigger,
+      idempotencyKey: idempotencyKey ?? null,
       targetId: version.id,
       commit: tipOf(version, version.target),
       version: tag,

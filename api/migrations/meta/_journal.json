@@ -134,6 +134,13 @@
       "when": 1798246460313,
       "tag": "0018_telegram_people",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1798281512431,
+      "tag": "0019_scheduled_versions",
+      "breakpoints": true
     }
   ]
 }

@@ -1,30 +1,13 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
-import { saveConnection } from '../src/connections/connections';
-import {
-  activity,
-  components,
-  environments,
-  integrations,
-  operations,
-  projects,
-  versions,
-} from '../src/db/schema';
+import { activity, components, environments, operations, versions } from '../src/db/schema';
 import type { VersionCheck } from '../src/domain/version-plan';
 import type { Services } from '../src/services';
-import { gitRepository } from './git-repository';
-import { answerCalls, type Call, pem, type Reply } from './network';
+import type { gitRepository } from './git-repository';
+import { answerCalls, type Call, type Reply } from './network';
 import { type Browser, createTestServices, signIn } from './support';
-
-const REPO = 'https://api.github.com/repos/demo/api';
-const settings = {
-  source: 'develop',
-  target: 'main',
-  align: ['develop', 'staging'],
-  manifest: 'package.json',
-  workflow: 'deploy-pro.yml',
-};
+import { checkRuns, manifest, REPO, seedVersionedApi, settings } from './versioned-api';
 
 let services: Services;
 let clock: { now: Date };
@@ -33,7 +16,6 @@ let calls: Call[];
 let others: Record<string, Reply>;
 let git: ReturnType<typeof gitRepository>;
 
-const manifest = (version: string) => `${JSON.stringify({ name: 'api', version }, null, 2)}\n`;
 const run = (changes: object = {}) => ({
   id: 90,
   status: 'in_progress',
@@ -45,15 +27,6 @@ const run = (changes: object = {}) => ({
   created_at: '2026-12-25T16:00:00Z',
   html_url: 'https://github.com/demo/api/actions/runs/90',
   ...changes,
-});
-const checkRuns = (...conclusions: (string | null)[]) => ({
-  check_runs: conclusions.map((conclusion, id) => ({
-    id,
-    name: `check ${id}`,
-    status: conclusion ? 'completed' : 'in_progress',
-    conclusion,
-    app: { slug: 'demo' },
-  })),
 });
 
 const configure = (changes: object = {}) =>
@@ -76,49 +49,7 @@ async function rehearse(body: object = {}) {
 beforeEach(async () => {
   ({ services, clock } = await createTestServices(await createTestDatabase()));
   ana = await signIn(services, 'ana');
-  const { database, cipher } = services;
-  const privateKey = (await pem('pkcs8')).text;
-  const app = { appId: '1', slug: 'nexus', clientId: 'x', clientSecret: 'x', privateKey };
-  await database.insert(integrations).values({
-    provider: 'github',
-    encryptedConfiguration: await cipher.encrypt(JSON.stringify(app), { use: 'githubIntegration' }),
-    updatedAt: clock.now,
-  });
-  await saveConnection(services, 'ana-id', 'github', 'demo', {
-    installations: [{ id: 1, account: 'demo', kind: 'personal' }],
-  });
-  const userId = 'ana-id';
-  await database
-    .insert(projects)
-    .values({ userId, id: 'shop', name: 'Tienda', createdAt: clock.now });
-  await database.insert(components).values({
-    userId,
-    id: 'api',
-    projectId: 'shop',
-    name: 'API',
-    repository: 'demo/api',
-    target: 'server',
-    connectionId: 'github',
-    createdAt: clock.now,
-  });
-  await database.insert(environments).values([
-    { userId, componentId: 'api', name: 'pre', branch: 'staging', workflow: 'deploy-pre.yml' },
-    { userId, componentId: 'api', name: 'pro', branch: 'main', workflow: 'deploy-pro.yml' },
-  ]);
-
-  git = gitRepository('demo/api', {
-    files: {
-      'package.json': manifest('1.3.0'),
-      '.github/workflows/deploy-pro.yml': 'on:\n  push:\n    tags: ["v*"]\n',
-      '.github/workflows/ci.yml': 'on: pull_request\n',
-    },
-  });
-  const root = git.add('Primera', []);
-  const released = git.add('Versión 1.2.0', [root]);
-  git.tags['v1.2.0'] = { commit: released, message: '' };
-  git.heads.main = released;
-  git.heads.staging = git.add('Alineado staging', [root, released]);
-  git.heads.develop = git.add('Pagos con Bizum', [git.add('Buscar por zona', [released])]);
+  git = await seedVersionedApi(services);
 
   calls = [];
   others = {

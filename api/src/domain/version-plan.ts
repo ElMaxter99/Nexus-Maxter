@@ -1,11 +1,12 @@
 import semver from 'semver';
 import type { ChecksState } from '../operations/github';
+import { releaseNotes, type SourceCommit } from './release-notes';
 
 export const levels = ['patch', 'minor', 'major'] as const;
 export type Level = (typeof levels)[number];
 
 export type VersionCheck = {
-  name: 'package' | 'native' | 'tag' | 'ci' | 'tagWorkflow';
+  name: 'package' | 'native' | 'tag' | 'ci' | 'tagWorkflow' | 'noTagWorkflow';
   status: ChecksState;
   blocking: boolean;
   /** The stores whose project has a number of its own. */
@@ -45,6 +46,19 @@ export function planNumbers(tags: string[], written: string | null): Numbers {
     prepared,
     choices: { patch: next('patch'), minor: next('minor'), major: next('major') },
   };
+}
+
+const BREAKING = /^[a-z]+(?:\([^)]*\))?!:|^BREAKING[ -]CHANGE:/im;
+
+/** What the changes ask for, by the way their commits are written. */
+export function recommendLevel(commits: SourceCommit[]): Level {
+  if (commits.some(({ message }) => BREAKING.test(message))) return 'major';
+  return releaseNotes(commits).features.length > 0 ? 'minor' : 'patch';
+}
+
+export function isMajor(version: string, latest: string | null) {
+  const from = semver.valid(latest);
+  return from !== null && semver.major(version) > semver.major(from);
 }
 
 export const tagOf = (version: string, latest: string | null) =>

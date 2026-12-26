@@ -1,0 +1,537 @@
+import { and, eq } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTestDatabase } from '#test-database';
+import { describeSuccess } from '../src/alerts/describe';
+import { sendAlert } from '../src/alerts/outbox';
+import { openSession } from '../src/auth/sessions';
+import { deployments, environments, operations, scheduleRuns, schedules } from '../src/db/schema';
+import type { DeploymentFacts } from '../src/domain/rules';
+import { getTask } from '../src/operations/operations';
+import type { DeploymentGateway } from '../src/schedules/runner';
+import { runDueSchedules } from '../src/schedules/runner';
+import { repeatRun } from '../src/schedules/runs';
+import type { Services } from '../src/services';
+import { answerCalls, type Call, type Reply } from './network';
+import {
+  type Browser,
+  captureResend,
+  configureMail,
+  createTestServices,
+  type Mail,
+  signIn,
+} from './support';
+import { checkRuns, manifest, REPO, seedVersionedApi, settings } from './versioned-api';
+
+const userId = 'ana-id';
+/** A Monday, at eight in Madrid. */
+const EIGHT = '2026-12-28T07:00:00Z';
+const request = {
+  componentId: 'api',
+  environment: 'pro',
+  action: 'both',
+  level: 'recommended',
+  date: '2026-12-28',
+  time: '08:00',
+  deployTime: '09:00' as string | null,
+  repeat: 'weekly',
+  requireCi: false,
+  requirePre: false,
+  requireIdle: true,
+  requireApproval: false,
+  confirmation: 'PRO',
+};
+
+let services: Services;
+let clock: { now: Date };
+let ana: Browser;
+let git: Awaited<ReturnType<typeof seedVersionedApi>>;
+let others: Record<string, Reply>;
+let facts: DeploymentFacts;
+let launched: { environment: string; ref: string }[];
+let gateway: DeploymentGateway;
+
+beforeEach(async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  ({ services, clock } = await createTestServices(await createTestDatabase()));
+  ana = await signIn(services, 'ana');
+  git = await seedVersionedApi(services);
+  others = {
+    'POST https://api.github.com/app/installations/1/access_tokens': { token: 'ghs_demo' },
+    [`GET ${REPO}/actions/runs`]: { workflow_runs: [] },
+    [`GET ${REPO}/commits/${git.heads.develop}/check-runs`]: checkRuns('success'),
+    [`GET ${REPO}/commits/${git.heads.develop}/status`]: { state: 'pending', total_count: 0 },
+  };
+  const calls: Call[] = [];
+  answerCalls(calls, git.replies(others));
+  git.files['.github/workflows/deploy-pro.yml'] = 'on: workflow_dispatch\n';
+  await services.database
+    .update(environments)
+    .set({ deployedVersion: 'v1.2.0', deployedCommit: git.heads.main ?? '' })
+    .where(eq(environments.name, 'pro'));
+  await configure({ workflow: 'none' });
+
+  facts = {
+    ci: 'passed',
+    workedInPre: true,
+    inProgress: false,
+    version: 'available',
+    serverOffline: false,
+    retired: false,
+  };
+  launched = [];
+  gateway = {
+    async findStarted(_, __, key) {
+      const [found] = await services.database
+        .select({ id: operations.id })
+        .from(operations)
+        .where(eq(operations.idempotencyKey, key));
+      return found?.id ?? null;
+    },
+    async start(_, { environment, ref, expectedCommit, idempotencyKey, requiresApproval }, judge) {
+      const verdict = judge(facts);
+      if (verdict.kind !== 'allowed') return verdict;
+      const id = `${environment}-${launched.push({ environment, ref })}`;
+      await addOperation(id, {
+        environment,
+        commit: expectedCommit ?? '',
+        version: ref,
+        trigger: 'schedule',
+        idempotencyKey,
+        status: requiresApproval ? 'waiting' : 'running',
+      });
+      return { kind: 'started', deploymentId: id };
+    },
+  };
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const configure = (changes: object = {}) =>
+  ana.put('/components/api/version/settings', { ...settings, ...changes });
+
+const deploysWithTag = () => {
+  git.files['.github/workflows/deploy-pro.yml'] = 'on:\n  push:\n    tags: ["v*"]\n';
+  return configure();
+};
+
+const addOperation = (id: string, values: Partial<typeof operations.$inferInsert>) =>
+  services.database.insert(operations).values({
+    userId,
+    id,
+    componentId: 'api',
+    environment: 'pro',
+    kind: 'deploy',
+    method: 'workflow',
+    trigger: 'manual',
+    commit: 'c1',
+    title: 'Cambio',
+    replacedCommit: git.tags['v1.2.0']?.commit ?? null,
+    replacedVersion: 'v1.2.0',
+    status: 'running',
+    stages: [],
+    createdAt: clock.now,
+    ...values,
+  });
+
+const end = (id: string, status: 'succeeded' | 'failed') =>
+  services.database
+    .update(operations)
+    .set({ status, finishedAt: clock.now, checkedAt: clock.now })
+    .where(eq(operations.id, id));
+
+const program = async (changes: object = {}) => {
+  const { status, body } = await ana.post('/schedules', { ...request, ...changes });
+  expect(status).toBe(201);
+  return body.id as string;
+};
+
+const read = async (id: string) => (await ana.get(`/schedules/${id}`)).body;
+
+const tick = () => runDueSchedules(services, gateway);
+
+/** What the clock of the server does on its own, minute by minute. */
+async function runFrom(moment: string, minutes: number) {
+  for (let minute = 0; minute < minutes; minute++) {
+    clock.now = new Date(Date.parse(moment) + minute * 60_000);
+    await tick();
+  }
+}
+
+/** Identity checks do not last as long as these days do. */
+async function signInAgain() {
+  ana = ana.copy();
+  const { token } = await openSession(services, userId, 'active', 'password', {
+    device: 'Mac',
+    place: null,
+  });
+  ana.useToken(token);
+}
+
+describe('a version that is created and deployed apart', () => {
+  it('is created at its time and deployed at the other', async () => {
+    const id = await program();
+    expect(await read(id)).toMatchObject({ action: 'both', release: null, run: null });
+    await runFrom(EIGHT, 5);
+    expect(git.tags['v1.3.0']?.commit).toBe(git.heads.main);
+    expect(launched).toEqual([]);
+    await signInAgain();
+    expect(await read(id)).toMatchObject({
+      nextRunAt: '2027-01-04T07:00:00.000Z',
+      run: {
+        state: 'waiting',
+        tag: 'v1.3.0',
+        previousTag: 'v1.2.0',
+        deployAt: '2026-12-28T08:00:00.000Z',
+        reason: null,
+        staging: null,
+      },
+    });
+    await runFrom('2026-12-28T07:59:00Z', 3);
+    expect(launched).toEqual([{ environment: 'pro', ref: 'v1.3.0' }]);
+    expect((await read(id)).run.state).toBe('deploying');
+    await end('pro-1', 'succeeded');
+    expect((await read(id)).run.state).toBe('deployed');
+  });
+
+  it('goes through PRE first', async () => {
+    const id = await program({ requirePre: true });
+    await runFrom(EIGHT, 6);
+    expect(launched).toEqual([{ environment: 'pre', ref: 'v1.3.0' }]);
+    expect((await read(id)).run.state).toBe('staging');
+    await end('pre-1', 'succeeded');
+    await runFrom('2026-12-28T07:10:00Z', 2);
+    expect((await read(id)).run).toMatchObject({
+      state: 'waiting',
+      staging: { status: 'succeeded' },
+    });
+    await runFrom('2026-12-28T08:00:00Z', 1);
+    expect(launched).toHaveLength(2);
+  });
+
+  it('never reaches PRO when PRE fails, and can be tried again', async () => {
+    const id = await program({ requirePre: true });
+    await runFrom(EIGHT, 6);
+    await end('pre-1', 'failed');
+    await runFrom('2026-12-28T07:10:00Z', 60);
+    expect(launched).toHaveLength(1);
+    await signInAgain();
+    const { run } = await read(id);
+    expect(run).toMatchObject({ state: 'failed', reason: 'preFailed' });
+    expect((await ana.post(`/schedules/${id}/runs/${run.id}/deploy`)).status).toBe(409);
+    const [schedule] = await services.database.select().from(schedules);
+    if (schedule) await repeatRun(services, gateway, schedule, run.id);
+    expect(launched.map(({ environment }) => environment)).toEqual(['pre', 'pre']);
+  });
+
+  it('is not deployed when it is skipped or its schedule is paused', async () => {
+    const id = await program();
+    await runFrom(EIGHT, 5);
+    await signInAgain();
+    const path = `/schedules/${id}`;
+    await ana.post(`${path}/pause`);
+    await runFrom('2026-12-28T08:00:00Z', 2);
+    expect(launched).toEqual([]);
+    await ana.post(`${path}/resume`);
+    const { run } = await read(id);
+    const skipped = await ana.post(`${path}/runs/${run.id}/skip`);
+    expect(skipped.body.run.state).toBe('skipped');
+    expect((await ana.post(`${path}/runs/${run.id}/skip`)).status).toBe(409);
+    await tick();
+    expect(launched).toEqual([]);
+  });
+
+  it('keeps up with the new time of its schedule', async () => {
+    const id = await program();
+    await runFrom(EIGHT, 5);
+    await signInAgain();
+    await ana.put(`/schedules/${id}`, { ...request, date: '2027-01-04', deployTime: '10:00' });
+    await runFrom('2026-12-28T08:00:00Z', 2);
+    expect(launched).toEqual([]);
+    await runFrom('2026-12-28T09:00:00Z', 1);
+    expect(launched).toHaveLength(1);
+  });
+
+  it('waits for another deployment, but not forever', async () => {
+    facts.inProgress = true;
+    const id = await program({ repeat: 'once' });
+    await runFrom(EIGHT, 5);
+    await runFrom('2026-12-28T08:00:00Z', 33);
+    expect(launched).toEqual([]);
+    const found = await read(id);
+    expect(found).toMatchObject({
+      status: 'blocked',
+      run: { state: 'failed', reason: 'deploymentInProgress' },
+    });
+    expect(found.run.taggedAt).not.toBeNull();
+  });
+
+  it('is retired after going back from it, and never comes back by itself', async () => {
+    const id = await program();
+    await runFrom(EIGHT, 5);
+    await runFrom('2026-12-28T08:00:00Z', 1);
+    await end('pro-1', 'succeeded');
+    const commit = git.tags['v1.3.0']?.commit ?? '';
+    clock.now = new Date('2026-12-28T08:30:00Z');
+    await addOperation('back', {
+      kind: 'rollback',
+      commit: git.tags['v1.2.0']?.commit ?? '',
+      version: 'v1.2.0',
+      replacedCommit: commit,
+      status: 'succeeded',
+    });
+    await signInAgain();
+    expect((await read(id)).run).toMatchObject({
+      state: 'retired',
+      rollback: { version: 'v1.2.0' },
+    });
+    await services.database.insert(deployments).values({
+      userId,
+      componentId: 'api',
+      environment: 'pro',
+      externalId: '90',
+      number: 2,
+      commit,
+      version: 'v1.3.0',
+      title: 'Versión',
+      status: 'succeeded',
+      createdAt: clock.now,
+    });
+    others[`GET ${REPO}/commits/v1.3.0`] = { sha: commit, commit: { message: 'Versión' } };
+    const { body: history } = await ana.get('/components/api/history?environment=pro');
+    expect(history.versions[0]).toMatchObject({ automatic: true, retired: true });
+  });
+});
+
+describe('what stops a version from being created', () => {
+  const outbox: Mail[] = [];
+  const ofGitHub = () => {
+    const answer = globalThis.fetch;
+    const resend = captureResend(outbox);
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input instanceof Request ? input.url : input).includes('resend')
+        ? resend(input, init)
+        : answer(input, init),
+    );
+  };
+
+  beforeEach(async () => {
+    outbox.length = 0;
+    await configureMail(services);
+    ofGitHub();
+  });
+
+  it('is that nothing has changed, without telling anyone', async () => {
+    git.heads.develop = git.heads.main ?? '';
+    git.files['package.json'] = manifest('1.2.0');
+    const id = await program();
+    await runFrom(EIGHT, 2);
+    expect((await read(id)).run).toMatchObject({ state: 'unchanged', tag: null });
+    expect(Object.keys(git.tags)).toEqual(['v1.2.0']);
+    expect(outbox).toEqual([]);
+  });
+
+  it('is a conflict between branches', async () => {
+    git.state.conflicts = true;
+    const id = await program();
+    await runFrom(EIGHT, 5);
+    expect((await read(id)).run).toMatchObject({
+      state: 'failed',
+      reason: 'conflict',
+      branches: ['staging', 'main'],
+    });
+    expect(outbox.map(({ subject }) => subject)).toEqual([
+      'No se ha creado v1.3.0 de Tienda · API',
+    ]);
+    expect(outbox[0]?.text).toContain('Motivo: staging choca con main');
+    expect(outbox[0]?.text).toContain(`/schedules/${id}`);
+  });
+
+  it('is the CI, once it has had its time', async () => {
+    others[`GET ${REPO}/commits/${git.heads.develop}/check-runs`] = checkRuns(null);
+    const id = await program();
+    await runFrom(EIGHT, 10);
+    expect((await read(id)).run).toMatchObject({ state: 'creating', reason: 'ciRunning' });
+    others[`GET ${REPO}/commits/${git.heads.develop}/check-runs`] = checkRuns('failure');
+    await runFrom('2026-12-28T07:10:00Z', 3);
+    expect((await read(id)).run).toMatchObject({ state: 'failed', reason: 'ciFailed' });
+    expect(git.tags['v1.3.0']).toBeUndefined();
+  });
+
+  it('is a big change, which waits for someone', async () => {
+    git.files['package.json'] = manifest('1.2.0');
+    git.heads.develop = git.add('feat!: Otra forma de pagar', [git.heads.develop ?? '']);
+    const id = await program();
+    await runFrom(EIGHT, 3);
+    expect((await read(id)).run).toMatchObject({ state: 'review', tag: 'v2.0.0' });
+    expect(outbox.map(({ subject }) => subject)).toEqual(['v2.0.0 de Tienda · API te espera']);
+    expect(outbox[0]?.text).toContain('/components/api/versions/new?level=major');
+    expect(git.tags['v2.0.0']).toBeUndefined();
+  });
+
+  it('is that Nexus was not running', async () => {
+    const id = await program();
+    await runFrom('2026-12-28T12:00:00Z', 1);
+    expect((await read(id)).run).toMatchObject({ state: 'failed', reason: 'missed' });
+  });
+
+  it('can be fixed and rehearsed again', async () => {
+    git.state.conflicts = true;
+    const id = await program({ action: 'create', deployTime: undefined, repeat: 'once' });
+    await runFrom(EIGHT, 5);
+    const failed = await read(id);
+    expect(failed.status).toBe('blocked');
+    git.state.conflicts = false;
+    await signInAgain();
+    const { body } = await ana.post(`/schedules/${id}/runs/${failed.run.id}/repeat`);
+    expect(body).toMatchObject({ status: 'done', run: { state: 'creating', reason: null } });
+    await runFrom('2026-12-28T07:10:00Z', 5);
+    expect((await read(id)).run).toMatchObject({ state: 'created', tag: 'v1.3.0' });
+    expect((await ana.get('/schedules')).body).toEqual([]);
+  });
+
+  it('tells when it has reached PRO, with the way back', async () => {
+    const id = await program();
+    await runFrom(EIGHT, 5);
+    await runFrom('2026-12-28T08:00:00Z', 1);
+    await end('pro-1', 'succeeded');
+    await sendAlert(services, await describeSuccess(await getTask(services, userId, 'pro-1')));
+    expect(outbox.map(({ subject }) => subject)).toEqual([
+      'PRO · v1.3.0 de Tienda · API está en PRO',
+    ]);
+    expect(outbox[0]?.text).toContain(`/schedules/${id}`);
+  });
+});
+
+describe('the number', () => {
+  const tagFor = async (level: string, message: string) => {
+    git.files['package.json'] = manifest('1.2.0');
+    git.heads.develop = git.add(message, [git.heads.main ?? '']);
+    others[`GET ${REPO}/commits/${git.heads.develop}/check-runs`] = checkRuns('success');
+    others[`GET ${REPO}/commits/${git.heads.develop}/status`] = {
+      state: 'pending',
+      total_count: 0,
+    };
+    const id = await program({ level });
+    await runFrom(EIGHT, 5);
+    return (await read(id)).run.tag;
+  };
+
+  it('is recommended by what has changed', async () => {
+    expect(await tagFor('recommended', 'fix: Corrige la hora')).toBe('v1.2.1');
+  });
+
+  it('grows with what is new', async () => {
+    expect(await tagFor('recommended', 'feat: Pagos con Bizum')).toBe('v1.3.0');
+  });
+
+  it('can be decided beforehand', async () => {
+    expect(await tagFor('patch', 'feat: Pagos con Bizum')).toBe('v1.2.1');
+  });
+});
+
+describe('a tag that already deploys', () => {
+  const together = { deployTime: null };
+
+  it('is created and deployed at once', async () => {
+    await deploysWithTag();
+    const id = await program(together);
+    await runFrom(EIGHT, 5);
+    const [operation] = await services.database
+      .select()
+      .from(operations)
+      .where(and(eq(operations.method, 'tag'), eq(operations.version, 'v1.3.0')));
+    expect(operation).toMatchObject({ trigger: 'schedule', status: 'running' });
+    expect(launched).toEqual([]);
+    const [run] = await services.database.select().from(scheduleRuns);
+    expect(run).toMatchObject({ scheduleId: id, status: 'launched', operationId: operation?.id });
+  });
+
+  it('waits for approval before existing', async () => {
+    await deploysWithTag();
+    const id = await program({ ...together, requireApproval: true });
+    await runFrom(EIGHT, 10);
+    expect(git.tags['v1.3.0']).toBeUndefined();
+    await signInAgain();
+    const { run } = await read(id);
+    expect(run.state).toBe('approval');
+    await ana.post(`/schedules/${id}/runs/${run.id}/deploy`);
+    await runFrom('2026-12-28T07:20:00Z', 5);
+    expect(git.tags['v1.3.0']).toBeDefined();
+  });
+
+  it('respects the rules of its owner', async () => {
+    await deploysWithTag();
+    await ana.post('/rules', { kind: 'noProOnWeekends', enabled: true, componentIds: null });
+    const id = await program({ ...together, date: '2026-12-26' });
+    await runFrom('2026-12-26T07:00:00Z', 5);
+    expect((await read(id)).run).toMatchObject({ state: 'failed', reason: 'weekend' });
+    expect(git.tags['v1.3.0']).toBeUndefined();
+  });
+
+  it('cannot be scheduled apart from its deployment, nor the other way round', async () => {
+    const refused = await ana.post('/schedules', { ...request, ...together });
+    expect(refused).toMatchObject({ status: 409, body: { reason: 'workflow' } });
+    await deploysWithTag();
+    expect((await ana.post('/schedules', request)).body.reason).toBe('workflow');
+    const only = { ...request, action: 'create', deployTime: undefined };
+    expect((await ana.post('/schedules', only)).body.reason).toBe('workflow');
+  });
+});
+
+describe('the last version that is not deployed', () => {
+  const latest = {
+    ...request,
+    action: 'deploy',
+    level: undefined,
+    deployTime: undefined,
+    release: { kind: 'latest' },
+  };
+
+  beforeEach(() => {
+    const commit = git.heads.develop ?? '';
+    git.tags['v1.3.0'] = { commit, message: '' };
+    others[`GET ${REPO}/commits/tags%2Fv1.3.0`] = {
+      sha: commit,
+      commit: { message: 'Versión 1.3.0' },
+      parents: [],
+    };
+  });
+
+  it('is deployed once', async () => {
+    const id = await program(latest);
+    await runFrom(EIGHT, 1);
+    expect(launched).toEqual([{ environment: 'pro', ref: 'v1.3.0' }]);
+    await services.database
+      .update(environments)
+      .set({ deployedVersion: 'v1.3.0' })
+      .where(eq(environments.name, 'pro'));
+    await end('pro-1', 'succeeded');
+    await runFrom('2027-01-04T07:00:00Z', 1);
+    expect(launched).toHaveLength(1);
+    const [schedule] = await services.database.select().from(schedules).where(eq(schedules.id, id));
+    expect(schedule).toMatchObject({ status: 'active', blockedBy: [], lastDeploymentId: null });
+    await signInAgain();
+    expect((await read(id)).lastRun.outcome).toBe('unchanged');
+  });
+
+  it('stays out once someone went back from it', async () => {
+    await program(latest);
+    await addOperation('back', {
+      kind: 'rollback',
+      replacedCommit: git.heads.develop ?? '',
+      status: 'succeeded',
+    });
+    await runFrom(EIGHT, 1);
+    expect(launched).toEqual([]);
+  });
+});
+
+it('asks for PRO and for times in order', async () => {
+  const { confirmation: _, ...unconfirmed } = request;
+  expect((await ana.post('/schedules', unconfirmed)).body.reason).toBe('confirmation');
+  expect((await ana.post('/schedules', { ...request, deployTime: '08:00' })).status).toBe(400);
+  expect((await ana.get('/schedules/targets')).body).toMatchObject([{ tagDeploys: false }]);
+});
