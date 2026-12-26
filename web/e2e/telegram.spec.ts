@@ -168,6 +168,7 @@ test('configures the bot', async ({ nexus, page }) => {
   await nexus.expectAccessible();
 
   await telegram(page).click();
+  await page.getByRole('link', { name: /Token/ }).click();
   await expect(page.getByText('Cuentas conectadas')).toBeVisible();
   await nexus.expectAccessible();
   await page.route(path, (route) => route.fulfill({ status: 204 }), { times: 1 });

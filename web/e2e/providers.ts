@@ -102,8 +102,28 @@ const answers: [RegExp, Answer][] = [
     /^POST api.telegram.org\/bot[^/]+\/getMe$/,
     ({ url }) =>
       url.pathname.includes('valido')
-        ? { ok: true, result: { username: 'nexus_demo_bot' } }
+        ? {
+            ok: true,
+            result: {
+              id: 1,
+              username: 'nexus_demo_bot',
+              first_name: 'Nexus',
+              can_join_groups: false,
+            },
+          }
         : failure(401),
+  ],
+  [
+    /^POST api.telegram.org\/bot[^/]+\/getMyShortDescription$/,
+    () => ({ ok: true, result: { short_description: 'Avisos de Nexus' } }),
+  ],
+  [
+    /^POST api.telegram.org\/bot[^/]+\/getMyDescription$/,
+    () => ({ ok: true, result: { description: 'Te avisa cuando falla un despliegue.' } }),
+  ],
+  [
+    /^POST api.telegram.org\/bot[^/]+\/getUserProfilePhotos$/,
+    () => ({ ok: true, result: { photos: [] } }),
   ],
   [/^POST api.telegram.org/, () => ({ ok: true, result: true })],
   [

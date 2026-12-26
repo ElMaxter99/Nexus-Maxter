@@ -18,6 +18,14 @@ nx-chat-preview {
   gap: 10px;
 }
 
+.bot-group .sheet-head {
+  padding: 0;
+}
+
+.bot-page .pills {
+  flex-wrap: wrap;
+}
+
 .bot-photo {
   width: 88px;
   height: 88px;
@@ -32,16 +40,11 @@ nx-chat-preview {
   height: 64px;
 }
 
-.bot-photo img,
-.bot-photo span {
+.bot-photo img {
   width: 100%;
   height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   object-fit: cover;
-  background: var(--accent);
-  color: var(--on-accent);
 }
 
 .photo-row {
@@ -89,6 +92,7 @@ nx-text-box {
 .input.area {
   height: auto;
   padding: 11px 14px;
+  font-family: inherit;
   line-height: 1.45;
   resize: vertical;
 }
@@ -218,7 +222,7 @@ nx-text-box {
   accent-color: var(--accent);
 }
 
-.limit {
+.conditions .limit {
   min-height: 62px;
   display: flex;
   align-items: center;

@@ -146,6 +146,7 @@ export class ProfilePage {
   protected readonly profile = createLoader(() => this.api.get<Profile>(`${BOT_API}/profile`));
   /** Undefined while it stays as it is, and null when it goes away. */
   protected readonly photo = signal<string | null | undefined>(undefined);
+  private savedPhoto: string | null | undefined;
   protected readonly photoRejected = signal(false);
   private readonly limitedFor = computed(() => {
     const problem = this.change.problem();
@@ -187,10 +188,11 @@ export class ProfilePage {
     const saved = await this.change.run('save', () =>
       this.api.put(`${BOT_API}/profile`, {
         ...profile,
-        ...(photo !== undefined && { photo: photo?.split(',')[1] ?? null }),
+        ...(photo !== this.savedPhoto && { photo: photo?.split(',')[1] ?? null }),
       }),
     );
     if (!saved) return;
+    this.savedPhoto = photo;
     this.toasts.show('Perfil guardado');
   }
 }
