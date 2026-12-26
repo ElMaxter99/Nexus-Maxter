@@ -1,6 +1,7 @@
 import { ApiProblem } from '../core/api';
 import { problemText } from '../core/text';
 import type { ReleaseNotes, StageStatus } from '../deploy/deployment';
+import type { IconName } from '../ui/icons';
 
 export type Available = {
   version: string;
@@ -29,6 +30,7 @@ export type PublishedVersion = {
   version: string;
   publishedAt: string;
   notes: ReleaseNotes | null;
+  automatic: boolean;
 };
 
 export type Increment = 'patch' | 'minor' | 'major';
@@ -76,19 +78,21 @@ export const isOlder = (version: string, than: string) =>
 
 export type VersionRow = PublishedVersion & {
   changes: number;
-  badge?: { kind: 'ok' | 'new'; text: string };
+  badge?: { kind: 'ok' | 'new' | 'off'; icon?: IconName; text: string };
 };
 
 export function rowsOf({ versions, version: installed, official }: NexusStatus): VersionRow[] {
-  const badgeOf = (version: string): VersionRow['badge'] => {
+  const badgeOf = ({ version, automatic }: PublishedVersion): VersionRow['badge'] => {
     if (version === installed) return { kind: 'ok', text: 'Instalada' };
-    if (!isOlder(installed, version)) return undefined;
-    return { kind: 'new', text: official ? 'Sin desplegar' : 'Nueva' };
+    if (isOlder(installed, version)) {
+      return { kind: 'new', text: official ? 'Sin desplegar' : 'Nueva' };
+    }
+    return automatic ? { kind: 'off', icon: 'clock', text: 'Automática' } : undefined;
   };
   return versions.map((published) => ({
     ...published,
     changes: changesOf(published.notes).length,
-    badge: badgeOf(published.version),
+    badge: badgeOf(published),
   }));
 }
 

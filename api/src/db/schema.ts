@@ -89,6 +89,21 @@ export const versionStatuses = ['rehearsing', 'conflict', 'ready', 'refused', 'c
 export const scheduleStatuses = ['active', 'paused', 'blocked', 'done'] as const;
 export const scheduleActions = ['deploy', 'create', 'both'] as const;
 export const scheduleLevels = ['recommended', 'patch', 'minor'] as const;
+export type ScheduleLevel = (typeof scheduleLevels)[number];
+export const nexusScheduleStatuses = ['active', 'paused', 'done'] as const;
+export const nexusRunStatuses = [
+  'creating',
+  'approval',
+  'waiting',
+  'deploying',
+  'created',
+  'deployed',
+  'unchanged',
+  'review',
+  'failed',
+  'skipped',
+] as const;
+export type NexusRunReason = RunReason | 'irreversible' | 'token';
 export const runStatuses = [
   'creating',
   'approval',
@@ -598,6 +613,51 @@ export const scheduleRuns = sqliteTable(
     }).onDelete('cascade'),
     uniqueIndex('schedule_runs_planned').on(table.userId, table.scheduleId, table.plannedAt),
     index('schedule_runs_due').on(table.attemptAt),
+  ],
+);
+
+export const nexusSchedules = sqliteTable(
+  'nexus_schedules',
+  {
+    id: text('id').primaryKey(),
+    action: text('action', { enum: scheduleActions }).notNull(),
+    level: text('level', { enum: scheduleLevels }),
+    date: text('date').notNull(),
+    time: text('time').notNull(),
+    deployTime: text('deploy_time'),
+    repeat: text('repeat', { enum: repetitions }).notNull(),
+    requireIdle: integer('require_idle', { mode: 'boolean' }).notNull(),
+    requireApproval: integer('require_approval', { mode: 'boolean' }).notNull(),
+    status: text('status', { enum: nexusScheduleStatuses }).notNull(),
+    nextRunAt: integer('next_run_at', { mode: 'timestamp_ms' }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [index('nexus_schedules_due').on(table.status, table.nextRunAt)],
+);
+
+/** It outlives its schedule, because it tells which versions were made by themselves. */
+export const nexusRuns = sqliteTable(
+  'nexus_runs',
+  {
+    id: text('id').primaryKey(),
+    scheduleId: text('schedule_id').references(() => nexusSchedules.id, { onDelete: 'set null' }),
+    status: text('status', { enum: nexusRunStatuses }).notNull(),
+    plannedAt: integer('planned_at', { mode: 'timestamp_ms' }).notNull(),
+    deployAt: integer('deploy_at', { mode: 'timestamp_ms' }),
+    startedAt: integer('started_at', { mode: 'timestamp_ms' }).notNull(),
+    attemptAt: integer('attempt_at', { mode: 'timestamp_ms' }),
+    approved: integer('approved', { mode: 'boolean' }).notNull().default(false),
+    version: text('version'),
+    previousVersion: text('previous_version'),
+    createdVersionAt: integer('created_version_at', { mode: 'timestamp_ms' }),
+    deploymentId: text('deployment_id'),
+    deployedAt: integer('deployed_at', { mode: 'timestamp_ms' }),
+    returned: integer('returned', { mode: 'boolean' }).notNull().default(false),
+    reason: text('reason').$type<NexusRunReason>(),
+  },
+  (table) => [
+    uniqueIndex('nexus_runs_planned').on(table.scheduleId, table.plannedAt),
+    index('nexus_runs_due').on(table.attemptAt),
   ],
 );
 

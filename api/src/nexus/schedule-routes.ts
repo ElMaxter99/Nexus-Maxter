@@ -1,0 +1,81 @@
+import { type Context, Hono } from 'hono';
+import { readBody } from '../http/request';
+import { recordAction, type SessionVariables } from '../http/session';
+import type { Services } from '../services';
+import { deployNexusNow, repeatNexusRun, skipNexusRun } from './schedule-runs';
+import {
+  createNexusSchedule,
+  deleteNexusSchedule,
+  describeNexusSchedule,
+  getNexusSchedule,
+  listNexusSchedules,
+  type NexusSchedule,
+  nexusScheduleRequest,
+  pauseNexusSchedule,
+  resumeNexusSchedule,
+  updateNexusSchedule,
+} from './schedules';
+
+export function nexusScheduleRoutes(services: Services) {
+  const routes = new Hono<SessionVariables>();
+
+  const record = (
+    context: Context<SessionVariables>,
+    { action }: Pick<NexusSchedule, 'action'>,
+    outcome: string,
+  ) =>
+    recordAction(services, context, {
+      action: 'nexus',
+      summary: `${action === 'create' ? 'Versión de Nexus' : 'Nexus'} ${outcome}`,
+    });
+
+  const onRun = (path: string, act: typeof deployNexusNow) =>
+    routes.post(`/:id/runs/:run/${path}`, async (context) => {
+      const schedule = await getNexusSchedule(services, context.req.param('id'));
+      await act(services, schedule, context.req.param('run'));
+      return context.json(await describeNexusSchedule(services, schedule.id));
+    });
+  onRun('deploy', deployNexusNow);
+  onRun('skip', skipNexusRun);
+  onRun('repeat', repeatNexusRun);
+
+  routes.get('/', async (context) => context.json(await listNexusSchedules(services)));
+
+  routes.get('/:id', async (context) =>
+    context.json(await describeNexusSchedule(services, context.req.param('id'))),
+  );
+
+  routes.post('/', async (context) => {
+    const request = await readBody(context, nexusScheduleRequest);
+    const id = await createNexusSchedule(services, request);
+    await record(context, request, 'programada');
+    return context.json(await describeNexusSchedule(services, id), 201);
+  });
+
+  routes.put('/:id', async (context) => {
+    const request = await readBody(context, nexusScheduleRequest);
+    const schedule = await getNexusSchedule(services, context.req.param('id'));
+    await updateNexusSchedule(services, schedule, request);
+    await record(context, request, 'reprogramada');
+    return context.json(await describeNexusSchedule(services, schedule.id));
+  });
+
+  const onSchedule = (path: string, act: typeof pauseNexusSchedule, outcome: string) =>
+    routes.post(`/:id/${path}`, async (context) => {
+      const schedule = await getNexusSchedule(services, context.req.param('id'));
+      await act(services, schedule);
+      await record(context, schedule, outcome);
+      return context.json(await describeNexusSchedule(services, schedule.id));
+    });
+  onSchedule('pause', pauseNexusSchedule, 'pausada');
+  onSchedule('resume', resumeNexusSchedule, 'reanudada');
+
+  routes.delete('/:id', async (context) => {
+    const schedule = await getNexusSchedule(services, context.req.param('id'));
+    await deleteNexusSchedule(services, schedule);
+    await record(context, schedule, 'desprogramada');
+    return context.body(null, 204);
+  });
+
+  return routes;
+}

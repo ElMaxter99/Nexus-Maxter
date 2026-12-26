@@ -1,0 +1,475 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTestDatabase } from '#test-database';
+import { openSession } from '../src/auth/sessions';
+import { nexusRuns } from '../src/db/schema';
+import { saveIntegration } from '../src/integrations/settings';
+import { installedMigrations } from '../src/nexus/releases';
+import { runNexusSchedules } from '../src/nexus/schedule-runs';
+import type { Services } from '../src/services';
+import { answerCalls, type Call, failure, pem, type Reply } from './network';
+import {
+  type Browser,
+  captureResend,
+  configureMail,
+  createTestServices,
+  type Mail,
+  signIn,
+} from './support';
+
+const API = 'https://api.github.com';
+const REPO = `${API}/repos/ElMaxter99/Nexus-Maxter`;
+const HEAD = 'a'.repeat(40);
+/** A Monday, at eight in Madrid. */
+const EIGHT = '2026-12-28T07:00:00Z';
+const NINE = '2026-12-28T08:00:00Z';
+const both = {
+  action: 'both',
+  level: 'recommended',
+  date: '2026-12-28',
+  time: '08:00',
+  deployTime: '09:00',
+  repeat: 'weekly',
+  requireIdle: true,
+  requireApproval: false,
+};
+const { level: _, deployTime: __, ...rest } = both;
+const deployOnly = { ...rest, action: 'deploy' };
+
+type Deployment = { id: number; version: string; conclusion: string | null; at: string };
+
+let services: Services;
+let clock: { now: Date };
+let admin: Browser;
+let calls: Call[];
+let outbox: Mail[];
+let releases: { version: string; prerelease: boolean }[];
+let deployments: Deployment[];
+let changes: string[];
+let ci: string | null;
+let sql: string;
+let steps: { name: string; status: string; conclusion: string }[];
+let others: Record<string, Reply>;
+let drafted: string;
+
+const workflowRun = ({ id, version, conclusion, at }: Deployment) => ({
+  id,
+  path: '.github/workflows/deploy.yml',
+  display_title: `Desplegar Nexus ${version}`,
+  status: conclusion ? 'completed' : 'in_progress',
+  conclusion,
+  html_url: `https://github.com/runs/${id}`,
+  created_at: at,
+  updated_at: at,
+});
+const comparison = () => ({
+  total_commits: changes.length,
+  commits: changes.map((message, at) => ({
+    sha: `c${at}`,
+    commit: { message },
+    parents: at ? [{ sha: `c${at - 1}` }] : [],
+  })),
+});
+const journal = (...tags: string[]) => ({ entries: tags.map((tag) => ({ tag })) });
+
+function answer() {
+  const last = releases[0]?.version;
+  answerCalls(calls, {
+    [`GET ${REPO}/installation`]: { id: 5 },
+    [`POST ${API}/app/installations/5/access_tokens`]: { token: 'ghs_demo' },
+    [`GET ${REPO}/actions/workflows/deploy.yml/runs`]: () => ({
+      workflow_runs: deployments.map(workflowRun),
+    }),
+    [`POST ${REPO}/actions/workflows/deploy.yml/dispatches`]: ({ body }: Call) => {
+      const id = deployments.length + 1;
+      const { version } = JSON.parse(body).inputs;
+      deployments.unshift({ id, version, conclusion: null, at: clock.now.toISOString() });
+      return { workflow_run_id: id };
+    },
+    [`GET ${REPO}/releases`]: () =>
+      releases.map(({ version, prerelease }) => ({
+        tag_name: version,
+        draft: false,
+        prerelease,
+        published_at: '2026-12-24T10:00:00Z',
+      })),
+    [`GET ${REPO}/branches/master`]: { commit: { sha: HEAD } },
+    [`GET ${REPO}/contents/package.json`]: () =>
+      new Response('{\n  "name": "nexus",\n  "version": "1.4.0"\n}\n'),
+    [`GET ${REPO}/contents/package-lock.json`]: failure(404),
+    [`GET ${REPO}/actions/workflows/ci.yml/runs`]: () => ({
+      workflow_runs: [{ status: ci ? 'completed' : 'in_progress', conclusion: ci }],
+    }),
+    [`GET ${REPO}/git/matching-refs/tags/v`]: () =>
+      releases.map(({ version }) => ({ ref: `refs/tags/${version}` })),
+    [`GET ${REPO}/compare/${last}...${HEAD}`]: comparison,
+    [`GET ${REPO}/contents/api/migrations/meta/_journal.json`]: ({ url }: Call) =>
+      journal(...installedMigrations, ...(url.includes(HEAD) ? ['0100_new'] : [])),
+    [`GET ${REPO}/contents/api/migrations/0100_new.sql`]: () => new Response(sql),
+    [`GET ${REPO}/git/commits/${HEAD}`]: { tree: { sha: 'tree' } },
+    [`POST ${REPO}/git/trees`]: { sha: 'new-tree' },
+    [`POST ${REPO}/git/commits`]: { sha: 'b'.repeat(40) },
+    [`GET ${REPO}`]: { node_id: 'R_1' },
+    [`POST ${REPO}/releases`]: ({ body }: Call) => {
+      drafted = JSON.parse(body).tag_name;
+      return { id: 77 };
+    },
+    [`POST ${API}/graphql`]: { data: { updateRefs: { clientMutationId: null } } },
+    [`PATCH ${REPO}/releases/77`]: () => {
+      releases.unshift({ version: drafted, prerelease: true });
+      return {};
+    },
+    'POST https://api.resend.com/emails': ({ body }: Call) =>
+      captureResend(outbox)(undefined, { body }),
+    ...others,
+  });
+}
+
+beforeEach(async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  ({ services, clock } = await createTestServices(await createTestDatabase()));
+  services.release = { version: 'v1.4.0', repository: 'ElMaxter99/Nexus-Maxter' };
+  admin = await signIn(services, 'root', 'superadmin');
+  await configureMail(services);
+  const { text } = await pem('pkcs8');
+  calls = [];
+  answerCalls(calls, {
+    [`GET ${API}/app`]: { slug: 'nexus', client_id: 'Iv1.demo' },
+    'POST https://github.com/login/oauth/access_token': { error: 'bad_verification_code' },
+  });
+  await saveIntegration(services, {
+    provider: 'github',
+    appId: '123',
+    clientId: 'Iv1.demo',
+    clientSecret: 'secret',
+    privateKey: text,
+    webhookSecret: 'hook',
+  });
+  calls = [];
+  outbox = [];
+  releases = [{ version: 'v1.4.0', prerelease: false }];
+  deployments = [{ id: 1, version: 'v1.4.0', conclusion: 'success', at: '2026-12-20T10:00:00Z' }];
+  changes = ['feat: Programar versiones', 'fix: La lista no se corta'];
+  ci = 'success';
+  sql = 'ALTER TABLE `users` ADD `nick` text;';
+  steps = [];
+  others = {};
+  answer();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const at = (moment: string) => {
+  clock.now = new Date(moment);
+};
+const minute = () => at(new Date(clock.now.getTime() + 60_000).toISOString());
+
+async function runFrom(moment: string, minutes = 1) {
+  at(moment);
+  for (let passed = 0; passed < minutes; passed++) {
+    await runNexusSchedules(services);
+    minute();
+  }
+}
+
+async function program(request: object = both) {
+  const { status, body } = await admin.post('/admin/nexus/schedules', request);
+  expect(status).toBe(201);
+  return body.id as string;
+}
+
+/** Enters again, because an identity check does not last as long as these days do. */
+async function signInAgain() {
+  const { token } = await openSession(services, 'root-id', 'active', 'password', {
+    device: 'Mac',
+    place: null,
+  });
+  admin = admin.copy();
+  admin.useToken(token);
+}
+
+async function read(id: string) {
+  await signInAgain();
+  return (await admin.get(`/admin/nexus/schedules/${id}`)).body;
+}
+
+async function decide(id: string, decision: string) {
+  const { run } = await read(id);
+  return admin.post(`/admin/nexus/schedules/${id}/runs/${run.id}/${decision}`);
+}
+
+async function endDeployment(conclusion: string) {
+  const [current] = deployments;
+  if (!current) throw new Error('Nothing deployed');
+  current.conclusion = conclusion;
+  current.at = clock.now.toISOString();
+  if (conclusion === 'success') services.release.version = current.version;
+  others[`GET ${REPO}/actions/runs/${current.id}`] = workflowRun(current);
+  others[`GET ${REPO}/actions/runs/${current.id}/jobs`] = {
+    jobs: [{ name: 'deploy', status: 'completed', conclusion, steps }],
+  };
+  answer();
+}
+
+describe('the schedules of Nexus', () => {
+  it('create the version at one time and deploy it at another', async () => {
+    const id = await program();
+    await runFrom(EIGHT);
+    expect((await read(id)).run).toMatchObject({
+      state: 'waiting',
+      version: 'v1.5.0',
+      previousVersion: 'v1.4.0',
+      deployAt: '2026-12-28T08:00:00.000Z',
+    });
+    expect(releases[0]).toEqual({ version: 'v1.5.0', prerelease: true });
+    expect(deployments).toHaveLength(1);
+
+    await runFrom(NINE);
+    expect(deployments[0]).toMatchObject({ version: 'v1.5.0' });
+    expect((await read(id)).run).toMatchObject({ state: 'deploying', deploymentId: '2' });
+
+    await endDeployment('success');
+    await runFrom('2026-12-28T08:04:00Z');
+    expect(await read(id)).toMatchObject({
+      status: 'active',
+      nextRunAt: '2027-01-04T07:00:00.000Z',
+      run: { state: 'deployed', version: 'v1.5.0', unfinished: false },
+    });
+    expect(outbox).toMatchObject([{ subject: 'PRO · v1.5.0 de Nexus está en PRO' }]);
+    expect(outbox[0]?.html).toContain(`/nexus/schedules/${id}`);
+
+    services.release.version = 'v1.4.0';
+    expect((await read(id)).run.state).toBe('retired');
+  });
+
+  it('mark the versions they create', async () => {
+    await program();
+    await runFrom(EIGHT);
+    others[`GET ${REPO}/compare/v1.5.0...master`] = { total_commits: 0, commits: [] };
+    others[`GET ${REPO}/compare/v1.4.0...v1.5.0`] = comparison();
+    answer();
+    await signInAgain();
+    const { versions } = (await admin.get('/admin/nexus')).body;
+    expect(versions).toMatchObject([
+      { version: 'v1.5.0', automatic: true },
+      { version: 'v1.4.0', automatic: false },
+    ]);
+  });
+
+  it.each([
+    ['patch', 'v1.4.1'],
+    ['minor', 'v1.5.0'],
+  ])('create a %s', async (level, version) => {
+    const { deployTime: _, ...request } = both;
+    const id = await program({ ...request, action: 'create', level });
+    await runFrom(EIGHT);
+    expect((await read(id)).run).toMatchObject({ state: 'created', version });
+  });
+
+  it('do nothing without changes, and tell nobody', async () => {
+    changes = [];
+    const id = await program();
+    await runFrom(EIGHT, 5);
+    expect((await read(id)).run).toMatchObject({ state: 'unchanged' });
+    expect(releases).toHaveLength(1);
+    expect(outbox).toEqual([]);
+  });
+
+  it('never create a big one', async () => {
+    sql = 'DROP TABLE `users`;';
+    const id = await program({ ...both, level: 'patch' });
+    await runFrom(EIGHT, 5);
+    expect((await read(id)).run).toMatchObject({ state: 'review', version: 'v2.0.0' });
+    expect(releases).toHaveLength(1);
+    expect(outbox).toMatchObject([{ subject: 'v2.0.0 de Nexus te espera' }]);
+    expect(outbox[0]?.html).toContain('/nexus/new');
+  });
+
+  it('wait for the CI, and create nothing when it fails', async () => {
+    ci = null;
+    const id = await program();
+    await runFrom(EIGHT, 4);
+    expect((await read(id)).run).toMatchObject({ state: 'creating', reason: 'ciRunning' });
+    ci = 'failure';
+    await runFrom('2026-12-28T07:10:00Z', 4);
+    expect((await read(id)).run).toMatchObject({ state: 'failed', reason: 'ciFailed' });
+    expect(releases).toHaveLength(1);
+    expect(outbox).toMatchObject([{ subject: 'No se ha creado v1.5.0 de Nexus' }]);
+
+    ci = 'success';
+    expect((await decide(id, 'repeat')).body.run).toMatchObject({ state: 'waiting' });
+  });
+
+  it('do not start when Nexus was stopped at their time', async () => {
+    const id = await program();
+    await runFrom('2026-12-28T12:00:00Z');
+    expect((await read(id)).run).toMatchObject({ state: 'failed', reason: 'missed' });
+    expect(releases).toHaveLength(1);
+  });
+
+  it('leave the projects a turn while they wait', async () => {
+    ci = null;
+    await program();
+    at(EIGHT);
+    const turns: boolean[] = [];
+    for (let passed = 0; passed < 4; passed++) {
+      turns.push(await runNexusSchedules(services));
+      minute();
+    }
+    expect(turns).toEqual([true, false, true, false]);
+  });
+});
+
+describe('the deployment of a schedule of Nexus', () => {
+  it('takes the last version, once', async () => {
+    releases.unshift({ version: 'v1.4.1', prerelease: false });
+    const id = await program({ ...deployOnly, repeat: 'daily' });
+    await runFrom(EIGHT);
+    expect(deployments[0]).toMatchObject({ version: 'v1.4.1' });
+    steps = [{ name: 'Publicar', status: 'completed', conclusion: 'failure' }];
+    await endDeployment('failure');
+    await runFrom('2026-12-28T07:04:00Z');
+    expect((await read(id)).run).toMatchObject({ state: 'failed', version: 'v1.4.1' });
+    expect(outbox).toMatchObject([{ subject: 'PRO · Ha fallado Nexus' }]);
+    expect(outbox[0]?.text).toContain('Publicar');
+
+    await runFrom('2026-12-29T07:00:00Z', 3);
+    expect((await read(id)).run).toMatchObject({ state: 'unchanged' });
+    expect(deployments).toHaveLength(2);
+  });
+
+  it('can be repeated when it fails', async () => {
+    releases.unshift({ version: 'v1.4.1', prerelease: false });
+    const id = await program(deployOnly);
+    await runFrom(EIGHT);
+    await endDeployment('failure');
+    await runFrom('2026-12-28T07:04:00Z');
+    expect((await decide(id, 'repeat')).body.run).toMatchObject({ state: 'deploying' });
+    expect(deployments).toHaveLength(3);
+  });
+
+  it('needs a way back', async () => {
+    releases.unshift({ version: 'v2.0.0', prerelease: false });
+    const id = await program(deployOnly);
+    await runFrom(EIGHT, 5);
+    expect((await read(id)).run).toMatchObject({
+      state: 'review',
+      reason: 'irreversible',
+      version: 'v2.0.0',
+    });
+    expect(deployments).toHaveLength(1);
+    expect(outbox[0]?.text).toContain('Sin vuelta atrás');
+  });
+
+  it('waits for another one', async () => {
+    releases.unshift({ version: 'v1.4.1', prerelease: false });
+    deployments.unshift({ id: 9, version: 'v1.4.0', conclusion: null, at: EIGHT });
+    const id = await program(deployOnly);
+    await runFrom(EIGHT, 3);
+    expect((await read(id)).run).toMatchObject({
+      state: 'waiting',
+      reason: 'deploymentInProgress',
+    });
+    await runFrom('2026-12-28T07:31:00Z', 3);
+    expect((await read(id)).run).toMatchObject({ state: 'failed', reason: 'deploymentInProgress' });
+    expect(outbox).toMatchObject([{ subject: 'PRO · No se ha desplegado Nexus' }]);
+  });
+
+  it('waits for somebody when it has to', async () => {
+    const id = await program({ ...both, requireApproval: true });
+    await runFrom(EIGHT);
+    await runFrom(NINE, 3);
+    expect((await read(id)).run).toMatchObject({ state: 'approval', version: 'v1.5.0' });
+    expect(outbox).toMatchObject([{ subject: 'PRO · Nexus espera tu aprobación' }]);
+    expect(deployments).toHaveLength(1);
+    expect((await decide(id, 'deploy')).body.run).toMatchObject({ state: 'deploying' });
+    expect(deployments[0]).toMatchObject({ version: 'v1.5.0' });
+  });
+
+  it('can be brought forward or left out', async () => {
+    const id = await program();
+    await runFrom(EIGHT);
+    expect((await decide(id, 'skip')).body.run).toMatchObject({ state: 'skipped' });
+    await runFrom(NINE, 3);
+    expect(deployments).toHaveLength(1);
+    expect((await decide(id, 'deploy')).body.code).toBe('alreadyDone');
+  });
+
+  it('is not launched twice if the answer was lost', async () => {
+    const id = await program();
+    await runFrom(EIGHT);
+    deployments.unshift({ id: 5, version: 'v1.5.0', conclusion: null, at: NINE });
+    await runFrom(NINE);
+    expect((await read(id)).run).toMatchObject({ state: 'deploying', deploymentId: '5' });
+    expect(deployments).toHaveLength(2);
+  });
+});
+
+describe('managing the schedules of Nexus', () => {
+  it('only deploys in other installations', async () => {
+    services.release.repository = 'lucia/nexus';
+    expect((await admin.post('/admin/nexus/schedules', both)).body.code).toBe('notSupported');
+    expect((await admin.post('/admin/nexus/schedules', deployOnly)).status).toBe(201);
+  });
+
+  it('is only for the superadmin', async () => {
+    const ana = await signIn(services, 'ana');
+    expect((await ana.get('/admin/nexus/schedules')).status).toBe(403);
+    expect((await ana.post('/admin/nexus/schedules', both)).status).toBe(403);
+  });
+
+  it('refuses to deploy before creating, and a day that has passed', async () => {
+    const early = await admin.post('/admin/nexus/schedules', { ...both, deployTime: '07:00' });
+    expect(early.body.code).toBe('invalidRequest');
+    const past = await admin.post('/admin/nexus/schedules', {
+      ...both,
+      date: '2026-12-01',
+      repeat: 'once',
+    });
+    expect(past.body).toMatchObject({ code: 'invalidRequest', reason: 'past' });
+  });
+
+  it('pauses, resumes, changes and removes', async () => {
+    const id = await program();
+    const path = `/admin/nexus/schedules/${id}`;
+    expect((await admin.post(`${path}/pause`)).body.status).toBe('paused');
+    await runFrom(EIGHT);
+    expect((await read(id)).run).toBeNull();
+    await signInAgain();
+    expect((await admin.post(`${path}/resume`)).body).toMatchObject({
+      status: 'active',
+      nextRunAt: '2027-01-04T07:00:00.000Z',
+    });
+    const changed = await admin.put(path, { ...both, level: 'patch', time: '08:30' });
+    expect(changed.body).toMatchObject({ level: 'patch', time: '08:30' });
+    expect((await admin.get('/admin/nexus/schedules')).body).toHaveLength(1);
+    expect((await admin.delete(path)).status).toBe(204);
+    expect((await admin.get('/admin/nexus/schedules')).body).toEqual([]);
+  });
+
+  it('forgets what was about to be deployed, but not what it created', async () => {
+    const id = await program();
+    await runFrom(EIGHT);
+    await signInAgain();
+    await admin.delete(`/admin/nexus/schedules/${id}`);
+    await runFrom(NINE, 3);
+    expect(deployments).toHaveLength(1);
+    expect(await services.database.select().from(nexusRuns)).toMatchObject([
+      { scheduleId: null, status: 'skipped', version: 'v1.5.0' },
+    ]);
+  });
+
+  it('moves what is waiting to the new time', async () => {
+    const id = await program();
+    await runFrom(EIGHT);
+    await signInAgain();
+    await admin.put(`/admin/nexus/schedules/${id}`, { ...both, deployTime: '10:00' });
+    expect((await read(id)).run).toMatchObject({ deployAt: '2026-12-28T09:00:00.000Z' });
+    await runFrom(NINE);
+    expect(deployments).toHaveLength(1);
+    await runFrom('2026-12-28T09:00:00Z');
+    expect(deployments).toHaveLength(2);
+  });
+});

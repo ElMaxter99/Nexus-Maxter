@@ -7,6 +7,7 @@ import { recordAction, type SessionVariables } from '../http/session';
 import type { Services } from '../services';
 import { createVersion, prepareVersion, versionRequest } from './creation';
 import { activityId, deployVersion, followDeployment } from './deployments';
+import { nexusScheduleRoutes } from './schedule-routes';
 import { describeNexus, findNewVersion } from './status';
 
 export function nexusRoutes(services: Services) {
@@ -47,6 +48,8 @@ export function nexusRoutes(services: Services) {
     if (!/^\d{1,20}$/.test(id)) throw new Problem('notFound');
     return context.json(await followDeployment(services, id));
   });
+
+  routes.route('/schedules', nexusScheduleRoutes(services));
 
   return routes;
 }

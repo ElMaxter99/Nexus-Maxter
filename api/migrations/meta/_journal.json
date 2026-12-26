@@ -141,6 +141,13 @@
       "when": 1798281512431,
       "tag": "0019_scheduled_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798283691478,
+      "tag": "0020_nexus_schedules",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { nextVersions, onlyAdds } from '../domain/nexus-versions';
+import type { ScheduleLevel } from '../db/schema';
+import { isReversible, nextVersions, onlyAdds } from '../domain/nexus-versions';
 import { describeNotes, type ReleaseNotes } from '../domain/release-notes';
 import { Problem } from '../http/problem';
 import type { ChecksState } from '../operations/github';
@@ -50,6 +51,22 @@ export async function prepareVersion(services: Services) {
   };
 }
 
+type Draft = Awaited<ReturnType<typeof prepareVersion>>;
+
+export function hasChanges({ notes }: Draft) {
+  if (!notes) return true;
+  return notes.features.length + notes.fixes.length + notes.others.length > 0;
+}
+
+/** The big ones are never chosen without somebody looking at them. */
+export function chooseVersion({ notes, last, versions }: Draft, level: ScheduleLevel) {
+  const suggested = notes?.features.length ? 'minor' : 'patch';
+  const wanted = level === 'recommended' ? suggested : level;
+  const chosen = versions.find(({ increment }) => increment === wanted);
+  const isSmall = chosen?.compatible && (!last || isReversible(last, chosen.version));
+  return isSmall ? { ...chosen, big: false } : { ...versions.at(-1), big: true };
+}
+
 export const versionRequest = z.object({
   version: z.string().max(20),
   commit: z.string().regex(/^[0-9a-f]{7,64}$/),
@@ -59,7 +76,14 @@ export async function createVersion(
   services: Services,
   { version, commit }: z.infer<typeof versionRequest>,
 ) {
-  const draft = await prepareVersion(services);
+  await releaseVersion(services, { version, commit }, await prepareVersion(services));
+}
+
+export async function releaseVersion(
+  services: Services,
+  { version, commit }: z.infer<typeof versionRequest>,
+  draft: Draft,
+) {
   if (draft.commit !== commit) throw new Problem('repositoryChanged');
   const chosen = draft.versions.find((next) => next.version === version);
   if (!chosen?.free || !chosen.compatible || draft.ci !== 'passed') {

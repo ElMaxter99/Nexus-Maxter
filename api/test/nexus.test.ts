@@ -140,8 +140,9 @@ describe('an installation of Nexus', () => {
           others: [],
           truncated: false,
         },
+        automatic: false,
       },
-      { version: 'v1.2.0', publishedAt: '2026-12-24T10:00:00Z', notes: null },
+      { version: 'v1.2.0', publishedAt: '2026-12-24T10:00:00Z', notes: null, automatic: false },
     ]);
   });
 
