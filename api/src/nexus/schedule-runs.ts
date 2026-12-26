@@ -136,7 +136,7 @@ async function create(step: Step) {
   if (!free) return fail(numbered, 'taken');
   if (draft.ci === 'failed') return fail(numbered, 'ciFailed');
   if (draft.ci !== 'passed') return wait(numbered, 'ciRunning');
-  await save(step, { version, previousVersion });
+  if (!(await hold(step, { version, previousVersion }))) return;
   try {
     await releaseVersion(services, { version, commit: draft.commit }, draft);
   } catch (error) {
@@ -196,7 +196,7 @@ async function deploy(step: Step) {
     if (saved) await alert(chosen, 'approval', { kind: 'approval', activeVersion: installed });
     return saved;
   }
-  await save(chosen, named(chosen));
+  if (!(await hold(chosen, named(chosen)))) return;
   return deploying(chosen, await launchDeployment(access, version));
 }
 
@@ -334,6 +334,23 @@ const later = (step: Step, changes: Changes = {}) =>
   });
 
 const finish = (step: Step, changes: Changes) => save(step, { attemptAt: null, ...changes });
+
+/** The last look before GitHub, where there is no way to take it back. */
+async function hold({ services, run }: Step, changes: Changes) {
+  if (!run.attemptAt) return false;
+  const [held] = await services.database
+    .update(nexusRuns)
+    .set(changes)
+    .where(
+      and(
+        eq(nexusRuns.id, run.id),
+        eq(nexusRuns.status, run.status),
+        eq(nexusRuns.attemptAt, run.attemptAt),
+      ),
+    )
+    .returning({ id: nexusRuns.id });
+  return Boolean(held);
+}
 
 /** Unless someone has decided something else about it in the meantime. */
 async function save({ services, run }: Step, changes: Changes) {

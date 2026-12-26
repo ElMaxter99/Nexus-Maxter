@@ -49,6 +49,7 @@ let others: Record<string, Reply>;
 let facts: DeploymentFacts;
 let launched: { environment: string; ref: string }[];
 let gateway: DeploymentGateway;
+let interrupt: (() => Promise<unknown>) | undefined;
 
 beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -79,6 +80,7 @@ beforeEach(async () => {
     retired: false,
   };
   launched = [];
+  interrupt = undefined;
   gateway = {
     async findStarted(_, __, key) {
       const [found] = await services.database
@@ -88,7 +90,8 @@ beforeEach(async () => {
       return found?.id ?? null;
     },
     async start(_, { environment, ref, expectedCommit, idempotencyKey, requiresApproval }, judge) {
-      const verdict = judge(facts);
+      await interrupt?.();
+      const verdict = await judge(facts);
       if (verdict.kind !== 'allowed') return verdict;
       const id = `${environment}-${launched.push({ environment, ref })}`;
       await addOperation(id, {
@@ -241,6 +244,27 @@ describe('a version that is created and deployed apart', () => {
     expect((await ana.post(`${path}/runs/${run.id}/skip`)).status).toBe(409);
     await tick();
     expect(launched).toEqual([]);
+  });
+
+  it.each([
+    ['skipped', 'skipped', (path: string, run: string) => ana.post(`${path}/runs/${run}/skip`)],
+    [
+      'moved',
+      'waiting',
+      (path: string) => ana.put(path, { ...request, deployTime: '10:00', confirmation: 'PRO' }),
+    ],
+  ])('is not deployed when it is %s at the last moment', async (_, state, decide) => {
+    const id = await program();
+    await runFrom(EIGHT, 5);
+    await signInAgain();
+    const { run } = await read(id);
+    interrupt = async () => {
+      interrupt = undefined;
+      expect((await decide(`/schedules/${id}`, run.id)).status).toBe(200);
+    };
+    await runFrom('2026-12-28T08:00:00Z', 3);
+    expect(launched).toEqual([]);
+    expect((await read(id)).run).toMatchObject({ state, reason: null });
   });
 
   it('keeps up with the new time of its schedule', async () => {

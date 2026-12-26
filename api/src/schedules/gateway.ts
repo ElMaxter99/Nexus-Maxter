@@ -22,7 +22,7 @@ export const deploymentGateway: DeploymentGateway = {
         ...request,
         trigger: 'schedule',
         async review(plan) {
-          const verdict = judge(await readFacts(services, plan, expectedCommit));
+          const verdict = await judge(await readFacts(services, plan, expectedCommit));
           if (verdict.kind !== 'allowed') refusal = verdict;
           return verdict.kind === 'allowed';
         },

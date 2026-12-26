@@ -397,6 +397,25 @@ describe('the deployment of a schedule of Nexus', () => {
     expect((await decide(id, 'deploy')).body.code).toBe('alreadyDone');
   });
 
+  it.each([
+    ['skipped', 'skipped', (id: string, run: string) => admin.post(`${id}/runs/${run}/skip`)],
+    ['moved', 'waiting', (id: string) => admin.put(id, { ...both, deployTime: '10:00' })],
+  ])('is not launched when it is %s at the last moment', async (_, state, change) => {
+    const id = await program();
+    await runFrom(EIGHT);
+    const { run } = await read(id);
+    others[`GET ${REPO}/actions/workflows/deploy.yml/runs`] = async () => {
+      others = {};
+      answer();
+      expect((await change(`/admin/nexus/schedules/${id}`, run.id)).status).toBe(200);
+      return { workflow_runs: deployments.map(workflowRun) };
+    };
+    answer();
+    await runFrom(NINE, 3);
+    expect(deployments).toHaveLength(1);
+    expect((await read(id)).run).toMatchObject({ state, reason: null });
+  });
+
   it('is not launched twice if the answer was lost', async () => {
     const id = await program();
     await runFrom(EIGHT);
