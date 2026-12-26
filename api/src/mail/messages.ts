@@ -287,7 +287,7 @@ function row({ label, value, monospace }: Row) {
   return `<tr><td style="width:108px;padding:6px 0;font-size:14px;font-weight:500;color:#655B54">${escapeHtml(label)}</td><td style="padding:6px 0;${font}">${escapeHtml(value)}</td></tr>`;
 }
 
-function time(moment: Date) {
+export function time(moment: Date) {
   return moment.toLocaleTimeString('es-ES', {
     hour: '2-digit',
     minute: '2-digit',

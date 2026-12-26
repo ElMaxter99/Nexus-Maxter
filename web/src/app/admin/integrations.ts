@@ -23,7 +23,7 @@ const integrations = [
         <ul class="list settings-list">
           @for (row of all; track row.provider) {
             <li>
-              <a class="row" [routerLink]="['/integrations', row.provider]">
+              <a class="row" [routerLink]="row.path">
                 <span class="tile"><nx-icon [name]="row.icon" [size]="19" /></span>
                 <span class="lines">
                   <span class="label-main">{{ row.name }}</span>
@@ -74,6 +74,10 @@ export class Integrations {
           integration.provider === 'telegram' && stored.bot
             ? `@${stored.bot.username}`
             : integration.detail,
+        path:
+          integration.provider === 'telegram' && !stored.bot
+            ? '/integrations/telegram/token'
+            : `/integrations/${integration.provider}`,
         active: stored.all.some(
           ({ provider, configured }) => configured && provider === integration.provider,
         ),

@@ -9,9 +9,10 @@ import {
   storeIntegration,
   verifyIntegration,
 } from '../integrations/settings';
-import { deleteWebhook, setWebhook, type TelegramBot } from '../providers/telegram';
+import { deleteWebhook, setCommands, setWebhook, type TelegramBot } from '../providers/telegram';
 import type { Services } from '../services';
 import { markLost, removeEveryAccount } from './accounts';
+import { menuOf, readSettings } from './settings';
 
 type BotRequest = z.infer<typeof integrationRequests.telegram>;
 
@@ -19,6 +20,7 @@ export async function saveBot(services: Services, request: BotRequest) {
   const previous = await readIntegration(services, 'telegram');
   const bot = (await verifyIntegration(services, request)) as TelegramBot;
   await setWebhook(bot, `${services.origin}/api/telegram/webhook`);
+  await setCommands(bot, menuOf((await readSettings(services)).replies));
   await storeIntegration(services, 'telegram', bot);
   if (!previous || idOf(previous) === idOf(bot)) return;
   await silence(previous);

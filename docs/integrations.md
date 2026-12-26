@@ -55,6 +55,8 @@ Al guardar, Nexus le dice a Telegram que escriba a `https://nexus.example.com/ap
 
 Después, cada usuario conecta su cuenta en *Ajustes → Telegram*. Cambiar el token por otro del mismo bot no afecta a nadie. Con un bot distinto, cada usuario tiene que volver a conectar y Nexus se lo dice por correo.
 
+El resto se lleva también desde *Integraciones → Telegram*: foto, nombre y descripciones, mensajes y respuestas a comandos, personas y límites contra el abuso. En @BotFather solo quedan crear o borrar el bot, su `@usuario` y renovar el token.
+
 ## Publicar en npm
 
 Nexus no guarda claves de npm: lanza `publish.yml` en GitHub Actions y npm reconoce ese workflow como [publicador de confianza](https://docs.npmjs.com/trusted-publishers). Hace falta una vez por librería:

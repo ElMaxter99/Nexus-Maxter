@@ -7,6 +7,7 @@ import { refreshOldest } from './projects/refresh-oldest';
 import { deploymentGateway } from './schedules/gateway';
 import { runDueSchedules } from './schedules/runner';
 import type { Services } from './services';
+import { purgePeople } from './telegram/people';
 
 const tasks = {
   runningDeployments: (services: Services) => refreshRunning(services, 1),
@@ -31,4 +32,5 @@ async function purgeAudit(services: Services) {
   if (services.now().getUTCMinutes() !== 0) return;
   await purgeMails(services);
   await purgeActivity(services);
+  await purgePeople(services);
 }

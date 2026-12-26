@@ -7,7 +7,7 @@ import type { Services } from '../services';
 
 export type TelegramAccount = typeof telegramAccounts.$inferSelect;
 export type LostAccount = TelegramAccount & { lostAccessAt: Date };
-export type Chat = { id: string; name: string };
+export type Chat = { id: string; name: string; fullName: string; username: string | null };
 
 const LINK_SECONDS = 10 * 60;
 
@@ -103,6 +103,10 @@ export async function removeAccount({ database }: Services, userId: string) {
     .returning();
   if (!removed) throw new Problem('notFound');
   await database.delete(telegramLinks).where(eq(telegramLinks.userId, userId));
+}
+
+export async function removeChat({ database }: Services, chatId: string) {
+  await database.delete(telegramAccounts).where(eq(telegramAccounts.chatId, chatId));
 }
 
 export async function removeEveryAccount({ database }: Services) {
