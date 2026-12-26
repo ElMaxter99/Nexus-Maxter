@@ -3,7 +3,13 @@ import type { ReleaseNotes } from '../domain/release-notes';
 import { Problem } from '../http/problem';
 import type { Services } from '../services';
 import { BRANCH, findAccess, isOfficial, type Obstacle } from './access';
-import { changesIn, installedMigrations, listMigrations, listReleases } from './releases';
+import {
+  changesIn,
+  installedMigrations,
+  listMigrations,
+  listReleases,
+  type Release,
+} from './releases';
 import { type Deployments, listDeployments } from './runs';
 
 type Previous = { version: string; installedAt: string; notes: ReleaseNotes | null };
@@ -15,6 +21,7 @@ type Known = {
   available: Awaited<ReturnType<typeof describeAvailable>> | null;
   previous: Previous | null;
   unreleased: ReleaseNotes | null;
+  versions: Omit<Release, 'definitive'>[];
 };
 
 export type NexusStatus = {
@@ -32,6 +39,7 @@ const unknown: Known = {
   available: null,
   previous: null,
   unreleased: null,
+  versions: [],
 };
 
 export async function describeNexus(services: Services): Promise<NexusStatus> {
@@ -62,6 +70,9 @@ export async function describeNexus(services: Services): Promise<NexusStatus> {
       available,
       previous: before && { ...before, notes },
       unreleased,
+      versions: releases
+        .filter(({ definitive, version: found }) => official || definitive || found === version)
+        .map(({ version, publishedAt, notes }) => ({ version, publishedAt, notes })),
     };
   } catch (error) {
     if (!(error instanceof Problem) || error.code !== 'providerRejected') throw error;

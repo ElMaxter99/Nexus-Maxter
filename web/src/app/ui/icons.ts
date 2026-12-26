@@ -52,6 +52,7 @@ export const icons = {
   shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
   signIn: 'M10 4H5v16h5M9 12h11M16 8l4 4-4 4',
   signOut: 'M10 4H5v16h5M14 8l4 4-4 4M18 12H9',
+  soldier: 'M7 3h10l-1 7H8zM5 10.5h14M8 13v3a4 4 0 008 0v-3M12 3v3M10.2 14.5h.01M13.8 14.5h.01',
   sort: 'M8 10l4-4 4 4M8 14l4 4 4-4',
   spinner: 'M12 3a9 9 0 109 9',
   swap: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4',

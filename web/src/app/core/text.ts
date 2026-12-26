@@ -107,3 +107,9 @@ export function onDay(value: string | Date, now = new Date()) {
 export function relativeTime(value: string | Date, now = new Date()) {
   return `${relativeDay(value, now)}, ${time.format(new Date(value))}`;
 }
+
+/** The moment as it goes after a verb: «Creada el 24 dic, 21:15». */
+export function momentText(value: string | Date, now = new Date()) {
+  const moment = relativeTime(value, now);
+  return /^\d/.test(moment) ? `el ${moment}` : moment;
+}

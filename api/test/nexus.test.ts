@@ -17,10 +17,11 @@ let admin: Browser;
 let calls: Call[];
 let replies: Record<string, Reply>;
 
-const release = (version: string, prerelease = false) => ({
+const release = (version: string, prerelease = false, body = '') => ({
   tag_name: version,
   draft: false,
   prerelease,
+  body,
   published_at: '2026-12-24T10:00:00Z',
 });
 const run = (id: number, title: string, conclusion: string | null = 'success') => ({
@@ -118,6 +119,30 @@ describe('an installation of Nexus', () => {
       unreleased: null,
     });
     expect((await admin.get('/admin/nexus/new-version')).body).toEqual({ version: 'v1.3.0' });
+  });
+
+  it('lists the versions that anyone can install', async () => {
+    const body = '## Funciones\n\n- Auditoría (#12)\n\n## Arreglos\n\n- La lista no se corta';
+    answer({
+      [`GET ${OFFICIAL}/releases`]: [
+        release('v1.4.0', true),
+        release('v1.3.0', false, body),
+        release('v1.2.0', false, 'Primera versión'),
+      ],
+    });
+    expect((await admin.get('/admin/nexus')).body.versions).toEqual([
+      {
+        version: 'v1.3.0',
+        publishedAt: '2026-12-24T10:00:00Z',
+        notes: {
+          features: [{ title: 'Auditoría', pullRequest: 12, commit: '' }],
+          fixes: [{ title: 'La lista no se corta', pullRequest: null, commit: '' }],
+          others: [],
+          truncated: false,
+        },
+      },
+      { version: 'v1.2.0', publishedAt: '2026-12-24T10:00:00Z', notes: null },
+    ]);
   });
 
   it('is only for the superadmin', async () => {

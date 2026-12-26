@@ -9,7 +9,7 @@ import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { Note } from '../ui/note';
 import { DeploymentCard } from './deployment-card';
-import type { NexusDeployment, Phase } from './nexus';
+import { isOlder, type NexusDeployment, type Phase } from './nexus';
 import { goAfterDeploying } from './reload';
 
 const FOLLOW_EVERY = 3_000;
@@ -17,7 +17,7 @@ const FOLLOW_EVERY = 3_000;
 @Component({
   imports: [DeploymentCard, Icon, LoadError, Note, Page, RouterLink],
   template: `
-    <nx-page heading="Versión de Nexus" [back]="{ path: '/account', label: 'Cuenta' }">
+    <nx-page heading="Nexus">
       @if (deployment(); as current) {
         <div class="narrow-stack nexus-deployment">
           @if (failed()) {
@@ -74,7 +74,7 @@ const FOLLOW_EVERY = 3_000;
             <div class="actions stacking">
               <a
                 class="button primary"
-                routerLink="/account/version"
+                routerLink="/nexus"
                 [queryParams]="{ confirm: true }"
               >
                 {{ created() ? 'Desplegar otra vez' : 'Reintentar' }}
@@ -151,13 +151,9 @@ export class DeploymentPage {
   }
 
   private destination({ version, from }: NexusDeployment) {
-    if (!version) return '/account/version';
+    if (!version) return '/nexus';
     const returned = from && isOlder(version, from);
     const done = returned ? 'returned' : this.created() ? 'deployed' : 'updated';
-    return `/account/version?${new URLSearchParams({ done, version })}`;
+    return `/nexus?${new URLSearchParams({ done, version })}`;
   }
-}
-
-function isOlder(version: string, than: string) {
-  return version.localeCompare(than, 'en', { numeric: true }) < 0;
 }

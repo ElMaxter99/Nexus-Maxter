@@ -22,6 +22,13 @@ export type NexusStatus = {
   available: Available | null;
   previous: { version: string; installedAt: string; notes: ReleaseNotes | null } | null;
   unreleased: ReleaseNotes | null;
+  versions: PublishedVersion[];
+};
+
+export type PublishedVersion = {
+  version: string;
+  publishedAt: string;
+  notes: ReleaseNotes | null;
 };
 
 export type Increment = 'patch' | 'minor' | 'major';
@@ -62,6 +69,27 @@ export function changesOf(notes: ReleaseNotes | null) {
     ...fixes.map((note) => ({ ...note, kind: 'Arreglo' })),
     ...others.map((note) => ({ ...note, kind: 'Cambio' })),
   ];
+}
+
+export const isOlder = (version: string, than: string) =>
+  version.localeCompare(than, 'en', { numeric: true }) < 0;
+
+export type VersionRow = PublishedVersion & {
+  changes: number;
+  badge?: { kind: 'ok' | 'new'; text: string };
+};
+
+export function rowsOf({ versions, version: installed, official }: NexusStatus): VersionRow[] {
+  const badgeOf = (version: string): VersionRow['badge'] => {
+    if (version === installed) return { kind: 'ok', text: 'Instalada' };
+    if (!isOlder(installed, version)) return undefined;
+    return { kind: 'new', text: official ? 'Sin desplegar' : 'Nueva' };
+  };
+  return versions.map((published) => ({
+    ...published,
+    changes: changesOf(published.notes).length,
+    badge: badgeOf(published.version),
+  }));
 }
 
 export const nexusProblem = (error: unknown) => {

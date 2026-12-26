@@ -45,7 +45,7 @@ const ciTexts = {
     VersionNotes,
   ],
   template: `
-    <nx-page heading="Crear versión" [back]="{ path: '/account/version', label: 'Versión de Nexus' }">
+    <nx-page heading="Crear versión" [back]="{ path: '/nexus', label: 'Nexus' }">
       @if (creating() === 'both') {
         <div class="narrow-stack nexus-deployment">
           <nx-deployment-card
@@ -224,7 +224,7 @@ export class CreatePage {
     if (!version) return;
     try {
       const started = await this.api.post<{ id: string }>('/admin/nexus/deployments', { version });
-      await this.router.navigate(['/account/version/deployments', started.id], {
+      await this.router.navigate(['/nexus/deployments', started.id], {
         queryParams: { created: true },
         replaceUrl: true,
       });
@@ -255,7 +255,7 @@ export class CreatePage {
   }
 
   private show(version: string) {
-    return this.router.navigate(['/account/version'], {
+    return this.router.navigate(['/nexus'], {
       queryParams: { done: 'created', version },
       replaceUrl: true,
     });

@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { RecoveryCodes } from '../access/recovery-codes';
@@ -11,9 +10,6 @@ import { SessionStore } from '../core/session';
 import { displayName, plural, problemText, relativeDay, relativeTime } from '../core/text';
 import { ThemeStore, themes } from '../core/theme';
 import { Toasts } from '../core/toasts';
-import { version } from '../core/version';
-import { NewVersion } from '../nexus/new-version';
-import { Brand } from '../shell/brand';
 import { Page } from '../shell/page';
 import { Avatar } from '../ui/avatar';
 import { Badge } from '../ui/badge';
@@ -29,13 +25,11 @@ import { CloseSessions } from './close-sessions';
   imports: [
     Avatar,
     Badge,
-    Brand,
     CloseSessions,
     DeviceAccounts,
     Dialog,
     Icon,
     LeaveAccount,
-    NgTemplateOutlet,
     LoadError,
     Page,
     RecoveryCodes,
@@ -65,32 +59,9 @@ import { CloseSessions } from './close-sessions';
             }
           </div>
         </div>
-        <ng-template #nexus>
-          <h2>Nexus</h2>
-          <ul class="list">
-            <li>
-              <a class="row" routerLink="/account/version">
-                <img class="tile" src="/favicon.svg" alt="" />
-                <span class="lines">
-                  <span class="label-main">Versión</span>
-                  <span class="label-sub">{{ version }}</span>
-                </span>
-                @if (newVersion.found(); as found) {
-                  <nx-badge kind="new">{{ found }}</nx-badge>
-                }
-                <nx-icon class="chevron" name="chevron" [size]="18" />
-              </a>
-            </li>
-          </ul>
-        </ng-template>
         <div class="columns">
           <section class="column">
             <nx-device-accounts />
-            @if (admin) {
-              <div class="column phone-only">
-                <ng-container [ngTemplateOutlet]="nexus" />
-              </div>
-            }
             <h2>Seguridad</h2>
             <ul class="list">
               <li>
@@ -142,11 +113,6 @@ import { CloseSessions } from './close-sessions';
             </ul>
           </section>
           <div class="column">
-            @if (admin) {
-              <section class="wide-block">
-                <ng-container [ngTemplateOutlet]="nexus" />
-              </section>
-            }
             <section class="column">
               <div class="column-head">
                 <h2>Sesiones</h2>
@@ -223,9 +189,6 @@ import { CloseSessions } from './close-sessions';
           </div>
         </div>
       }
-      @if (admin) {
-        <nx-brand class="page-brand" />
-      }
     </nx-page>
     }
     @if (closing(); as target) {
@@ -262,8 +225,6 @@ export class Account {
   protected readonly themes = themes;
   protected readonly settings = { path: '/settings', label: 'Ajustes' };
   protected readonly displayName = displayName;
-  protected readonly version = version;
-  protected readonly newVersion = inject(NewVersion);
   protected readonly plural = plural;
   protected readonly admin = this.session.current()?.user.role === 'superadmin';
   protected readonly closing = signal<OpenSession | 'others' | null>(null);
