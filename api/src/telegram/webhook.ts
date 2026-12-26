@@ -32,6 +32,7 @@ const chat = z
     username: username ?? null,
   }));
 const update = z.object({
+  update_id: z.number().optional(),
   message: z.object({ chat, text: z.string().optional() }).optional(),
   my_chat_member: z.object({ chat, new_chat_member: z.object({ status: z.string() }) }).optional(),
 });
@@ -45,12 +46,17 @@ export function telegramWebhook(services: Services) {
     const secret = context.req.header('x-telegram-bot-api-secret-token') ?? '';
     if (!bot || !sameHash(secret, bot.webhookSecret)) throw new Problem('forbidden');
 
-    const { message, my_chat_member: member } = await readBody(context, update);
+    const {
+      update_id: updateId = null,
+      message,
+      my_chat_member: member,
+    } = await readBody(context, update);
     if (member?.chat.isPrivate) {
       await followMember(services, member.chat.id, member.new_chat_member.status);
     }
     if (!message?.chat.isPrivate) return context.json({});
-    const text = await answer(services, message.chat, message.text ?? '', bot.username);
+    const counted = await countMessage(services, message.chat, updateId);
+    const text = await answer(services, message, counted, bot.username);
     if (!text) return context.json({});
     return context.json({ method: 'sendMessage', chat_id: message.chat.id, text });
   });
@@ -65,16 +71,18 @@ async function followMember(services: Services, chatId: string, status: string) 
   }
 }
 
-async function answer(services: Services, chat: Chat, text: string, bot: string) {
-  const [person, settings] = await Promise.all([
-    countMessage(services, chat),
-    readSettings(services),
-  ]);
+async function answer(
+  services: Services,
+  { chat, text = '' }: { chat: Chat; text?: string | undefined },
+  { person, repeated }: Awaited<ReturnType<typeof countMessage>>,
+  bot: string,
+) {
+  const settings = await readSettings(services);
   const { limits, replies } = settings;
   if (standingOf(person, limits, services.now()).status !== 'open') return undefined;
   if (limits.automatic && person.messagesInMinute > limits.messagesPerMinute) {
     const isFirst = person.messagesInMinute === limits.messagesPerMinute + 1;
-    return isFirst ? penalize(services, person, settings) : undefined;
+    return isFirst && !repeated ? penalize(services, person, settings) : undefined;
   }
 
   const [first = '', code] = text.trim().split(/\s+/);

@@ -36,12 +36,25 @@ export const peopleQuery = z.object({
 });
 
 /** One statement, so that messages arriving together are all counted. */
-export async function countMessage({ database, now }: Services, chat: Chat): Promise<Person> {
+export async function countMessage(services: Services, chat: Chat, updateId: number | null) {
+  const { database, now } = services;
   const time = now();
   const day = localDate(time);
-  const { day: storedDay, messagesToday, messagesInMinute, minuteStartedAt } = telegramPeople;
+  const {
+    day: storedDay,
+    lastUpdateId,
+    messagesToday,
+    messagesInMinute,
+    minuteStartedAt,
+  } = telegramPeople;
   const sameMinute = sql`${minuteStartedAt} > ${time.getTime() - MINUTE}`;
-  const seen = { name: chat.fullName, username: chat.username, day, lastMessageAt: time };
+  const seen = {
+    name: chat.fullName,
+    username: chat.username,
+    day,
+    lastMessageAt: time,
+    lastUpdateId: updateId,
+  };
   const [person] = await database
     .insert(telegramPeople)
     .values({
@@ -60,10 +73,12 @@ export async function countMessage({ database, now }: Services, chat: Chat): Pro
         messagesInMinute: sql`case when ${sameMinute} then ${messagesInMinute} + 1 else 1 end`,
         minuteStartedAt: sql`case when ${sameMinute} then ${minuteStartedAt} else ${time.getTime()} end`,
       },
+      ...(updateId !== null && { setWhere: sql`${lastUpdateId} is not ${updateId}` }),
     })
     .returning();
-  if (!person) throw new Problem('notFound');
-  return person;
+  return person
+    ? { person, repeated: false }
+    : { person: await getPerson(services, chat.id), repeated: true };
 }
 
 export async function getPerson({ database }: Services, chatId: string): Promise<Person> {

@@ -651,6 +651,8 @@ export const telegramPeople = sqliteTable(
     messagesToday: integer('messages_today').notNull().default(0),
     minuteStartedAt: integer('minute_started_at', { mode: 'timestamp_ms' }).notNull(),
     messagesInMinute: integer('messages_in_minute').notNull().default(0),
+    /** Telegram sends an update again when it misses the answer. */
+    lastUpdateId: integer('last_update_id'),
     firstMessageAt: integer('first_message_at', { mode: 'timestamp_ms' }).notNull(),
     lastMessageAt: integer('last_message_at', { mode: 'timestamp_ms' }).notNull(),
   },

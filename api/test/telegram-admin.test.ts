@@ -34,14 +34,14 @@ const wait = (time: number) => {
   clock.now = new Date(clock.now.getTime() + time);
 };
 
-async function say(text: string, chat: object = marc) {
+async function say(text: string, chat: object = marc, update_id?: number) {
   const response = await createApp(services).request('/api/telegram/webhook', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       'x-telegram-bot-api-secret-token': bodies('setWebhook').at(-1).secret_token,
     },
-    body: JSON.stringify({ message: { chat, text } }),
+    body: JSON.stringify({ update_id, message: { chat, text } }),
   });
   expect(response.status).toBe(200);
   return (await response.json<{ text?: string }>()).text;
@@ -98,6 +98,23 @@ beforeEach(async () => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+it('counts once what Telegram sends again', async () => {
+  await flood(10);
+  expect(await say('hola', marc, 5)).toBe('Vas muy rápido. Aviso 1 de 2.');
+  expect(await say('hola', marc, 5)).toBeUndefined();
+  expect(await person()).toMatchObject({ messagesToday: 11, warnings: 1 });
+  await say('hola', marc, 6);
+  expect(await person()).toMatchObject({ messagesToday: 12 });
+});
+
+it('warns by hand even when the bot does not warn by itself', async () => {
+  await say('hola');
+  await root.put('/admin/telegram/messages/warning', { text: '', enabled: false });
+  expect((await root.post('/admin/telegram/people/77/warn')).status).toBe(200);
+  expect(bodies('sendMessage').at(-1).text).toBe('Vas muy rápido. Aviso 1 de 2.');
+  expect(await person()).toMatchObject({ warnings: 1 });
 });
 
 describe('the summary', () => {

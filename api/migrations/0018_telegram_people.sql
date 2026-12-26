@@ -21,6 +21,7 @@ CREATE TABLE `telegram_people` (
 	`messages_today` integer DEFAULT 0 NOT NULL,
 	`minute_started_at` integer NOT NULL,
 	`messages_in_minute` integer DEFAULT 0 NOT NULL,
+	`last_update_id` integer,
 	`first_message_at` integer NOT NULL,
 	`last_message_at` integer NOT NULL
 );

@@ -9,7 +9,7 @@ import type { Services } from '../services';
 import { removeChat } from './accounts';
 import { getPerson, type Person, standingOf } from './people';
 import { readSettings, type Settings, textOf } from './settings';
-import { fill, type TextName } from './texts';
+import { fill, type TextName, texts } from './texts';
 
 type Decision = {
   changes: Partial<Person>;
@@ -37,11 +37,16 @@ export async function penalize(services: Services, person: Person, settings: Set
   return apply(services, person, mute(services, person, settings, minutes));
 }
 
+/** Warning someone by hand always tells them, even when the bot does not do it by itself. */
 export async function warnPerson(services: Services, chatId: string, moderator: string) {
   const [person, settings] = await load(services, chatId);
-  const decision = warn(services, person, settings);
-  if (!decision.text) throw new Problem('notSupported');
-  await write(services, chatId, decision.text);
+  const { text } = textOf(settings, 'warning');
+  const spoken = { text: text || texts.warning.text, enabled: true };
+  const decision = warn(services, person, {
+    ...settings,
+    texts: { ...settings.texts, warning: spoken },
+  });
+  await write(services, chatId, decision.text ?? '');
   await apply(services, person, decision, moderator);
   return person;
 }

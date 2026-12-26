@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "7fc6e874-f1b6-4880-87c0-b4a8f1703acb",
+  "id": "4489063f-2e83-498e-8ae3-9da199a66c3c",
   "prevId": "be507cca-26b9-40d4-9cb6-60525c6b788c",
   "tables": {
     "activity": {
@@ -2860,6 +2860,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
+        },
+        "last_update_id": {
+          "name": "last_update_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "first_message_at": {
           "name": "first_message_at",
