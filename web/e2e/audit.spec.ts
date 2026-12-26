@@ -125,7 +125,10 @@ test('sends a failed alert again', async ({ nexus, page }) => {
   await nexus.expectAccessible();
   answer();
   await expect(page.getByRole('alert')).toContainText('Clave no válida');
-  await expect(page.getByRole('link', { name: 'Revisar correo' })).toHaveAttribute('href', '/mail');
+  await expect(page.getByRole('link', { name: 'Revisar correo' })).toHaveAttribute(
+    'href',
+    '/integrations/mail',
+  );
   await nexus.expectAccessible();
 
   await page.route(retry, (route) =>
@@ -156,7 +159,7 @@ test('tells that there are no mails yet and what is missing', async ({ nexus, pa
   await expect(page.getByRole('button', { name: 'Exportar' })).toHaveCount(0);
   await nexus.expectAccessible();
   await page.getByRole('link', { name: 'Configurar correo' }).click();
-  await expect(page).toHaveURL('/mail');
+  await expect(page).toHaveURL('/integrations/mail');
 });
 
 test('shows what each user did', async ({ nexus, page }) => {

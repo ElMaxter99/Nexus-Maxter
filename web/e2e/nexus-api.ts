@@ -24,6 +24,10 @@ export const upToDate = {
   available: null,
   previous: { version: 'v0.9.0', installedAt: '2026-12-02T10:03:00Z', notes },
   unreleased: null,
+  versions: [
+    { version: 'v1.0.0', publishedAt: '2026-12-18T09:00:00Z', notes },
+    { version: 'v0.9.0', publishedAt: '2026-12-02T09:00:00Z', notes: null },
+  ],
 };
 export const outdated = {
   ...upToDate,
@@ -34,6 +38,10 @@ export const outdated = {
     migrations: 2,
     reversible: true,
   },
+  versions: [
+    { version: 'v1.1.0', publishedAt: '2026-12-24T10:00:00Z', notes },
+    ...upToDate.versions,
+  ],
 };
 export const official = {
   ...upToDate,
@@ -45,6 +53,7 @@ export const created = {
   ...outdated,
   ...official,
   available: outdated.available,
+  versions: outdated.versions,
   unreleased: noNotes,
 };
 

@@ -1,14 +1,19 @@
 import { z } from 'zod';
 import journal from '../../migrations/meta/_journal.json';
 import { newestFirst, VERSION } from '../domain/nexus-versions';
-import type { ReleaseNotes } from '../domain/release-notes';
+import { type ReleaseNotes, readNotes } from '../domain/release-notes';
 import { Problem } from '../http/problem';
 import { changesBetween } from '../operations/github';
 import { request } from '../providers/github';
 import { read, rejection } from '../providers/request';
 import { OFFICIAL_REPOSITORY } from './access';
 
-export type Release = { version: string; definitive: boolean; publishedAt: string };
+export type Release = {
+  version: string;
+  definitive: boolean;
+  publishedAt: string;
+  notes: ReleaseNotes | null;
+};
 
 /** Anyone can read the official repository, also without a token. */
 const ANONYMOUS = '';
@@ -19,6 +24,7 @@ const release = z.object({
   draft: z.boolean(),
   prerelease: z.boolean(),
   published_at: z.string().nullable(),
+  body: z.string().nullish(),
 });
 const migrations = z.object({ entries: z.array(z.object({ tag: z.string() })) });
 
@@ -35,12 +41,17 @@ export async function listReleases(token: string): Promise<{ token: string; rele
   }
   const found = await read(response, z.array(release));
   const published = new Map(
-    found.flatMap(({ tag_name, draft, prerelease, published_at }) =>
+    found.flatMap(({ tag_name, draft, prerelease, published_at, body }) =>
       !draft && published_at && VERSION.test(tag_name)
         ? [
             [
               tag_name,
-              { version: tag_name, definitive: !prerelease, publishedAt: published_at },
+              {
+                version: tag_name,
+                definitive: !prerelease,
+                publishedAt: published_at,
+                notes: readNotes(body ?? ''),
+              },
             ] as const,
           ]
         : [],

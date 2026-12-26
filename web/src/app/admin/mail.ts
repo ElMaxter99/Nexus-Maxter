@@ -30,7 +30,11 @@ const HIDDEN_SECRET = '•••••••••••';
   imports: [Field, Icon, LoadError, Note, Page, Segments, SubmitButton],
   template: `
     <form (submit)="$event.preventDefault(); save()">
-      <nx-page heading="Correo" [form]="true">
+      <nx-page
+        heading="Correo"
+        [back]="{ path: '/integrations', label: 'Integraciones' }"
+        [form]="true"
+      >
         @if (stored.value() !== undefined) {
           @if (problem()) {
             <nx-note kind="bad">{{ problemText() }}</nx-note>

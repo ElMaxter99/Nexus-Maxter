@@ -67,7 +67,7 @@ Como superadmin, en *Integraciones*, con los datos de [Dar de alta las integraci
 
 ## Actualizar Nexus
 
-Como superadmin, en *Cuenta → Versión*, Nexus avisa cuando hay una versión nueva y la instala con *Actualizar*. Nada se instala solo.
+Como superadmin, en *Nexus*, Nexus avisa cuando hay una versión nueva y la instala con *Actualizar*. Nada se instala solo.
 
 La primera actualización hay que lanzarla en GitHub, porque la versión instalada aún no tiene el botón. En adelante hace falta que la GitHub App vea el repositorio que despliega Nexus: si no lo ve, *Dar acceso en GitHub* abre la página para añadirlo.
 
@@ -77,7 +77,7 @@ Si la versión nueva no responde, el workflow vuelve solo a la anterior. Si Nexu
 
 ### Crear una versión
 
-Solo en el repositorio oficial, en *Cuenta → Versión → Crear versión*:
+Solo en el repositorio oficial, en *Nexus → Crear versión*:
 
 1. *Arreglo*, *Novedad* o *Grande* decide el número. Nexus sube el de `package.json`, pone el tag y guarda las novedades, todo a la vez o nada.
 2. Exige la CI de `master` en verde. Si una migración quita algo de la base, solo permite *Grande*, porque después no se puede volver atrás.
@@ -134,7 +134,7 @@ El plan gratuito da 10 ms de CPU por petición y por cada ejecución de la tarea
 
 ## Volver atrás
 
-- **Código:** en *Cuenta → Versión*, *Volver* instala la anterior si comparten el número mayor. Si Nexus no se abre, `npx wrangler rollback`, desde `api`, hace lo mismo. Ninguno toca la base de datos.
+- **Código:** en *Nexus*, *Volver* instala la anterior si comparten el número mayor. Si Nexus no se abre, `npx wrangler rollback`, desde `api`, hace lo mismo. Ninguno toca la base de datos.
 - **Base de datos:** antes de migrar, el workflow muestra el comando `d1 time-travel restore` con el punto exacto al que volver. Restaurar borra todo lo guardado después. En el plan gratuito, el historial cubre 7 días.
 
 ## Copia de la base de datos

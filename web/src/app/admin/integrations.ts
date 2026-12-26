@@ -12,8 +12,11 @@ import type { Bot } from './telegram-bot';
 const integrations = [
   { ...providers.github, detail: 'App de Nexus', provider: 'github' },
   { ...providers.vercel, detail: 'Integración de Nexus', provider: 'vercel' },
+  { name: 'Correo', icon: 'mail', detail: 'Códigos y avisos', provider: 'mail' },
   { name: 'Telegram', icon: 'telegram', detail: 'Bot de avisos', provider: 'telegram' },
 ] as const;
+
+const mailers = { resend: 'Resend', smtp: 'SMTP' } as const;
 
 @Component({
   imports: [Badge, Icon, LoadError, Page, RouterLink],
@@ -41,7 +44,7 @@ const integrations = [
         <nx-load-error text="No se han podido cargar" (retry)="stored.load()" />
       } @else {
         <ul class="list settings-list" aria-busy="true">
-          @for (row of [1, 2, 3]; track row) {
+          @for (row of [1, 2, 3, 4]; track row) {
             <li class="row">
               <span class="skeleton tile"></span>
               <span class="lines stack tight">
@@ -58,11 +61,18 @@ const integrations = [
 export class Integrations {
   private readonly api = inject(Api);
   protected readonly stored = createLoader(async () => {
-    const [all, bot] = await Promise.all([
+    const [all, bot, mail] = await Promise.all([
       this.api.get<{ provider: string; configured: boolean }[]>('/admin/integrations'),
       this.api.get<Bot | null>('/admin/integrations/telegram'),
+      this.api.get<{ provider: keyof typeof mailers } | null>('/admin/mail'),
     ]);
-    return { all, bot };
+    const active = new Set(all.flatMap(({ provider, configured }) => (configured ? provider : [])));
+    if (mail) active.add('mail');
+    const details: Partial<Record<string, string>> = {
+      telegram: bot ? `@${bot.username}` : undefined,
+      mail: mail ? mailers[mail.provider] : undefined,
+    };
+    return { active, details };
   });
   protected readonly rows = computed(() => {
     const stored = this.stored.value();
@@ -70,17 +80,12 @@ export class Integrations {
       stored &&
       integrations.map((integration) => ({
         ...integration,
-        detail:
-          integration.provider === 'telegram' && stored.bot
-            ? `@${stored.bot.username}`
-            : integration.detail,
+        detail: stored.details[integration.provider] ?? integration.detail,
         path:
-          integration.provider === 'telegram' && !stored.bot
+          integration.provider === 'telegram' && !stored.active.has('telegram')
             ? '/integrations/telegram/token'
             : `/integrations/${integration.provider}`,
-        active: stored.all.some(
-          ({ provider, configured }) => configured && provider === integration.provider,
-        ),
+        active: stored.active.has(integration.provider),
       }))
     );
   });

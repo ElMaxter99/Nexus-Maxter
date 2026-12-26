@@ -21,8 +21,8 @@ test('shows the version before and after signing in', async ({ nexus, page }) =>
       secondFactor: 'app',
     }),
   );
-  await page.goto('/account');
-  await expect(visible).toHaveCount(2);
+  await page.goto('/nexus');
+  await expect(page.getByRole('main').getByText(`v${root.version}`)).toBeVisible();
   await nexus.expectAccessible();
 });
 
