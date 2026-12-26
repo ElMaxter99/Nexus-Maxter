@@ -32,7 +32,7 @@ export const installedMigrations = journal.entries.map(({ tag }) => tag);
 
 /** GitHub may not let the token of another account in, although the repository is public. */
 export async function listReleases(token: string): Promise<{ token: string; releases: Release[] }> {
-  const path = `/repos/${OFFICIAL_REPOSITORY}/releases?per_page=30`;
+  const path = `/repos/${OFFICIAL_REPOSITORY}/releases?per_page=100`;
   let reader = token;
   let response = await request(token, 'GET', path);
   if ([401, 403, 404].includes(response.status)) {
