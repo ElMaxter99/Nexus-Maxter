@@ -146,6 +146,16 @@ describe('how versions are created', () => {
     expect((await start()).body).toMatchObject({ code: 'notSupported' });
   });
 
+  it('publishes in the main branch when the default one is develop', async () => {
+    const { database } = services;
+    await database
+      .update(environments)
+      .set({ branch: 'develop' })
+      .where(eq(environments.name, 'pro'));
+    const { body } = await ana.get('/components/api/version/settings');
+    expect(body.settings).toEqual(settings);
+  });
+
   it('keeps what was chosen, without aligning a branch with itself', async () => {
     expect((await configure({ align: ['develop', 'main', 'develop'] })).status).toBe(204);
     const saved = { ...settings, align: ['develop'] };
@@ -291,6 +301,15 @@ describe('the creation', () => {
       'Alineado staging con la versión v1.3.0 [skip ci]',
     );
     expect((await create(id)).body.code).toBe('alreadyDone');
+  });
+
+  it('never deploys an aligned branch that no environment follows', async () => {
+    await services.database.delete(environments).where(eq(environments.name, 'pre'));
+    const { id } = await rehearse();
+    await create(id);
+    expect(git.commits[git.heads.staging ?? '']?.message).toBe(
+      'Alineado staging con la versión v1.3.0 [skip ci]',
+    );
   });
 
   it('deploys PRE too when asked', async () => {

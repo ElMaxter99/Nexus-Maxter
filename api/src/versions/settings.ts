@@ -12,6 +12,7 @@ import { startsWithTag } from './tag-workflows';
 
 const MANIFEST = 'package.json';
 const sourceNames = ['develop', 'dev', 'development'];
+const targetNames = ['main', 'master'];
 
 const branch = z.string().trim().min(1).max(250);
 export const settingsChanges = z.object({
@@ -61,12 +62,15 @@ export async function describeSettings(services: Services, userId: string, compo
   const branchOf = (name: 'pre' | 'pro') =>
     environments.find((environment) => environment.name === name)?.branch ?? undefined;
   const exists = (name: string | undefined) => name !== undefined && branches.includes(name);
-  const production = branchOf('pro');
-  const target = production && exists(production) ? production : defaultBranch;
-  const source = sourceNames.find(exists) ?? target;
+  const source = sourceNames.find(exists);
+  // Some repositories have develop as their default branch, which is not where versions are published.
+  const target =
+    [branchOf('pro'), ...targetNames].find((name) => name !== source && exists(name)) ??
+    defaultBranch;
   const staging = branchOf('pre');
 
-  const from = settings && exists(settings.source) ? settings.source : source;
+  const proposed = source ?? target;
+  const from = settings && exists(settings.source) ? settings.source : proposed;
   const [state, manifests] = await Promise.all([
     readVersionState(token, repository, { source: from, branches: [], manifest: MANIFEST }),
     listManifests(token, repository, from),
@@ -77,9 +81,9 @@ export async function describeSettings(services: Services, userId: string, compo
   const pro = environments.find(({ name }) => name === 'pro')?.workflow;
   return {
     settings: settings ?? {
-      source,
+      source: proposed,
       target,
-      align: [...new Set([source, ...(staging && exists(staging) ? [staging] : [])])].filter(
+      align: [...new Set([proposed, ...(staging && exists(staging) ? [staging] : [])])].filter(
         (name) => name !== target,
       ),
       manifest: manifests[0] ?? MANIFEST,

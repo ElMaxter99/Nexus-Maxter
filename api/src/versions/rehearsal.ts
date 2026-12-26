@@ -220,7 +220,7 @@ async function rehearse(
   const publishes = merge.into === version.target;
   const message = publishes
     ? `Upgrade to ${version.tag}`
-    : alignmentMessage(version, merge, !deploysPre);
+    : alignmentMessage(version, merge, merge.into === version.source && !deploysPre);
   if (status === 'ahead') {
     const { tree, message: last } = await readCommit(token, repository, head);
     // GitHub ignores a tag on a commit that asks to skip the CI, so that one is never published as is.

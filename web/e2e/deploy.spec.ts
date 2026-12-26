@@ -294,6 +294,25 @@ test('follows PRE, asks for approval and reaches PRO', async ({ nexus, page }) =
   await nexus.expectAccessible();
 });
 
+test('shows the soldier that matches the deployment', async ({ nexus, page }) => {
+  const soldier = page.locator('nx-soldier');
+  const answers: Record<string, unknown> = { ...component, 'GET /operations/run': operation() };
+  await answer(nexus, answers);
+  await page.goto('/operations/run');
+  await expect(soldier).toHaveAttribute('data-mood', 'working');
+  answers['GET /operations/run'] = operation({ status: 'failed' });
+  await expect(soldier).toHaveAttribute('data-mood', 'failed');
+  await nexus.expectAccessible();
+  answers['GET /operations/run'] = operation({ status: 'succeeded' });
+  await page.reload();
+  await expect(soldier).toHaveAttribute('data-mood', 'succeeded');
+  await nexus.expectAccessible();
+  answers['GET /operations/run'] = operation({ status: 'cancelled' });
+  await page.reload();
+  await expect(page.getByText('Cancelado')).toBeVisible();
+  await expect(soldier).toHaveCount(0);
+});
+
 test('rejects an approval', async ({ nexus, page }) => {
   let rejected = false;
   await answer(nexus, {

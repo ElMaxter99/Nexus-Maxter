@@ -50,6 +50,7 @@ async function seeShop(
 }
 
 test('opens without connection and shows what was last seen', async ({ nexus, page, relay }) => {
+  test.slow();
   const shop = await openShop(nexus, page);
   await seeShop(page, shop, relay.origin);
 

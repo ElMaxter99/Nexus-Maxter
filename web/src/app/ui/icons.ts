@@ -29,7 +29,6 @@ export const icons = {
   key: 'M8 10a4 4 0 100 8 4 4 0 000-8zM11 11.5L20 4M16 7.5l2.5 2.5',
   laptop: 'M5 5h14v10H5zM3 19h18',
   lock: 'M6 11h12v9H6zM9 11V8a3 3 0 016 0v3',
-  logo: 'M5 19V5l14 14V5',
   mail: 'M3 6h18v12H3zM3 7l9 7 9-7',
   mute: 'M4 10v4h4l5 4V6L8 10zM17 9l4 6M21 9l-4 6',
   offline:
