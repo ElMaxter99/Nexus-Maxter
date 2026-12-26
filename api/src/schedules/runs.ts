@@ -127,6 +127,7 @@ async function create(step: Step): Promise<unknown> {
   }
   if (version.status !== 'ready') return settle(step, version);
 
+  if (isLate(services, run)) return fail(step, run.reason ?? 'missed');
   const pending = version.checks.find(({ blocking, status }) => blocking && status !== 'passed');
   if (pending?.status === 'running' || pending?.status === 'unknown') {
     await advanceRehearsal(services, userId, version.id);

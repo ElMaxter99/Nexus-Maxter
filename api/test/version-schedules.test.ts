@@ -377,6 +377,14 @@ describe('what stops a version from being created', () => {
     expect((await read(id)).run).toMatchObject({ state: 'failed', reason: 'missed' });
   });
 
+  it('is that Nexus stopped halfway', async () => {
+    const id = await program();
+    await runFrom(EIGHT, 2);
+    await runFrom('2026-12-28T12:00:00Z', 3);
+    expect((await read(id)).run).toMatchObject({ state: 'failed', reason: 'missed' });
+    expect(git.tags['v1.3.0']).toBeUndefined();
+  });
+
   it('can be fixed and rehearsed again', async () => {
     git.state.conflicts = true;
     const id = await program({ action: 'create', deployTime: undefined, repeat: 'once' });
