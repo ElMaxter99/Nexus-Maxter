@@ -2,13 +2,12 @@ import { Component, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { version } from '../core/version';
 import { NewVersion } from '../nexus/new-version';
-import { Icon } from '../ui/icon';
 
 @Component({
   selector: 'nx-brand',
-  imports: [Icon, RouterLink],
+  imports: [RouterLink],
   template: `
-    <span class="logo"><nx-icon name="logo" [size]="19" [weight]="2.5" /></span>
+    <img class="logo" src="/favicon.svg" alt="" />
     <span class="brand-lines">
       <span class="brand-name">Nexus</span>
       @if (linked()) {

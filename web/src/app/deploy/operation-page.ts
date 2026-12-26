@@ -21,6 +21,7 @@ import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
+import { type Mood, Soldier } from '../ui/soldier';
 import { Checks } from './checks';
 import { ConfirmPro } from './confirm-pro';
 import { type Operation, type Plan, providers } from './deployment';
@@ -50,6 +51,12 @@ const badges = {
 
 type Asking = 'approve' | 'retry';
 
+const moods: Partial<Record<Operation['status'], Mood>> = {
+  running: 'working',
+  failed: 'failed',
+  succeeded: 'succeeded',
+};
+
 @Component({
   imports: [
     NeedsConnection,
@@ -61,6 +68,7 @@ type Asking = 'approve' | 'retry';
     Icon,
     LoadError,
     Note,
+    Soldier,
     Page,
     RouterLink,
     StageLog,
@@ -69,6 +77,9 @@ type Asking = 'approve' | 'retry';
     <nx-page [heading]="operation.value()?.component?.name ?? 'Despliegue'" [back]="back()">
       @if (operation.value(); as current) {
         <div class="run-heading">
+          @if (moods[current.status]; as mood) {
+            <nx-soldier [mood]="mood" />
+          }
           <p class="run-version">
             <span class="mono">{{ name() }}</span>
             <span class="muted">
@@ -312,6 +323,7 @@ export class OperationPage {
 
   protected readonly operation = createLoader(() => this.read());
   protected readonly badges = badges;
+  protected readonly moods = moods;
   protected readonly approvalKey = APPROVAL;
   protected readonly shortCommit = shortCommit;
   protected readonly now = signal(Date.now());

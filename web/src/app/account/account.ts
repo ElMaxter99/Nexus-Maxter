@@ -70,7 +70,7 @@ import { CloseSessions } from './close-sessions';
           <ul class="list">
             <li>
               <a class="row" routerLink="/account/version">
-                <span class="tile"><nx-icon name="logo" [size]="19" /></span>
+                <img class="tile" src="/favicon.svg" alt="" />
                 <span class="lines">
                   <span class="label-main">Versión</span>
                   <span class="label-sub">{{ version }}</span>
