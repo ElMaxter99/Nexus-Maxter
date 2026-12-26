@@ -347,6 +347,15 @@ describe('a mobile app', () => {
     });
   });
 
+  it('brings up the flavor that was left behind', async () => {
+    const flavors = (code: number, name: string) =>
+      `${gradle(code, '1.3.0')}productFlavors {\n  pro {\n    versionCode ${code + 100}\n    versionName "${name}"\n  }\n}\n`;
+    git.files[GRADLE] = flavors(6, '1.2.0');
+    git.files[XCODE] = xcode(6, '1.3.0');
+    await rehearse();
+    expect(written()).toEqual([{ [GRADLE]: flavors(7, '1.3.0') }]);
+  });
+
   it('writes every number at once when none is ready', async () => {
     git.files['package.json'] = manifest('1.2.0');
     await rehearse();

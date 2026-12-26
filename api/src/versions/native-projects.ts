@@ -5,8 +5,8 @@ import { listFiles } from './repository';
 export type Platform = 'android' | 'ios';
 export type NativeProject = { platform: Platform; path: string; content: string };
 
-const GRADLE_NAME = /\bversionName(\s*=\s*|\s+)(["'])([^"'$]*)\2/;
-const GRADLE_CODE = /\bversionCode(\s*=\s*|\s+)(\d+)/;
+const GRADLE_NAME = /\bversionName(\s*=\s*|\s+)(["'])([^"'$]*)\2/g;
+const GRADLE_CODE = /\bversionCode(\s*=\s*|\s+)(\d+)/g;
 const XCODE_NAME = /\bMARKETING_VERSION = "?([\d.]+)"?;/g;
 const XCODE_CODE = /\bCURRENT_PROJECT_VERSION = (\d+);/g;
 
@@ -45,7 +45,7 @@ export async function readNativeProjects(
 
 const numbersIn = ({ platform, content }: NativeProject): string[] =>
   platform === 'android'
-    ? [GRADLE_NAME.exec(content)?.[3]].filter((name) => name !== undefined)
+    ? [...content.matchAll(GRADLE_NAME)].map(([, , , name = '']) => name)
     : [...content.matchAll(XCODE_NAME)].map(([, name = '']) => name);
 
 export const hasVersion = (project: NativeProject, version: string) =>
