@@ -45,6 +45,8 @@ export function nextRun({ date, time, repeat }: Timetable, after: Date): Date | 
   return momentAt(day, time);
 }
 
+export const laterThatDay = (moment: Date, time: string) => momentAt(localDate(moment), time);
+
 function happensOn(day: string, start: string, repeat: Repetition) {
   if (repeat === 'weekdays') return !isWeekendDay(day);
   if (repeat === 'weekly') return weekday(day) === weekday(start);

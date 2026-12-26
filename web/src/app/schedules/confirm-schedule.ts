@@ -16,15 +16,27 @@ import { fullDate } from './schedule';
       </div>
       <div class="release">
         <strong>{{ component() }}</strong>
-        <span class="release-change mono">
-          @if (deployed(); as current) {
-            <span class="muted">{{ current }}</span>
-            <nx-icon name="chevron" [size]="14" />
-          }
-          <strong>{{ version() }}</strong>
-        </span>
-        <span>{{ moment() }}</span>
+        @if (!facts()) {
+          <span class="release-change mono">
+            @if (deployed(); as current) {
+              <span class="muted">{{ current }}</span>
+              <nx-icon name="chevron" [size]="14" />
+            }
+            <strong>{{ version() }}</strong>
+          </span>
+          <span>{{ moment() }}</span>
+        }
       </div>
+      @if (facts(); as pairs) {
+        <dl class="pairs schedule-facts">
+          @for (pair of pairs; track pair.label) {
+            <div>
+              <dt>{{ pair.label }}</dt>
+              <dd>{{ pair.value }}</dd>
+            </div>
+          }
+        </dl>
+      }
       <form (submit)="$event.preventDefault(); confirm()">
         <nx-field label="Escribe PRO" [mono]="true" [focused]="true" [(value)]="typed" />
         <div class="actions">
@@ -41,6 +53,8 @@ export class ConfirmSchedule {
   readonly version = input.required<string>();
   readonly date = input.required<string>();
   readonly time = input.required<string>();
+  /** What is known of a version that does not exist yet. */
+  readonly facts = input<{ label: string; value: string }[]>();
   readonly closed = output<void>();
   readonly confirmed = output<string>();
   protected readonly typed = signal('');

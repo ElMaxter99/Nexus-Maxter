@@ -1,5 +1,5 @@
 import { localDate, TIME_ZONE } from '../domain/calendar';
-import type { Blocker, EnvironmentName } from '../domain/rules';
+import type { EnvironmentName, RunReason } from '../domain/rules';
 
 export type Message = { subject: string; text: string; html: string; preview: Preview };
 
@@ -15,9 +15,16 @@ type AlertBase = {
 type DeploymentAlert = AlertBase &
   (
     | { kind: 'failure'; stage: string; activeVersion: string | null; log: LogLine[] }
-    | { kind: 'notDeployed'; reasons: Blocker[]; activeVersion: string | null }
+    | { kind: 'notDeployed'; reasons: RunReason[]; activeVersion: string | null }
+    | {
+        kind: 'notCreated';
+        reason: RunReason;
+        branches: string[];
+        activeVersion: string | null;
+      }
+    | { kind: 'review'; activeVersion: string | null }
     | { kind: 'approval'; activeVersion: string | null }
-    | { kind: 'success'; previousVersion: string | null }
+    | { kind: 'success'; previousVersion: string | null; automatic?: boolean }
   );
 export type ConnectionAlert = {
   kind: 'connection';
@@ -107,7 +114,7 @@ function accessMessage(
   });
 }
 
-const reasonNames: Record<Blocker, string> = {
+const reasonNames: Record<RunReason, string> = {
   ciFailed: 'CI con fallos',
   ciRunning: 'CI en curso',
   preNotDeployed: 'Sin pasar por PRE',
@@ -118,6 +125,12 @@ const reasonNames: Record<Blocker, string> = {
   weekend: 'Fin de semana',
   missed: 'Nexus no estaba activo',
   unavailable: 'Proveedor sin respuesta',
+  retired: 'Versión retirada',
+  conflict: 'Las ramas chocan',
+  taken: 'El tag ya existe',
+  protected: 'GitHub no permite mover las ramas',
+  tagWorkflow: 'Workflow de PRO distinto',
+  preFailed: 'PRE ha fallado',
 };
 
 export function alertMessage(
@@ -159,6 +172,31 @@ export function alertMessage(
         ],
         button: button('Ver el programado'),
       });
+    case 'notCreated': {
+      const [into, from] = content.branches;
+      return compose({
+        title: `No se ha creado ${content.version || 'la versión'} de ${component}`,
+        rows: [
+          {
+            label: 'Motivo',
+            value: into && from ? `${into} choca con ${from}` : reasonNames[content.reason],
+          },
+          { label: 'Previsto', value: at },
+          ...other('Activa', content.activeVersion),
+        ],
+        button: button('Ver el programado'),
+      });
+    }
+    case 'review':
+      return compose({
+        title: `${content.version} de ${component} te espera`,
+        rows: [
+          { label: 'Motivo', value: 'Cambio grande' },
+          { label: 'Previsto', value: at },
+          ...other('Activa', content.activeVersion),
+        ],
+        button: button(`Revisar ${content.version}`),
+      });
     case 'approval':
       return compose({
         title: `${component} espera tu aprobación`,
@@ -167,6 +205,14 @@ export function alertMessage(
         button: button('Revisar'),
       });
     case 'success':
+      if (content.automatic) {
+        return compose({
+          title: `${content.version} de ${component} está en ${labelNames[label]}`,
+          label,
+          rows: [{ label: 'Desplegada', value: at }, ...other('Antes', content.previousVersion)],
+          button: button('Ver o volver atrás'),
+        });
+      }
       return compose({
         title: library
           ? `Se ha publicado ${component}`

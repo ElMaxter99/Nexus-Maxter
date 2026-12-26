@@ -106,6 +106,8 @@ export type Version = {
   expired: boolean;
   returnMethod: 'instant' | 'build' | 'workflow' | null;
   notes: ReleaseNotes | null;
+  automatic?: boolean;
+  retired?: boolean;
 };
 
 export const providers: Record<Target, string> = {

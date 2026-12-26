@@ -1,3 +1,4 @@
+import { noteOfRun, outcomeOf, type Run, stepsOf } from './run';
 import {
   dayName,
   fullDate,
@@ -17,6 +18,10 @@ const once: Schedule = {
   component: 'Tienda · API',
   target: 'server',
   environment: 'pro',
+  action: 'deploy',
+  level: null,
+  deployTime: null,
+  run: null,
   release: { kind: 'version', commit: 'a'.repeat(40), version: 'v1.30.0' },
   date: '2026-12-26',
   time: '10:00',
@@ -42,7 +47,7 @@ const weekly: Schedule = {
 describe('schedules', () => {
   it('say when they run', () => {
     expect(summary(once, now)).toBe('26 dic, 10:00');
-    expect(summary(weekly, now)).toBe('Cada semana, 10:00');
+    expect(summary(weekly, now)).toBe('Cada lunes, 10:00');
     expect(nextMoment(weekly, now)).toBe('Lunes, 10:00');
     expect(fullDate('2026-12-28', '03:00')).toBe('Lunes, 28 dic, 03:00');
   });
@@ -87,5 +92,63 @@ describe('schedules', () => {
     expect(missedText(missed, now)).toBe('Hoy no se ha desplegado: CI con fallos, Fin de semana');
     expect(lastRunOf(missed, now)).toEqual({ kind: 'bad', label: 'Hoy, 07:00' });
     expect(missedText(once, now)).toBeUndefined();
+  });
+
+  it('say both times when the deployment has its own', () => {
+    expect(summary({ ...weekly, deployTime: '11:00' }, now)).toBe('Cada lunes, 10:00 y 11:00');
+    expect(summary({ ...once, deployTime: '11:00' }, now)).toBe('26 dic, 10:00 y 11:00');
+  });
+});
+
+describe('the version of a schedule', () => {
+  const run: Run = {
+    id: 'run',
+    state: 'waiting',
+    unfinished: true,
+    plannedAt: '2026-12-28T07:00:00Z',
+    deployAt: '2026-12-28T08:00:00Z',
+    taggedAt: '2026-12-28T07:01:00Z',
+    tag: 'v2.11.0',
+    previousTag: 'v2.10.2',
+    reason: null,
+    branches: null,
+    staging: null,
+    deployment: null,
+    rollback: null,
+    returnTo: null,
+  };
+  const both = { action: 'both', requirePre: true } as const;
+  const details = (changes: Partial<Run>) =>
+    stepsOf({ ...run, ...changes }, both).map(({ status, detail }) => `${status} ${detail}`);
+
+  it('takes the place of the next day while it lasts', () => {
+    expect(stateOf({ ...weekly, run }, now).label).toBe('Desplegará a las 09:00');
+    const over = { ...run, state: 'deployed', unfinished: false } as const;
+    expect(stateOf({ ...weekly, run: over }, now).label).toBe('Próximo: lunes');
+  });
+
+  it('goes step by step', () => {
+    expect(details({ state: 'creating', taggedAt: null, reason: 'ciRunning' })).toEqual([
+      'running Esperando a la CI',
+      'waiting ',
+      'waiting 09:00',
+    ]);
+    expect(details({ state: 'failed', taggedAt: null, reason: 'conflict' })).toEqual([
+      'failed 08:00',
+      'waiting No',
+      'waiting No',
+    ]);
+    expect(details({ state: 'failed', reason: 'weekend' }).at(-1)).toBe('failed 09:00');
+  });
+
+  it('tells why it stopped', () => {
+    const failed = { ...run, state: 'failed', taggedAt: null } as const;
+    expect(noteOfRun({ ...failed, reason: 'conflict', branches: ['develop', 'main'] })?.text).toBe(
+      'v2.11.0 no se ha creado: develop choca con main',
+    );
+    expect(noteOfRun({ ...failed, tag: null, reason: 'missed' })?.text).toBe(
+      'La versión no se ha creado: Nexus no estaba activo',
+    );
+    expect(outcomeOf({ ...failed, reason: 'conflict' }).label).toBe('Conflicto');
   });
 });

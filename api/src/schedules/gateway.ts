@@ -3,6 +3,7 @@ import { Problem, type ProblemCode } from '../http/problem';
 import type { CheckName } from '../operations/checks';
 import { activeOperation, findOperation, startDeployment } from '../operations/operations';
 import type { Plan } from '../operations/prepare';
+import { retiredCommits } from '../operations/retired';
 import type { Services } from '../services';
 import type { DeploymentGateway, Outcome } from './runner';
 
@@ -57,5 +58,6 @@ async function readFacts(
     version:
       moved || version === 'failed' ? 'missing' : version === 'unknown' ? 'unknown' : 'available',
     serverOffline: stateOf('server') === 'failed',
+    retired: (await retiredCommits(services, environment)).has(candidate.commit),
   };
 }

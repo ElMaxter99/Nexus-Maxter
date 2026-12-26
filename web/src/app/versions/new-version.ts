@@ -1,4 +1,12 @@
-import { Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
@@ -117,7 +125,7 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
                           </span>
                           @if (check.name === 'ci' && check.pending) {
                             <a class="button ghost" [href]="ciUrl()" target="_blank" rel="noopener">Ver</a>
-                          } @else if (check.name === 'tagWorkflow' && check.pending) {
+                          } @else if (check.choosesWorkflow) {
                             <a class="button ghost" [routerLink]="settingsPath()">Elegir</a>
                           }
                         </li>
@@ -213,6 +221,7 @@ export class NewVersion {
   private readonly confirmation = inject(Confirmation);
 
   readonly id = input.required<string>();
+  readonly asked = input<string>(undefined, { alias: 'level' });
 
   protected readonly component = createLoader(async () => {
     const component = await this.api.get<FullComponent>(this.path());
@@ -226,7 +235,10 @@ export class NewVersion {
   protected readonly settingsPath = computed(() => `${this.path()}/settings/versions`);
   protected readonly version = signal<Version | undefined>(undefined);
   private readonly choices = signal<Rehearsal['choices']>(null);
-  protected readonly level = signal<Level>('minor');
+  protected readonly level = linkedSignal<Level>(() => {
+    const asked = this.asked();
+    return asked === 'patch' || asked === 'major' ? asked : 'minor';
+  });
   protected readonly deployPre = signal(false);
   protected readonly typed = signal('');
   protected readonly creating = signal(false);
@@ -266,6 +278,8 @@ export class NewVersion {
         : check.status) as DotStatus,
       text: versionCheckText(check, tag),
       pending: check.status === 'failed' || check.status === 'running',
+      choosesWorkflow:
+        ['tagWorkflow', 'noTagWorkflow'].includes(check.name) && check.status === 'failed',
     }));
   });
   protected readonly total = computed(() => {

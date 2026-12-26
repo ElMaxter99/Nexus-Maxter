@@ -1,4 +1,4 @@
-import { and, asc, eq, ne, type SQL } from 'drizzle-orm';
+import { and, asc, eq, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   components,
@@ -6,6 +6,7 @@ import {
   environments,
   operations,
   projects,
+  scheduleLevels,
   schedules,
 } from '../db/schema';
 import { nextRun, repetitions, type Timetable } from '../domain/calendar';
@@ -13,6 +14,8 @@ import { componentLabel } from '../domain/names';
 import { Problem } from '../http/problem';
 import { readNumbers } from '../operations/numbers';
 import type { Services } from '../services';
+import { deploysWithTag, findSettings } from '../versions/settings';
+import { currentRuns, describeRun, retimeRun } from './run-description';
 
 export const GRACE_MINUTES = 30;
 
@@ -25,14 +28,15 @@ const release = z.discriminatedUnion('kind', [
     version: z.string().trim().min(1).max(100).nullable(),
   }),
   z.object({ kind: z.literal('branch'), branch: z.string().trim().min(1).max(255) }),
+  z.object({ kind: z.literal('latest') }),
 ]);
+const time = z.iso.time({ precision: -1 });
 
-export const scheduleRequest = z.object({
+const base = z.object({
   componentId: z.string().min(1).max(100),
   environment: z.enum(environmentNames),
-  release,
   date: z.iso.date(),
-  time: z.iso.time({ precision: -1 }),
+  time,
   repeat: z.enum(repetitions),
   requireCi: z.boolean(),
   requirePre: z.boolean(),
@@ -40,21 +44,48 @@ export const scheduleRequest = z.object({
   requireApproval: z.boolean(),
   confirmation: z.string().max(20).optional(),
 });
+const pro = z.literal('pro');
+const level = z.enum(scheduleLevels);
 
-type ScheduleRequest = Omit<z.infer<typeof scheduleRequest>, 'confirmation'>;
+export const scheduleRequest = z
+  .union([
+    base.extend({ action: z.literal('create'), environment: pro, level }),
+    base.extend({
+      action: z.literal('both'),
+      environment: pro,
+      level,
+      /** Without it, the tag is what deploys. */
+      deployTime: time.nullable(),
+    }),
+    base.extend({ action: z.literal('deploy').default('deploy'), release }),
+  ])
+  .refine(
+    (request) =>
+      request.action !== 'both' || !request.deployTime || request.deployTime > request.time,
+  );
+
+type ScheduleRequest = z.infer<typeof scheduleRequest>;
 
 export async function listSchedules(services: Services, userId: string) {
-  const found = await readSchedules(services, userId, ne(schedules.status, 'done'));
-  return Promise.all(found.map((row) => describe(services, row)));
+  const [found, runs] = await Promise.all([
+    readSchedules(services, userId),
+    currentRuns(services, userId),
+  ]);
+  return Promise.all(
+    found
+      .map((row) => ({ row, run: runs.get(row.schedule.id) ?? null }))
+      .filter(({ row, run }) => row.schedule.status !== 'done' || run?.unfinished)
+      .map(async ({ row, run }) => ({ ...(await describe(services, row)), run })),
+  );
 }
 
 export async function describeSchedule(services: Services, userId: string, id: string) {
   const [found] = await readSchedules(services, userId, eq(schedules.id, id));
   if (!found) throw new Problem('notFound');
-  return describe(services, found);
+  return { ...(await describe(services, found)), ...(await describeRun(services, found.schedule)) };
 }
 
-async function readSchedules({ database }: Services, userId: string, condition: SQL) {
+async function readSchedules({ database }: Services, userId: string, condition?: SQL) {
   return database
     .select({
       schedule: schedules,
@@ -93,28 +124,45 @@ async function describe(
     branch,
     commit,
     version,
+    latest,
     lastRunAt,
     lastDeploymentId,
     ...rest
   } = schedule;
   const { status, blockedBy, nextRunAt } = schedule;
+  const lastOutcome = blockedBy.length > 0 ? ('blocked' as const) : ('unchanged' as const);
   const waiting = status === 'active' && blockedBy.length > 0 && nextRunAt <= services.now();
   return {
     ...rest,
     component: componentLabel(project, component),
     target,
-    release: commit
-      ? { kind: 'version', commit, version, number: await numberOf(services, target, schedule) }
-      : { kind: 'branch', branch },
+    release: await releaseOf(services, target, schedule),
     waitingUntil: waiting ? graceEnd(schedule) : null,
     lastRun: lastRunAt && {
       at: lastRunAt,
-      outcome: lastDeploymentId ? outcome : ('blocked' as const),
+      outcome: lastDeploymentId ? outcome : lastOutcome,
       operationId: lastDeploymentId,
     },
     checksUrl: blockedBy.includes('ciFailed') ? checksUrl(repository, schedule) : null,
   };
 }
+
+async function releaseOf(
+  services: Services,
+  target: FoundSchedule['target'],
+  schedule: Schedule,
+): Promise<ScheduleRelease | null> {
+  const { action, latest, branch, commit, version } = schedule;
+  if (action !== 'deploy') return null;
+  if (latest) return { kind: 'latest' };
+  if (!commit) return { kind: 'branch', branch };
+  return { kind: 'version', commit, version, number: await numberOf(services, target, schedule) };
+}
+
+type ScheduleRelease =
+  | { kind: 'latest' }
+  | { kind: 'branch'; branch: string | null }
+  | { kind: 'version'; commit: string; version: string | null; number: number | null };
 
 async function numberOf(
   services: Services,
@@ -149,7 +197,9 @@ export async function updateSchedule(
   schedule: Schedule,
   request: ScheduleRequest,
 ) {
-  return change(services, schedule, await toValues(services, schedule.userId, request));
+  const values = await toValues(services, schedule.userId, request);
+  await retimeRun(services, schedule, values);
+  return change(services, schedule, values);
 }
 
 export async function pauseSchedule(services: Services, schedule: Schedule) {
@@ -190,10 +240,11 @@ async function change(
 }
 
 async function toValues(
-  { database, now }: Services,
+  services: Services,
   userId: string,
-  { release, ...request }: ScheduleRequest,
+  { confirmation: _, ...request }: ScheduleRequest,
 ) {
+  const { database, now } = services;
   const [environment] = await database
     .select({ name: environments.name })
     .from(environments)
@@ -205,13 +256,42 @@ async function toValues(
       ),
     );
   if (!environment) throw new Problem('notFound');
-  return {
-    ...request,
-    branch: release.kind === 'branch' ? release.branch : null,
-    commit: release.kind === 'version' ? release.commit : null,
-    version: release.kind === 'version' ? release.version : null,
-    ...activation(request, now()),
-  };
+  const next = activation(request, now());
+  const nothing = { branch: null, commit: null, version: null, latest: false };
+  if (request.action === 'deploy') {
+    const { release, ...rest } = request;
+    if (release.kind === 'latest') await requireSettings(services, userId, request.componentId);
+    return {
+      ...rest,
+      ...nothing,
+      level: null,
+      deployTime: null,
+      ...(release.kind === 'branch' && { branch: release.branch }),
+      ...(release.kind === 'version' && { commit: release.commit, version: release.version }),
+      ...(release.kind === 'latest' && { latest: true }),
+      ...next,
+    };
+  }
+  const deployTime = request.action === 'both' ? request.deployTime : null;
+  const settings = await requireSettings(services, userId, request.componentId);
+  if (!matchesTag({ ...request, deployTime }, settings)) {
+    throw new Problem('notSupported', { reason: 'workflow' });
+  }
+  return { ...request, ...nothing, deployTime, ...next };
+}
+
+async function requireSettings(services: Services, userId: string, componentId: string) {
+  const settings = await findSettings(services, userId, componentId);
+  if (!settings) throw new Problem('notSupported', { reason: 'settings' });
+  return settings;
+}
+
+/** A tag that deploys leaves no time between the version and its deployment. */
+export function matchesTag(
+  { action, deployTime }: Pick<Schedule, 'action' | 'deployTime'>,
+  settings: { workflow: string },
+) {
+  return deploysWithTag(settings) === (action === 'both' && deployTime === null);
 }
 
 function activation(timetable: Timetable, now: Date) {

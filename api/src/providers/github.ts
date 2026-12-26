@@ -314,6 +314,44 @@ export async function listCommits(token: string, repository: string, base: strin
     }));
 }
 
+const MAX_CHANGE_PAGES = 3;
+const readableChanges = z.object({
+  total_commits: z.number(),
+  commits: z.array(
+    z.object({
+      sha: z.string(),
+      commit: z.object({ message: z.string() }),
+      parents: z.array(z.object({ sha: z.string() })),
+    }),
+  ),
+  files: z.array(z.unknown()).default([]),
+});
+
+export async function readChanges(token: string, repository: string, base: string, head: string) {
+  const range = `${encodeURIComponent(base)}...${encodeURIComponent(head)}`;
+  const readPage = async (page: number) =>
+    read(
+      await get(`/repos/${repository}/compare/${range}?per_page=${PAGE_SIZE}&page=${page}`, token),
+      readableChanges,
+    );
+  const first = await readPage(1);
+  const pageCount = Math.min(Math.ceil(first.total_commits / PAGE_SIZE), MAX_CHANGE_PAGES);
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(pageCount - 1, 0) }, (_, index) => readPage(index + 2)),
+  );
+  return {
+    // GitHub only lists the files in the first page.
+    changedFiles: first.files.length,
+    commits: [first, ...rest].flatMap(({ commits }) =>
+      commits.map(({ sha, commit, parents }) => ({
+        sha,
+        message: commit.message,
+        parents: parents.map((parent) => parent.sha),
+      })),
+    ),
+  };
+}
+
 export const firstLine = (message: string) => message.split('\n', 1)[0]?.slice(0, 200) ?? '';
 
 export async function listBranchCommits(token: string, repository: string, branch: string) {

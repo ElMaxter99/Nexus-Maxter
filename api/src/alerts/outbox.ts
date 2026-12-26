@@ -62,11 +62,12 @@ async function channelsFor(services: Services, { userId, projectId, content }: A
     readPreferences(services, userId),
     findAccount(services, userId),
   ]);
-  const channels: Channel[] = mail[preference] ? ['mail'] : [];
+  const always = content.kind === 'success' && content.automatic;
+  const channels: Channel[] = always || mail[preference] ? ['mail'] : [];
   if (
     telegram &&
     isReachable(telegram) &&
-    telegram.alerts[preference] &&
+    (always || telegram.alerts[preference]) &&
     (!projectId || (await wantsProject(services, userId, projectId)))
   ) {
     channels.push('telegram');
@@ -96,7 +97,7 @@ export async function skipAlert({ database, now }: Services, userId: string, key
 function preferenceFor(content: AlertContent): keyof Preferences {
   if (content.kind === 'connection') return 'connections';
   const { kind, environment } = content;
-  if (kind === 'approval') return 'approvalPending';
+  if (kind === 'approval' || kind === 'review') return 'approvalPending';
   if (kind === 'success') return 'success';
   return environment === 'pro' ? 'proFailure' : 'preFailure';
 }

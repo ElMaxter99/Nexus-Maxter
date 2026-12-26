@@ -7,6 +7,7 @@ import {
   type Merge,
   planMerges,
   planNumbers,
+  recommendLevel,
   tagOf,
   tipOf,
   type VersionCheck,
@@ -15,14 +16,14 @@ import { Problem } from '../http/problem';
 import { passedIf, unknownState } from '../operations/checks';
 import { getComponent } from '../operations/components';
 import type { Component, Environment } from '../operations/drivers/driver';
-import { commitChecks } from '../operations/github';
-import { listCommits } from '../providers/github';
+import { commitChecks, resolveTag } from '../operations/github';
+import { listCommits, readChanges } from '../providers/github';
 import { commitFiles } from '../providers/github-setup';
 import { commitVersion } from '../providers/github-versions';
 import type { Services } from '../services';
 import { hasVersion, type NativeProject, readNativeProjects, withVersion } from './native-projects';
 import { compareTips, createCommit, mergeApart, readCommit, readVersionState } from './repository';
-import { findSettings, getVersioned, type VersionSettings } from './settings';
+import { deploysWithTag, findSettings, getVersioned, type VersionSettings } from './settings';
 import { startsWithTag } from './tag-workflows';
 
 export type Version = typeof versions.$inferSelect;
@@ -62,6 +63,23 @@ export async function describeNext(services: Services, userId: string, component
   return { source, latest, tag: prepared && tagOf(prepared, latest), commits };
 }
 
+/** The last version that has been created, whoever did it. */
+export async function describeLatest(services: Services, userId: string, componentId: string) {
+  const { component } = await getComponent(services, userId, componentId);
+  const settings = await findSettings(services, userId, componentId);
+  if (!settings) throw new Problem('notSupported', { reason: 'settings' });
+  const { source, manifest } = settings;
+  const token = await repositoryToken(services, userId, component.repository, { contents: 'read' });
+  const { tags } = await readVersionState(token, component.repository, {
+    source,
+    branches: [],
+    manifest,
+  });
+  const { latest } = planNumbers(tags, null);
+  const tagged = latest && (await resolveTag(token, component.repository, latest));
+  return latest && tagged ? { tag: latest, commit: tagged.sha } : null;
+}
+
 /** The tag that each component of the project has prepared and has not published yet. */
 export async function listPrepared(services: Services, userId: string, projectId: string) {
   const { database } = services;
@@ -92,11 +110,48 @@ export async function listPrepared(services: Services, userId: string, projectId
   return Object.fromEntries(found.flat());
 }
 
+export type Pending = {
+  latest: string | null;
+  unchanged: boolean;
+  /** Written in package.json, and so whatever is chosen. */
+  prepared: string | null;
+  recommended: Level;
+  choices: Record<Level, string>;
+};
+
+/** What has changed since the last version, for whoever creates the next one with nobody around. */
+export async function readPending(
+  services: Services,
+  userId: string,
+  componentId: string,
+): Promise<Pending> {
+  const { component } = await getVersioned(services, userId, componentId);
+  const settings = await findSettings(services, userId, componentId);
+  if (!settings) throw new Problem('notSupported', { reason: 'settings' });
+  const { source, manifest } = settings;
+  const token = await versionToken(services, component);
+  const { tags, written } = await readVersionState(token, component.repository, {
+    source,
+    branches: [],
+    manifest,
+  });
+  const { latest, prepared, choices } = planNumbers(tags, written ?? null);
+  const changes = latest ? await readChanges(token, component.repository, latest, source) : null;
+  return {
+    latest,
+    unchanged: changes !== null && changes.changedFiles === 0,
+    prepared,
+    recommended: recommendLevel(changes?.commits ?? []),
+    choices,
+  };
+}
+
 export async function startRehearsal(
   services: Services,
   userId: string,
   componentId: string,
   level: Level,
+  trigger: Version['trigger'] = 'manual',
 ): Promise<{ id: string; choices: Record<Level, string> | null }> {
   const { component, environments } = await getVersioned(services, userId, componentId);
   const settings = await findSettings(services, userId, componentId);
@@ -126,11 +181,7 @@ export async function startRehearsal(
     ...nativeCheck(projects, behind),
     { name: 'tag', status: passedIf(!state.tags.includes(tag)), blocking: true },
     await checkCi(token, repository, head, environments, workflow),
-    {
-      name: 'tagWorkflow',
-      status: passedIf(startsWithTag(state.workflows[workflow] ?? '', tag)),
-      blocking: true,
-    },
+    checkTagWorkflow(state.workflows, environments, workflow, tag),
   ];
   const message = `chore: Update to v${number}`;
   const others = behind.map((project) => withVersion(project, number));
@@ -168,6 +219,7 @@ export async function startRehearsal(
       source,
       target,
       workflow,
+      trigger,
       commit,
       heads: state.heads,
       checks,
@@ -192,6 +244,20 @@ function nativeCheck(projects: NativeProject[], behind: NativeProject[]): Versio
       platforms: [...new Set(shown.map(({ platform }) => platform))],
     },
   ];
+}
+
+function checkTagWorkflow(
+  workflows: Record<string, string>,
+  environments: Environment[],
+  workflow: string,
+  tag: string,
+): VersionCheck {
+  const starts = (file: string) => startsWithTag(workflows[file] ?? '', tag);
+  if (deploysWithTag({ workflow })) {
+    return { name: 'tagWorkflow', status: passedIf(starts(workflow)), blocking: true };
+  }
+  const deploying = environments.flatMap((environment) => environment.workflow ?? []);
+  return { name: 'noTagWorkflow', status: passedIf(!deploying.some(starts)), blocking: true };
 }
 
 async function checkCi(

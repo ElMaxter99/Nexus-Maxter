@@ -11,6 +11,8 @@ import { listManifests, readVersionState } from './repository';
 import { startsWithTag } from './tag-workflows';
 
 const MANIFEST = 'package.json';
+/** The tag is only created, and what it holds is deployed apart. */
+export const NO_WORKFLOW = 'none';
 const sourceNames = ['develop', 'dev', 'development'];
 const targetNames = ['main', 'master'];
 
@@ -20,9 +22,12 @@ export const settingsChanges = z.object({
   target: branch,
   align: z.array(branch).max(10),
   manifest: z.string().regex(/^([\w@.-]+\/)*package\.json$/),
-  workflow: z.string().regex(/^[\w.-]+\.ya?ml$/),
+  workflow: z.union([z.literal(NO_WORKFLOW), z.string().regex(/^[\w.-]+\.ya?ml$/)]),
 });
 export type VersionSettings = z.infer<typeof settingsChanges>;
+
+export const deploysWithTag = ({ workflow }: Pick<VersionSettings, 'workflow'>) =>
+  workflow !== NO_WORKFLOW;
 
 export async function findSettings(
   { database }: Services,

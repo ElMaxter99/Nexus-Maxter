@@ -1,13 +1,14 @@
 import { and, eq } from 'drizzle-orm';
-import { releaseNotes } from '../db/schema';
+import { versions as createdVersions, operations, releaseNotes } from '../db/schema';
 import { mentions, type ReleaseNotes } from '../domain/release-notes';
 import { listVersions, type Version } from '../domain/versions';
 import { Problem } from '../http/problem';
 import type { Services } from '../services';
 import { readToken } from './checks';
 import { type EnvironmentName, getEnvironment, listReleases } from './components';
-import type { Component } from './drivers/driver';
+import type { Component, Environment } from './drivers/driver';
 import { changesBetween } from './github';
+import { retiredCommits } from './retired';
 
 const PAGE_SIZE = 20;
 const COMPARISONS_PER_REQUEST = 6;
@@ -39,8 +40,17 @@ export async function readHistory(
     ? older.filter((version) => mentions(notesOf(notes, version), nameOf(version), search))
     : older;
   const page = matching.slice(0, PAGE_SIZE);
+  const [automatic, retired] = await Promise.all([
+    readAutomatic(services, environment),
+    retiredCommits(services, environment),
+  ]);
   return {
-    versions: page.map((version) => ({ ...version, notes: notesOf(notes, version) })),
+    versions: page.map((version) => ({
+      ...version,
+      notes: notesOf(notes, version),
+      automatic: automatic(version),
+      retired: !version.active && retired.has(version.commit),
+    })),
     next: matching.length > PAGE_SIZE ? (page.at(-1)?.number ?? null) : null,
     incomplete: wanted.some((version) => version.previousCommit && !notesOf(notes, version)),
     failure,
@@ -89,6 +99,41 @@ async function readVersions(
     services.now(),
   );
   return { component, environment, releases, versions };
+}
+
+/** Those that Nexus created or deployed because they were scheduled. */
+async function readAutomatic(
+  { database }: Services,
+  { userId, componentId, name }: Environment,
+): Promise<(version: Pick<Version, 'externalId' | 'version'>) => boolean> {
+  const [launched, created] = await Promise.all([
+    database
+      .select({ externalId: operations.externalId })
+      .from(operations)
+      .where(
+        and(
+          eq(operations.userId, userId),
+          eq(operations.componentId, componentId),
+          eq(operations.environment, name),
+          eq(operations.trigger, 'schedule'),
+        ),
+      ),
+    database
+      .select({ tag: createdVersions.tag })
+      .from(createdVersions)
+      .where(
+        and(
+          eq(createdVersions.userId, userId),
+          eq(createdVersions.componentId, componentId),
+          eq(createdVersions.trigger, 'schedule'),
+          eq(createdVersions.status, 'created'),
+        ),
+      ),
+  ]);
+  const ids = new Set(launched.map(({ externalId }) => externalId));
+  const tags = new Set(created.map(({ tag }) => tag));
+  return ({ externalId, version }) =>
+    ids.has(externalId) || (version !== null && tags.has(version));
 }
 
 async function collectNotes(services: Services, component: Component, versions: Version[]) {

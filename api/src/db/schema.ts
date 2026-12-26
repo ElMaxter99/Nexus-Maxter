@@ -13,7 +13,7 @@ import {
 import type { Preferences } from '../alerts/preferences';
 import { repetitions } from '../domain/calendar';
 import type { ReleaseNotes } from '../domain/release-notes';
-import { type Blocker, ruleKinds } from '../domain/rules';
+import { type Blocker, type RunReason, ruleKinds } from '../domain/rules';
 import type { Stage } from '../domain/stages';
 import type { Merge, Refusal, VersionCheck } from '../domain/version-plan';
 import type { AlertContent, Preview } from '../mail/messages';
@@ -87,6 +87,20 @@ export const operationStatuses = [
 ] as const;
 export const versionStatuses = ['rehearsing', 'conflict', 'ready', 'refused', 'created'] as const;
 export const scheduleStatuses = ['active', 'paused', 'blocked', 'done'] as const;
+export const scheduleActions = ['deploy', 'create', 'both'] as const;
+export const scheduleLevels = ['recommended', 'patch', 'minor'] as const;
+export const runStatuses = [
+  'creating',
+  'approval',
+  'staging',
+  'waiting',
+  'launched',
+  'created',
+  'unchanged',
+  'review',
+  'failed',
+  'skipped',
+] as const;
 
 const createdAt = () => integer('created_at', { mode: 'timestamp_ms' }).notNull();
 
@@ -496,6 +510,7 @@ export const versions = sqliteTable(
     merges: text('merges', { mode: 'json' }).$type<Merge[]>().notNull(),
     rehearsed: integer('rehearsed').notNull().default(0),
     status: text('status', { enum: versionStatuses }).notNull(),
+    trigger: text('trigger', { enum: operationTriggers }).notNull().default('manual'),
     refusal: text('refusal', { mode: 'json' }).$type<Refusal>(),
     createdAt: createdAt(),
     rehearsedAt: integer('rehearsed_at', { mode: 'timestamp_ms' }),
@@ -522,8 +537,12 @@ export const schedules = sqliteTable(
     branch: text('branch'),
     commit: text('commit_sha'),
     version: text('version'),
+    action: text('action', { enum: scheduleActions }).notNull().default('deploy'),
+    level: text('level', { enum: scheduleLevels }),
+    latest: integer('latest', { mode: 'boolean' }).notNull().default(false),
     date: text('date').notNull(),
     time: text('time').notNull(),
+    deployTime: text('deploy_time'),
     repeat: text('repeat', { enum: repetitions }).notNull(),
     requireCi: integer('require_ci', { mode: 'boolean' }).notNull(),
     requirePre: integer('require_pre', { mode: 'boolean' }).notNull(),
@@ -544,6 +563,41 @@ export const schedules = sqliteTable(
       foreignColumns: [environments.userId, environments.componentId, environments.name],
     }).onDelete('cascade'),
     index('schedules_due').on(table.status, table.attemptAt),
+  ],
+);
+
+/** Each time that a schedule creates a version, from its rehearsal until it is deployed. */
+export const scheduleRuns = sqliteTable(
+  'schedule_runs',
+  {
+    userId: text('user_id').notNull(),
+    id: text('id').notNull(),
+    scheduleId: text('schedule_id').notNull(),
+    componentId: text('component_id').notNull(),
+    status: text('status', { enum: runStatuses }).notNull(),
+    plannedAt: integer('planned_at', { mode: 'timestamp_ms' }).notNull(),
+    deployAt: integer('deploy_at', { mode: 'timestamp_ms' }),
+    startedAt: integer('started_at', { mode: 'timestamp_ms' }).notNull(),
+    attemptAt: integer('attempt_at', { mode: 'timestamp_ms' }),
+    approved: integer('approved', { mode: 'boolean' }).notNull().default(false),
+    versionId: text('version_id'),
+    tag: text('tag'),
+    previousTag: text('previous_tag'),
+    commit: text('commit_sha'),
+    taggedAt: integer('tagged_at', { mode: 'timestamp_ms' }),
+    preOperationId: text('pre_operation_id'),
+    operationId: text('operation_id'),
+    reason: text('reason').$type<RunReason>(),
+    branches: text('branches', { mode: 'json' }).$type<string[]>(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.id] }),
+    foreignKey({
+      columns: [table.userId, table.scheduleId],
+      foreignColumns: [schedules.userId, schedules.id],
+    }).onDelete('cascade'),
+    uniqueIndex('schedule_runs_planned').on(table.userId, table.scheduleId, table.plannedAt),
+    index('schedule_runs_due').on(table.attemptAt),
   ],
 );
 

@@ -54,12 +54,12 @@ const badges = {
     StageLog,
   ],
   template: `
-    <nx-page [heading]="deployed() ? 'Crear versión' : name()" [back]="back()" [task]="true">
+    <nx-page [heading]="finished() ? 'Crear versión' : name()" [back]="back()" [task]="true">
       @if (version.value(); as current) {
-        @if (deployed()) {
+        @if (finished()) {
           <div class="empty publication-done">
             <span class="emblem ok"><nx-icon name="check" [size]="32" /></span>
-            <h2>{{ current.tag }} en PRO</h2>
+            <h2>{{ current.tag }} {{ deployed() ? 'en PRO' : 'creada' }}</h2>
             <p class="muted">{{ elapsed() }}</p>
             <nx-branches class="created-branches" [version]="current" />
             <div class="stack tight">
@@ -189,7 +189,7 @@ const badges = {
           <span class="skeleton block column"></span>
         </div>
       }
-      @if (version.value() && !deployed()) {
+      @if (version.value() && !finished()) {
         <ng-container foot>
           @if (version.value()?.status === 'refused') {
             <a nxNeedsConnection class="button primary" [routerLink]="['/components', id(), 'versions', 'new']">
@@ -233,9 +233,13 @@ export class VersionProgress {
 
   protected readonly name = computed(() => this.version.value()?.component.name ?? 'Crear versión');
   protected readonly deployed = computed(() => this.operation()?.status === 'succeeded');
+  protected readonly finished = computed(() => {
+    const version = this.version.value();
+    return this.deployed() || (version?.status === 'created' && !version.operation);
+  });
   protected readonly back = computed(() => ({
     path: `/components/${this.id()}`,
-    label: this.deployed() ? this.name() : 'Componente',
+    label: this.finished() ? this.name() : 'Componente',
   }));
   protected readonly status = computed(() => {
     if (this.version.value()?.status === 'refused') return 'failed';
@@ -259,7 +263,9 @@ export class VersionProgress {
     const version = this.version.value();
     if (!version) return '';
     const end =
-      version.status === 'refused' ? version.finishedAt : (version.operation?.finishedAt ?? null);
+      version.status === 'refused' || !version.operation
+        ? version.finishedAt
+        : version.operation.finishedAt;
     return longDuration(version.createdAt, end, this.now());
   });
   protected readonly stages = computed((): Stage[] => {

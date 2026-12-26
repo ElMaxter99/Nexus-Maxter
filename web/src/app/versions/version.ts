@@ -29,7 +29,7 @@ export type Merge = {
 };
 
 export type VersionCheck = {
-  name: 'package' | 'native' | 'tag' | 'ci' | 'tagWorkflow';
+  name: 'package' | 'native' | 'tag' | 'ci' | 'tagWorkflow' | 'noTagWorkflow';
   status: CheckStatus;
   blocking: Check['blocking'];
   platforms?: ('android' | 'ios')[];
@@ -77,6 +77,8 @@ export function versionCheckText({ name, status, platforms = [] }: VersionCheck,
       return status === 'passed' ? `Tag ${tag} libre` : `Tag ${tag} ya existe`;
     case 'tagWorkflow':
       return `Workflow de PRO ${status === 'passed' ? 'con' : 'sin'} tag`;
+    case 'noTagWorkflow':
+      return `Workflow de PRO ${status === 'passed' ? 'sin' : 'con'} tag`;
     default:
       return checkText(name, status);
   }

@@ -456,3 +456,25 @@ test('configures how versions are created', async ({ nexus, page }) => {
   expect(sent).toEqual([{ ...settings.settings, align: ['staging', 'demo'] }]);
   await nexus.expectAccessible();
 });
+
+test('creates a version that no tag deploys', async ({ nexus, page }) => {
+  const saved: { workflow?: string }[] = [];
+  const created = version({ status: 'created', operation: null });
+  await answer(nexus, {
+    'PUT /components/api/version/settings': (request: Request) => {
+      saved.push(request.postDataJSON());
+      return {};
+    },
+    'GET /versions/next': created,
+  });
+  await page.goto('/components/api/settings/versions');
+  await page.getByLabel('Al crear el tag').selectOption('No despliega');
+  await nexus.expectAccessible();
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Versiones guardadas')).toBeVisible();
+  expect(saved[0]).toMatchObject({ workflow: 'none' });
+
+  await page.goto('/components/api/versions/next');
+  await expect(page.getByRole('heading', { name: 'v1.3.0 creada' })).toBeVisible();
+  await nexus.expectAccessible();
+});

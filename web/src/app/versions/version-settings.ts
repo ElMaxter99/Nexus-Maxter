@@ -19,6 +19,8 @@ type Choices = {
   workflows: string[];
 };
 
+const NO_WORKFLOW = { value: 'none', label: 'No despliega' };
+
 const optionsOf = (values: string[], current: string) => [
   ...(current ? [] : [{ value: '', label: 'Elegir' }]),
   ...[...new Set([...(current ? [current] : []), ...values])].map((value) => ({
@@ -170,9 +172,11 @@ export class VersionSettingsPage {
   protected readonly manifests = computed(() =>
     optionsOf(this.choices.value()?.manifests ?? [], this.settings()?.manifest ?? ''),
   );
-  protected readonly workflows = computed(() =>
-    optionsOf(this.choices.value()?.workflows ?? [], this.settings()?.workflow ?? ''),
-  );
+  protected readonly workflows = computed(() => {
+    const current = this.settings()?.workflow ?? '';
+    const found = optionsOf(this.choices.value()?.workflows ?? [], current);
+    return [...found.filter(({ value }) => value !== NO_WORKFLOW.value), NO_WORKFLOW];
+  });
   protected readonly remaining = computed(() => {
     const { align = [], target = '' } = this.settings() ?? {};
     const branches = this.choices.value()?.branches ?? [];
