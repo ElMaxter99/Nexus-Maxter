@@ -17,12 +17,15 @@ import { type Blocker, ruleKinds } from '../domain/rules';
 import type { Stage } from '../domain/stages';
 import type { Merge, Refusal, VersionCheck } from '../domain/version-plan';
 import type { AlertContent, Preview } from '../mail/messages';
+import type { Limits } from '../telegram/limits';
+import type { Reply, StoredTexts } from '../telegram/texts';
 
 export const userRoles = ['user', 'superadmin'] as const;
 export const userStatuses = ['invited', 'active', 'disabled'] as const;
 export const providers = ['github', 'vercel', 'render', 'npm'] as const;
 export const integrationProviders = ['github', 'vercel', 'telegram'] as const;
 export const alertChannels = ['mail', 'telegram'] as const;
+export const telegramStatuses = ['open', 'muted', 'blocked'] as const;
 export const targets = ['server', 'vercel', 'render', 'npm', 'mobile'] as const;
 export const secondFactors = ['app', 'email'] as const;
 export const firstFactors = ['password', 'emailCode', 'passkey', 'phone'] as const;
@@ -623,6 +626,51 @@ export const telegramLinks = sqliteTable('telegram_links', {
   codeHash: text('code_hash').notNull().unique(),
   expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
 });
+
+export const telegramSettings = sqliteTable('telegram_settings', {
+  id: text('id').primaryKey(),
+  texts: text('texts', { mode: 'json' }).$type<StoredTexts>(),
+  replies: text('replies', { mode: 'json' }).$type<Reply[]>(),
+  limits: text('limits', { mode: 'json' }).$type<Limits>(),
+});
+
+/** Whoever has written to the bot. What they wrote is not kept. */
+export const telegramPeople = sqliteTable(
+  'telegram_people',
+  {
+    chatId: text('chat_id').primaryKey(),
+    name: text('name').notNull(),
+    username: text('username'),
+    status: text('status', { enum: telegramStatuses }).notNull().default('open'),
+    /** Nothing here while muted means until someone lifts it. */
+    mutedUntil: integer('muted_until', { mode: 'timestamp_ms' }),
+    warnings: integer('warnings').notNull().default(0),
+    mutes: integer('mutes').notNull().default(0),
+    moderatedAt: integer('moderated_at', { mode: 'timestamp_ms' }),
+    day: text('day').notNull(),
+    messagesToday: integer('messages_today').notNull().default(0),
+    minuteStartedAt: integer('minute_started_at', { mode: 'timestamp_ms' }).notNull(),
+    messagesInMinute: integer('messages_in_minute').notNull().default(0),
+    firstMessageAt: integer('first_message_at', { mode: 'timestamp_ms' }).notNull(),
+    lastMessageAt: integer('last_message_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [index('telegram_people_last_message').on(table.lastMessageAt)],
+);
+
+export const telegramModeration = sqliteTable(
+  'telegram_moderation',
+  {
+    id: text('id').primaryKey(),
+    chatId: text('chat_id')
+      .notNull()
+      .references(() => telegramPeople.chatId, { onDelete: 'cascade' }),
+    summary: text('summary').notNull(),
+    /** Nobody when the bot did it by itself. */
+    moderator: text('moderator'),
+    createdAt: createdAt(),
+  },
+  (table) => [index('telegram_moderation_chat').on(table.chatId, table.createdAt)],
+);
 
 const madeBy = () => text('user_id').references(() => users.id, { onDelete: 'set null' });
 

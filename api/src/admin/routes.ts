@@ -18,6 +18,7 @@ import { testMessage } from '../mail/messages';
 import { mailRequest, publicMailSettings, saveMailSettings, sendTest } from '../mail/settings';
 import { nexusRoutes } from '../nexus/routes';
 import type { Services } from '../services';
+import { telegramAdminRoutes } from '../telegram/admin-routes';
 import { removeBot, saveBot } from '../telegram/bot';
 import { describeIntegrationChange, describeMailChange } from './changes';
 import {
@@ -215,6 +216,7 @@ export function adminRoutes(services: Services) {
     return context.body(null, 204);
   });
 
+  routes.route('/telegram', telegramAdminRoutes(services));
   routes.route('/audit', auditRoutes(services));
   routes.route('/nexus', nexusRoutes(services));
 

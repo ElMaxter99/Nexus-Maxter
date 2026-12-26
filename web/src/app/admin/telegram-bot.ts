@@ -23,7 +23,7 @@ export type Bot = { username: string; accounts: number };
   imports: [Badge, Dialog, Field, Icon, LoadError, Note, Page, SubmitButton],
   template: `
     <form (submit)="$event.preventDefault(); save()">
-      <nx-page heading="Telegram" [back]="back" [form]="true" [task]="true">
+      <nx-page heading="Telegram" [back]="back()" [form]="true" [task]="true">
         @if (stored.value() !== undefined) {
           @if (verified()) {
             <nx-note kind="ok">&#64;{{ verified() }} responde</nx-note>
@@ -142,7 +142,6 @@ export class TelegramBot {
   private readonly router = inject(Router);
   private readonly confirmation = inject(Confirmation);
   private readonly toasts = inject(Toasts);
-  protected readonly back = { path: '/integrations', label: 'Integraciones' };
   protected readonly hiddenToken = HIDDEN_TOKEN;
   protected readonly token = signal('');
   protected readonly busy = signal<'test' | 'save' | 'remove' | false>(false);
@@ -150,6 +149,11 @@ export class TelegramBot {
   protected readonly verified = signal('');
   protected readonly asking = signal(false);
   protected readonly stored = createLoader(() => this.api.get<Bot | null>(PATH));
+  protected readonly back = computed(() =>
+    this.stored.value()
+      ? { path: '/integrations/telegram', label: 'Telegram' }
+      : { path: '/integrations', label: 'Integraciones' },
+  );
   protected readonly complete = computed(() => !!this.token().trim() || !!this.stored.value());
   protected readonly ready = computed(
     () => !!this.verified() || (!!this.stored.value() && !this.token().trim()),

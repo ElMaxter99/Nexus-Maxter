@@ -335,8 +335,60 @@ export const routes: Routes = [
           },
           {
             path: 'telegram',
-            title: 'Integración',
-            loadComponent: () => import('./admin/telegram-bot').then((file) => file.TelegramBot),
+            children: [
+              {
+                path: '',
+                title: 'Telegram',
+                loadComponent: () => import('./bot/bot-page').then((file) => file.BotPage),
+              },
+              {
+                path: 'token',
+                title: 'Integración',
+                loadComponent: () =>
+                  import('./admin/telegram-bot').then((file) => file.TelegramBot),
+              },
+              {
+                path: 'profile',
+                title: 'Perfil del bot',
+                loadComponent: () => import('./bot/profile-page').then((file) => file.ProfilePage),
+              },
+              {
+                path: 'messages',
+                title: 'Mensajes',
+                loadComponent: () =>
+                  import('./bot/messages-page').then((file) => file.MessagesPage),
+              },
+              {
+                path: 'messages/:name',
+                title: 'Mensaje',
+                loadComponent: () => import('./bot/message-page').then((file) => file.MessagePage),
+              },
+              {
+                path: 'replies/new',
+                title: 'Añadir respuesta',
+                loadComponent: () => import('./bot/reply-page').then((file) => file.ReplyPage),
+              },
+              {
+                path: 'replies/:command',
+                title: 'Respuesta',
+                loadComponent: () => import('./bot/reply-page').then((file) => file.ReplyPage),
+              },
+              {
+                path: 'people',
+                title: 'Personas',
+                loadComponent: () => import('./bot/people-page').then((file) => file.PeoplePage),
+              },
+              {
+                path: 'people/:id',
+                title: 'Persona',
+                loadComponent: () => import('./bot/person-page').then((file) => file.PersonPage),
+              },
+              {
+                path: 'limits',
+                title: 'Límites',
+                loadComponent: () => import('./bot/limits-page').then((file) => file.LimitsPage),
+              },
+            ],
           },
           ...['github', 'vercel'].map((provider) => ({
             path: provider,

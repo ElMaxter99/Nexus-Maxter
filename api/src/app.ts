@@ -17,6 +17,7 @@ import { telegramWebhook } from './telegram/webhook';
 import { componentVersionRoutes, versionRoutes } from './versions/routes';
 
 const MAX_BODY_BYTES = 32_000;
+const MAX_PHOTO_BYTES = 1_000_000;
 
 export function createApp(services: Services) {
   const app = new Hono();
@@ -41,7 +42,11 @@ export function createApp(services: Services) {
     await next();
     context.header('Cache-Control', 'no-store');
   });
-  app.use('/api/*', bodyLimit({ maxSize: MAX_BODY_BYTES, onError: rejectBody }));
+  const limitBody = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: rejectBody });
+  const limitPhoto = bodyLimit({ maxSize: MAX_PHOTO_BYTES, onError: rejectBody });
+  app.use('/api/*', (context, next) =>
+    (context.req.path === '/api/admin/telegram/profile' ? limitPhoto : limitBody)(context, next),
+  );
   app.route('/api/auth', authRoutes(services));
   app.route('/api/account', accountRoutes(services));
   app.route('/api/connections', connectionRoutes(services));

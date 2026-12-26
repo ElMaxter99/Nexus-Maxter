@@ -1,0 +1,287 @@
+.bot-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bot-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bot-group,
+.profile-preview,
+nx-chat-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bot-photo {
+  width: 88px;
+  height: 88px;
+  display: block;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.bot-photo.small {
+  width: 64px;
+  height: 64px;
+}
+
+.bot-photo img,
+.bot-photo span {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  object-fit: cover;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.photo-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.photo-row + .field-error {
+  margin-top: 8px;
+  display: block;
+}
+
+.photo-row + .field-error[hidden] {
+  display: none;
+}
+
+nx-text-box {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.counted {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.count {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.input.area {
+  height: auto;
+  padding: 11px 14px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.mentions {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mention {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--sunken);
+  font-size: 14px;
+  transition: border-color var(--fast);
+}
+
+.mention:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.chat-preview {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--sunken);
+}
+
+.bubble {
+  max-width: 300px;
+  padding: 10px 14px;
+  align-self: flex-start;
+  border-radius: 16px 16px 16px 4px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.bubble.mine {
+  align-self: flex-end;
+  border-radius: 16px 16px 4px;
+  background: var(--accent-soft);
+}
+
+.chat-preview.centered {
+  padding: 24px 20px;
+  align-items: center;
+  text-align: center;
+}
+
+.chat-preview.centered .bubble {
+  align-self: center;
+  border-radius: 14px;
+  font-size: 14px;
+  text-align: left;
+}
+
+.one-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.initials {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 50%;
+  background: var(--sunken);
+  color: var(--text-muted);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.skeleton.initials {
+  background: var(--border);
+}
+
+.wide-inline {
+  display: none;
+}
+
+.event-time {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.person-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.person-actions .whole {
+  grid-column: 1 / -1;
+}
+
+.durations {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.durations label {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 500;
+}
+
+.durations input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.limit {
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-weight: 500;
+}
+
+.limit .field-error {
+  display: block;
+}
+
+.limit .input {
+  width: 148px;
+  height: 44px;
+  flex: none;
+}
+
+.limit .input.number {
+  width: 84px;
+  text-align: right;
+}
+
+.limit .input:disabled {
+  background: var(--sunken);
+  color: var(--text-muted);
+}
+
+@media (min-width: 768px) {
+  .bot-page {
+    max-width: 760px;
+    gap: 18px;
+  }
+
+  .bot-page.wider {
+    max-width: 960px;
+  }
+
+  .bot-page.narrower {
+    max-width: 600px;
+  }
+
+  .bot-page > .button {
+    align-self: flex-start;
+  }
+
+  .card.roomy {
+    padding: 24px;
+    gap: 20px;
+  }
+
+  .bot-profile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    align-items: start;
+    gap: 20px;
+  }
+
+  .wide-inline {
+    display: inline;
+  }
+
+  .person-actions {
+    display: flex;
+  }
+}

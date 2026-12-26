@@ -66,7 +66,7 @@ beforeEach(async () => {
     [OTHER_TOKEN, 'other_bot'],
   ] as const) {
     replies[at(token, 'getMe')] = { ok: true, result: { id: 1, username } };
-    for (const method of ['setWebhook', 'deleteWebhook', 'sendMessage']) {
+    for (const method of ['setWebhook', 'deleteWebhook', 'sendMessage', 'setMyCommands']) {
       replies[at(token, method)] = done;
     }
   }
