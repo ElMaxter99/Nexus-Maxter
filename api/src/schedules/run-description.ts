@@ -56,10 +56,20 @@ export async function currentRuns(services: Services, userId: string) {
   return new Map(
     [...latest].map(([scheduleId, run]) => {
       const state = stateOfRun(run, launched(run));
-      const { id, tag, plannedAt, deployAt, reason, branches } = run;
+      const { id, tag, plannedAt, deployAt, taggedAt, reason, branches } = run;
       return [
         scheduleId,
-        { id, tag, plannedAt, deployAt, reason, branches, state, unfinished: isUnfinished(state) },
+        {
+          id,
+          tag,
+          plannedAt,
+          deployAt,
+          taggedAt,
+          reason,
+          branches,
+          state,
+          unfinished: isUnfinished(state),
+        },
       ] as const;
     }),
   );
@@ -163,6 +173,7 @@ export async function describeRun(services: Services, schedule: Schedule) {
       id: one.id,
       plannedAt: one.plannedAt,
       tag: one.taggedAt ? one.tag : null,
+      taggedAt: one.taggedAt,
       state: stateOfRun(one, launched(one)),
       reason: one.reason,
     })),

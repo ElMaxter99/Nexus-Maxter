@@ -10,7 +10,7 @@ import { createLoader } from '../ui/loader';
 import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
 import { TargetIcon } from '../ui/target-icon';
-import { reasonsOf, releaseName, type Schedule, stateOf, summary } from './schedule';
+import { actionNames, contentName, reasonsOf, type Schedule, stateOf, summary } from './schedule';
 import { ScheduleChanges } from './schedule-changes';
 import { ScheduleTabs } from './schedule-tabs';
 
@@ -81,9 +81,11 @@ const REFRESH_WHILE_WAITING = 30_000;
                   }}</a>
                   <span class="label-sub">{{ summary(schedule) }}</span>
                 </span>
-                <nx-environment-tag [name]="schedule.environment" />
+                @if (schedule.action !== 'create') {
+                  <nx-environment-tag [name]="schedule.environment" />
+                }
               </div>
-              @if (schedule.status === 'blocked') {
+              @if (schedule.status === 'blocked' && !schedule.run) {
                 <nx-note kind="bad">{{ reasonsOf(schedule) }}</nx-note>
                 <div class="actions">
                   @if (schedule.checksUrl; as url) {
@@ -94,10 +96,15 @@ const REFRESH_WHILE_WAITING = 30_000;
                   </a>
                 </div>
               } @else {
-                <div class="spread">
-                  <span class="mono version">{{ releaseName(schedule.release) }}</span>
+                <p class="schedule-what">
+                  {{ actionNames[schedule.action] }} ·
+                  <span class="version" [class.mono]="namesRelease(schedule)">{{
+                    contentName(schedule)
+                  }}</span>
+                </p>
+                <div>
                   @let state = stateOf(schedule);
-                  <nx-badge [kind]="state.kind">{{ state.label }}</nx-badge>
+                  <nx-badge [kind]="state.kind" [icon]="state.icon">{{ state.label }}</nx-badge>
                 </div>
               }
             </li>
@@ -119,7 +126,8 @@ const REFRESH_WHILE_WAITING = 30_000;
         <table class="table schedule-table">
           <thead>
             <tr>
-              <th scope="col">Proyecto</th>
+              <th scope="col">Componente</th>
+              <th scope="col">Qué</th>
               <th scope="col">Versión</th>
               <th scope="col">Entorno</th>
               <th scope="col">Cuándo</th>
@@ -135,18 +143,25 @@ const REFRESH_WHILE_WAITING = 30_000;
                     <a [routerLink]="['/schedules', schedule.id]">{{ schedule.component }}</a>
                   </span>
                 </th>
-                <td class="mono version">{{ releaseName(schedule.release) }}</td>
-                <td><nx-environment-tag [name]="schedule.environment" /></td>
+                <td>{{ actionNames[schedule.action] }}</td>
+                <td class="version" [class.mono]="namesRelease(schedule)">
+                  {{ contentName(schedule) }}
+                </td>
+                <td>
+                  @if (schedule.action !== 'create') {
+                    <nx-environment-tag [name]="schedule.environment" />
+                  }
+                </td>
                 <td class="muted">{{ summary(schedule) }}</td>
                 <td>
                   @let state = stateOf(schedule);
-                  <nx-badge [kind]="state.kind">{{ state.label }}</nx-badge>
+                  <nx-badge [kind]="state.kind" [icon]="state.icon">{{ state.label }}</nx-badge>
                 </td>
               </tr>
             } @empty {
               @for (row of [1, 2, 3]; track row) {
                 <tr>
-                  @for (cell of [1, 2, 3, 4, 5]; track cell) {
+                  @for (cell of [1, 2, 3, 4, 5, 6]; track cell) {
                     <td><span class="skeleton text"></span></td>
                   }
                 </tr>
@@ -161,7 +176,10 @@ const REFRESH_WHILE_WAITING = 30_000;
 export class Schedules {
   private readonly api = inject(Api);
   protected readonly reasonsOf = reasonsOf;
-  protected readonly releaseName = releaseName;
+  protected readonly actionNames = actionNames;
+  protected readonly contentName = contentName;
+  protected readonly namesRelease = ({ release }: Schedule) =>
+    !!release && release.kind !== 'latest';
   protected readonly stateOf = (schedule: Schedule) => stateOf(schedule);
   protected readonly summary = (schedule: Schedule) => summary(schedule);
 
@@ -171,10 +189,10 @@ export class Schedules {
     () => !this.schedules.value() && !!this.schedules.failure(),
   );
   protected readonly blocked = computed(() =>
-    (this.schedules.value() ?? []).filter(({ status }) => status === 'blocked'),
+    (this.schedules.value() ?? []).filter(({ status, run }) => status === 'blocked' && !run),
   );
   private readonly waiting = computed(() =>
-    this.schedules.value()?.some(({ waitingUntil }) => waitingUntil),
+    this.schedules.value()?.some(({ waitingUntil, run }) => waitingUntil || run?.unfinished),
   );
 
   constructor() {

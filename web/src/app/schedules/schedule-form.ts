@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Attempt } from '../access/attempt';
@@ -16,14 +17,21 @@ import { type Option, SelectField } from '../ui/select-field';
 import { Toggle } from '../ui/toggle';
 import { ConfirmSchedule } from './confirm-schedule';
 import {
+  type Action,
+  actionNames,
   type Conditions,
   conditionNames,
   dayName,
   type EnvironmentName,
+  fullDay,
+  LATEST,
+  type Level,
+  levelNames,
   localDay,
   type Release,
   type Repetition,
   releaseName,
+  repetitionName,
   repetitionNames,
   type Schedule,
   type ScheduleTarget,
@@ -34,6 +42,7 @@ import { ScheduleChanges } from './schedule-changes';
 type Version = { commit: string; version: string | null; number?: number | null };
 
 const BRANCH = 'branch';
+const LAST = 'latest';
 const DAY = 86_400_000;
 
 @Component({
@@ -42,6 +51,7 @@ const DAY = 86_400_000;
     Field,
     Icon,
     LoadError,
+    NgTemplateOutlet,
     Note,
     Page,
     RouterLink,
@@ -70,6 +80,32 @@ const DAY = 86_400_000;
                   [(value)]="componentId"
                   [disabled]="attempt.busy()"
                 />
+                @if (tagDeploys()) {
+                  <div class="spread">
+                    <span class="lines">
+                      <span class="label-sub">Al crear el tag</span>
+                      <span class="label-main">Despliega en PRO</span>
+                    </span>
+                    <a class="button ghost" [routerLink]="versionSettings()">Cambiar</a>
+                  </div>
+                }
+                @if (actionOptions().length > 1) {
+                  <nx-segments
+                    label="Qué"
+                    [options]="actionOptions()"
+                    [value]="action()"
+                    (valueChange)="chosenAction.set($event); attempt.clear()"
+                    [disabled]="attempt.busy()"
+                  />
+                }
+                @if (creates()) {
+                  <nx-segments
+                    label="Versión"
+                    [options]="levels"
+                    [(value)]="level"
+                    [disabled]="attempt.busy()"
+                  />
+                } @else {
                 <nx-segments
                   label="Entorno"
                   [options]="environmentOptions()"
@@ -77,7 +113,7 @@ const DAY = 86_400_000;
                   (valueChange)="chosenEnvironment.set($event)"
                   [disabled]="attempt.busy()"
                 />
-                @if (versions(); as found) {
+                @if (versions()) {
                   <nx-select-field
                     label="Versión"
                     [options]="releaseOptions()"
@@ -91,6 +127,7 @@ const DAY = 86_400_000;
                     <span class="skeleton control"></span>
                   </div>
                 }
+                }
                 <div class="halves">
                   <nx-field
                     [label]="repeat() === 'once' ? 'Día' : 'Desde'"
@@ -100,29 +137,63 @@ const DAY = 86_400_000;
                     [error]="past() ? 'Elige un día futuro' : undefined"
                     [disabled]="attempt.busy()"
                   />
+                  @if (creates()) {
+                    <ng-container [ngTemplateOutlet]="repetition" />
+                  } @else {
+                    <ng-container [ngTemplateOutlet]="hour" />
+                  }
+                </div>
+                @if (creates()) {
+                  <div class="halves">
+                    <ng-container [ngTemplateOutlet]="hour" />
+                    @if (apart()) {
+                      <nx-field
+                        label="Desplegar a las"
+                        kind="time"
+                        [value]="deployTime()"
+                        (valueChange)="deployTime.set($event); attempt.clear()"
+                        [error]="tooEarly() ? 'Después de las ' + time() : undefined"
+                        [disabled]="attempt.busy()"
+                      />
+                    }
+                  </div>
+                } @else {
+                  <ng-container [ngTemplateOutlet]="repetition" />
+                }
+                <ng-template #hour>
                   <nx-field
-                    label="Hora"
+                    [label]="creates() && !tagDeploys() ? 'Crear a las' : 'Hora'"
                     kind="time"
                     [value]="time()"
-                    (valueChange)="time.set($event); attempt.clear()"
+                    (valueChange)="chosenTime.set($event); attempt.clear()"
                     [disabled]="attempt.busy()"
                   />
-                </div>
-                <nx-select-field
-                  label="Repetir"
-                  [options]="repetitions"
-                  [value]="repeat()"
-                  (valueChange)="repeat.set($event); attempt.clear()"
-                  [disabled]="attempt.busy()"
-                />
+                </ng-template>
+                <ng-template #repetition>
+                  <nx-select-field
+                    label="Repetir"
+                    [options]="repetitions()"
+                    [value]="repeat()"
+                    (valueChange)="repeat.set($event); attempt.clear()"
+                    [disabled]="attempt.busy()"
+                  />
+                </ng-template>
               </div>
               <section class="column">
                 <h2>Solo si</h2>
                 <ul class="list conditions">
+                  @if (creates()) {
+                    @for (condition of always; track condition) {
+                      <li>
+                        <span>{{ condition }}</span>
+                        <nx-icon name="check" [size]="18" [weight]="2" />
+                      </li>
+                    }
+                  }
                   @for (condition of conditions(); track condition) {
                     <li>
                       <nx-toggle
-                        [label]="names[condition]"
+                        [label]="apart() && condition === 'requirePre' ? 'Antes en PRE' : names[condition]"
                         [checked]="required()[condition]"
                         (checkedChange)="require(condition, $event)"
                         [disabled]="attempt.busy()"
@@ -161,6 +232,7 @@ const DAY = 86_400_000;
         [component]="target()?.name ?? ''"
         [deployed]="deployed()"
         [version]="newVersion()"
+        [facts]="facts()"
         [date]="date()"
         [time]="time()"
         (closed)="confirming.set(false)"
@@ -182,7 +254,14 @@ export class ScheduleForm {
     label: this.id() ? 'Programado' : 'Programados',
   }));
   protected readonly names = conditionNames;
-  protected readonly repetitions = optionsOf(repetitionNames);
+  protected readonly levels = optionsOf(levelNames);
+  protected readonly always = ['Hay cambios nuevos', 'Ensayo correcto'];
+  protected readonly repetitions = computed(() =>
+    optionsOf(repetitionNames).map(({ value }) => ({
+      value,
+      label: repetitionName({ repeat: value, date: this.date() }),
+    })),
+  );
   protected readonly attempt = new Attempt();
   protected readonly past = signal(false);
   protected readonly confirming = signal(false);
@@ -191,7 +270,13 @@ export class ScheduleForm {
   protected readonly chosenEnvironment = signal<EnvironmentName>('pro');
   protected readonly chosenRelease = signal<string | undefined>(undefined);
   protected readonly date = signal(localDay(new Date(Date.now() + DAY)));
-  protected readonly time = signal('03:00');
+  protected readonly chosenTime = signal<string | undefined>(undefined);
+  protected readonly time = computed(
+    () => this.chosenTime() ?? (this.creates() ? '08:00' : '03:00'),
+  );
+  protected readonly deployTime = signal('09:00');
+  protected readonly chosenAction = signal<Action>('both');
+  protected readonly level = signal<Level>('recommended');
   protected readonly repeat = signal<Repetition>('once');
   protected readonly required = signal<Conditions>({
     requireCi: true,
@@ -218,7 +303,33 @@ export class ScheduleForm {
   protected readonly targetOptions = computed(() =>
     (this.data.value()?.targets ?? []).map(({ id, name }) => ({ value: id, label: name })),
   );
+  protected readonly tagDeploys = computed(() => this.target()?.tagDeploys ?? null);
+  protected readonly versionSettings = computed(
+    () => `/components/${this.componentId()}/settings/versions`,
+  );
+  protected readonly actionOptions = computed(() => {
+    const { tagDeploys = null, environments = [] } = this.target() ?? {};
+    const deploy = environments.length > 0 ? (['deploy'] as const) : [];
+    if (tagDeploys === null) return actionsOf(deploy);
+    if (tagDeploys) return actionsOf(['both', ...deploy]);
+    const toPro = environments.some(({ name }) => name === 'pro');
+    return actionsOf(['create', ...deploy, ...(toPro ? (['both'] as const) : [])], {
+      both: 'Las dos',
+    });
+  });
+  protected readonly action = computed(() => {
+    const actions = this.actionOptions().map(({ value }) => value);
+    const chosen = this.chosenAction();
+    return actions.includes(chosen) ? chosen : (actions[0] ?? 'deploy');
+  });
+  protected readonly creates = computed(() => this.action() !== 'deploy');
+  /** The version and its deployment have a time of their own. */
+  protected readonly apart = computed(() => this.action() === 'both' && !this.tagDeploys());
+  protected readonly tooEarly = computed(
+    () => this.apart() && !!this.deployTime() && this.deployTime() <= this.time(),
+  );
   protected readonly environment = computed(() => {
+    if (this.creates()) return 'pro';
     const names = this.target()?.environments.map(({ name }) => name) ?? [];
     const chosen = this.chosenEnvironment();
     return names.includes(chosen) ? chosen : (names[0] ?? chosen);
@@ -257,13 +368,21 @@ export class ScheduleForm {
       const short = version.commit.slice(0, 7);
       return { value: version.commit, label: name === short ? short : `${name} · ${short}` };
     });
-    if (!branch && versions.length === 0) return [{ value: '', label: 'Sin versiones' }];
-    return [...(branch ? [{ value: BRANCH, label: `Lo último de ${branch}` }] : []), ...versions];
+    const latest = this.tagDeploys() === null ? [] : [{ value: LAST, label: LATEST }];
+    if (!branch && versions.length + latest.length === 0) {
+      return [{ value: '', label: 'Sin versiones' }];
+    }
+    return [
+      ...latest,
+      ...(branch ? [{ value: BRANCH, label: `Lo último de ${branch}` }] : []),
+      ...versions,
+    ];
   });
   protected readonly releaseKey = computed(() => {
     const keys = this.releaseOptions().map(({ value }) => value);
     const chosen = this.chosenRelease();
     if (chosen && keys.includes(chosen)) return chosen;
+    if (keys.includes(LAST)) return LAST;
     const firstVersion = keys.find((key) => key !== BRANCH);
     if (this.repeat() === 'once' && firstVersion) return firstVersion;
     return keys[0] ?? '';
@@ -271,6 +390,7 @@ export class ScheduleForm {
   private readonly release = computed((): Release | undefined => {
     const key = this.releaseKey();
     const branch = this.place()?.branch;
+    if (key === LAST) return { kind: 'latest' };
     if (key === BRANCH && branch) return { kind: 'branch', branch };
     const version = this.versions()?.find(({ commit }) => commit === key);
     return version && { kind: 'version', ...version };
@@ -278,12 +398,27 @@ export class ScheduleForm {
   protected readonly newVersion = computed(() => {
     const release = this.release();
     if (!release) return '';
-    return release.kind === 'branch' ? releaseName(release) : versionName(release);
+    return releaseName(release);
+  });
+  protected readonly facts = computed(() => {
+    if (!this.creates()) return undefined;
+    const repetition = { repeat: this.repeat(), date: this.date() };
+    return [
+      { label: 'Desde', value: this.date() ? fullDay(this.date()) : '' },
+      { label: 'Repetir', value: repetitionName(repetition) },
+      { label: 'Crear', value: this.time() },
+      { label: 'Desplegar', value: this.apart() ? this.deployTime() : this.time() },
+    ];
   });
 
   protected readonly conditions = computed(() => {
     const names = Object.keys(conditionNames) as (keyof Conditions)[];
-    return names.filter((name) => name !== 'requirePre' || this.hasPreFirst());
+    if (this.action() === 'create') return [];
+    return names.filter(
+      (name) =>
+        (name !== 'requireCi' || !this.creates()) &&
+        (name !== 'requirePre' || (this.hasPreFirst() && (!this.creates() || this.apart()))),
+    );
   });
   private readonly hasPreFirst = computed(
     () =>
@@ -294,8 +429,9 @@ export class ScheduleForm {
     () =>
       !this.attempt.busy() &&
       !this.attempt.locked() &&
-      !!this.versions() &&
-      !!this.release() &&
+      (this.creates() || (!!this.versions() && !!this.release())) &&
+      !this.tooEarly() &&
+      (!this.apart() || !!this.deployTime()) &&
       !!this.date() &&
       !!this.time(),
   );
@@ -329,7 +465,7 @@ export class ScheduleForm {
 
   protected submit() {
     if (!this.ready()) return undefined;
-    if (this.environment() === 'pre') return this.save();
+    if (this.environment() === 'pre' || this.action() === 'create') return this.save();
     this.confirming.set(true);
     return undefined;
   }
@@ -356,7 +492,7 @@ export class ScheduleForm {
     await this.router.navigateByUrl('/schedules');
     const day = dayName(saved.nextRunAt, new Date(), saved.repeat !== 'once');
     this.toasts.show(
-      `Programado para ${day.match(/^\d/) ? `el ${day}` : day}, ${saved.time}`,
+      `Programado para ${/^(hoy|mañana)$/.test(day) ? day : `el ${day}`}, ${saved.time}`,
       'ok',
       id ? undefined : { label: 'Deshacer', run: () => void this.undo(saved) },
     );
@@ -373,22 +509,32 @@ export class ScheduleForm {
   }
 
   private request() {
+    const conditions = this.conditions();
     const required = this.required();
+    const asked = (name: keyof Conditions) => conditions.includes(name) && required[name];
     return {
       componentId: this.componentId(),
       environment: this.environment(),
-      release: this.release(),
+      action: this.action(),
+      ...(this.creates() ? { level: this.level() } : { release: this.release() }),
+      ...(this.action() === 'both' && { deployTime: this.apart() ? this.deployTime() : null }),
       date: this.date(),
       time: this.time(),
       repeat: this.repeat(),
-      ...required,
-      requirePre: required.requirePre && this.hasPreFirst(),
+      requireCi: asked('requireCi'),
+      requirePre: asked('requirePre'),
+      requireIdle: asked('requireIdle'),
+      requireApproval: asked('requireApproval'),
     };
   }
 
   private fill(schedule: Schedule) {
-    const { componentId, environment, release, date, time, repeat } = schedule;
-    if (release.kind === 'version') {
+    const { componentId, environment, action, level, release, date, time, deployTime, repeat } =
+      schedule;
+    this.chosenAction.set(action);
+    if (level) this.level.set(level);
+    if (deployTime) this.deployTime.set(deployTime);
+    if (release?.kind === 'version') {
       const { commit, version, number } = release;
       this.pinned = {
         place: `${componentId}/${environment}`,
@@ -397,14 +543,22 @@ export class ScheduleForm {
     }
     this.componentId.set(componentId);
     this.chosenEnvironment.set(environment);
-    this.chosenRelease.set(release.kind === 'branch' ? BRANCH : release.commit);
+    if (release) this.chosenRelease.set(keyOf(release));
     this.date.set(date);
-    this.time.set(time);
+    this.chosenTime.set(time);
     this.repeat.set(repeat);
     const { requireCi, requirePre, requireIdle, requireApproval } = schedule;
     this.required.set({ requireCi, requirePre, requireIdle, requireApproval });
   }
 }
+
+function keyOf(release: Release) {
+  if (release.kind === 'latest') return LAST;
+  return release.kind === 'branch' ? BRANCH : release.commit;
+}
+
+const actionsOf = (actions: readonly Action[], names: Partial<Record<Action, string>> = {}) =>
+  actions.map((value) => ({ value, label: names[value] ?? actionNames[value] }));
 
 function optionsOf<Value extends string>(names: Record<Value, string>) {
   return (Object.keys(names) as Value[]).map((value) => ({ value, label: names[value] }));

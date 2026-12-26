@@ -15,20 +15,28 @@ import { createLoader } from '../ui/loader';
 import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
 import { TargetIcon } from '../ui/target-icon';
+import { outcomeOf, type PastRun, type ScheduleWithRuns } from './run';
 import {
+  actionNames,
   type Conditions,
+  capitalize,
   conditionNames,
+  contentName,
+  dayName,
+  fullDay,
   lastRunOf,
+  localDay,
   missedText,
   nextMoment,
-  releaseName,
-  repetitionNames,
-  type Schedule,
+  repetitionName,
   stateOf,
   waitingText,
 } from './schedule';
+import { ScheduleRun } from './schedule-run';
 
 const REFRESH_WHILE_WAITING = 30_000;
+const REFRESH_WHILE_RUNNING = 5_000;
+const DAY = 86_400_000;
 
 @Component({
   imports: [
@@ -42,6 +50,7 @@ const REFRESH_WHILE_WAITING = 30_000;
     Note,
     Page,
     RouterLink,
+    ScheduleRun,
     TargetIcon,
   ],
   template: `
@@ -69,6 +78,44 @@ const REFRESH_WHILE_WAITING = 30_000;
             >
           }
         }
+        @if (schedule.action !== 'deploy') {
+          <div class="columns">
+            <div class="column">
+              @if (schedule.shown; as run) {
+                <nx-schedule-run
+                  [run]="run"
+                  [schedule]="schedule"
+                  (changed)="changed($event)"
+                  (stale)="reload()"
+                />
+              } @else {
+                <ng-container [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ schedule }" />
+                <ng-container [ngTemplateOutlet]="solo" [ngTemplateOutletContext]="{ schedule }" />
+              }
+            </div>
+            <div class="column">
+              @if (schedule.shown) {
+                <ng-container [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ schedule }" />
+              }
+              @if (schedule.past.length) {
+                <section class="column" [class.wide-only]="schedule.shown">
+                  <h2>Últimas veces</h2>
+                  <ul class="list past-runs">
+                    @for (run of schedule.past; track run.id) {
+                      <li>
+                        <span class="muted">{{ run.day }}</span>
+                        <span class="lines mono">{{ run.tag }}</span>
+                        <nx-badge [kind]="run.outcome.kind" [icon]="run.outcome.icon">{{
+                          run.outcome.label
+                        }}</nx-badge>
+                      </li>
+                    }
+                  </ul>
+                </section>
+              }
+            </div>
+          </div>
+        } @else {
         <div class="columns">
           <div class="card">
             <div class="identity-row">
@@ -104,20 +151,9 @@ const REFRESH_WHILE_WAITING = 30_000;
               }
             </dl>
           </div>
-          @if (schedule.conditions.length > 0) {
-            <section class="column">
-              <h2>Solo si</h2>
-              <ul class="list conditions">
-                @for (condition of schedule.conditions; track condition) {
-                  <li>
-                    <span>{{ condition }}</span>
-                    <nx-icon name="check" [size]="18" [weight]="2" />
-                  </li>
-                }
-              </ul>
-            </section>
-          }
+          <ng-container [ngTemplateOutlet]="solo" [ngTemplateOutletContext]="{ schedule }" />
         </div>
+        }
         <div class="stack tight phone-only">
           <ng-container [ngTemplateOutlet]="actions" [ngTemplateOutletContext]="{ schedule }" />
         </div>
@@ -130,6 +166,49 @@ const REFRESH_WHILE_WAITING = 30_000;
         </div>
       }
     </nx-page>
+    <ng-template #solo let-schedule="schedule">
+      @if (schedule.conditions.length > 0) {
+        <section class="column">
+          <h2>Solo si</h2>
+          <ul class="list conditions">
+            @for (condition of schedule.conditions; track condition) {
+              <li>
+                <span>{{ condition }}</span>
+                <nx-icon name="check" [size]="18" [weight]="2" />
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    </ng-template>
+    <ng-template #info let-schedule="schedule">
+      <div class="card">
+        <div class="identity-row">
+          <nx-target-icon [target]="schedule.target" />
+          <span class="lines">
+            <span class="label-main">{{ schedule.component }}</span>
+            <span class="label-sub">{{ schedule.what }}</span>
+          </span>
+          @if (schedule.action === 'both') {
+            <nx-environment-tag [name]="schedule.environment" />
+          }
+        </div>
+        <dl class="pairs">
+          @for (fact of schedule.facts; track fact.label) {
+            <div>
+              <dt>{{ fact.label }}</dt>
+              <dd>{{ fact.value }}</dd>
+            </div>
+          }
+          @if (schedule.status === 'paused') {
+            <div>
+              <dt>Estado</dt>
+              <dd><nx-badge kind="off">En pausa</nx-badge></dd>
+            </div>
+          }
+        </dl>
+      </div>
+    </ng-template>
     <ng-template #actions let-schedule="schedule">
       @if (schedule.status === 'active') {
         <button nxNeedsConnection class="button" type="button" [disabled]="busy()" (click)="pause()">
@@ -156,7 +235,9 @@ const REFRESH_WHILE_WAITING = 30_000;
         <h2>¿Borrar este programado?</h2>
         <div class="spread">
           <strong>{{ schedule.component }}</strong>
-          <nx-environment-tag [name]="schedule.environment" />
+          @if (schedule.action !== 'create') {
+            <nx-environment-tag [name]="schedule.environment" />
+          }
         </div>
         <p class="muted">{{ schedule.moment }}</p>
         <div class="actions to-end">
@@ -179,16 +260,27 @@ export class ScheduleDetails {
   protected readonly back = { path: '/schedules', label: 'Programados' };
   protected readonly asking = signal(false);
   protected readonly busy = signal<'pause' | 'resume' | 'remove' | false>(false);
-  protected readonly schedule = createLoader(() => this.api.get<Schedule>(this.path()));
+  protected readonly schedule = createLoader(() => this.api.get<ScheduleWithRuns>(this.path()));
 
   protected readonly details = computed(() => {
     const schedule = this.schedule.value();
     if (!schedule) return undefined;
+    const { run, runs } = schedule;
+    const shown = run && isRecent(run) ? run : null;
     return {
       ...schedule,
-      version: releaseName(schedule.release),
+      shown,
+      past: [...(run && !shown ? [run] : []), ...runs].map((one) => ({
+        id: one.id,
+        day: capitalize(dayName(one.plannedAt)),
+        tag: one.taggedAt ? one.tag : null,
+        outcome: outcomeOf(one),
+      })),
+      what: actionNames[schedule.action],
+      facts: factsOf(schedule),
+      version: contentName(schedule),
       moment: nextMoment(schedule),
-      repetition: repetitionNames[schedule.repeat],
+      repetition: repetitionName(schedule),
       state: stateOf(schedule),
       last: lastRunOf(schedule),
       waiting: waitingText(schedule),
@@ -199,22 +291,35 @@ export class ScheduleDetails {
 
   constructor() {
     effect((onCleanup) => {
-      if (!this.schedule.value()?.waitingUntil) return;
-      const timer = setInterval(() => void this.schedule.load(), REFRESH_WHILE_WAITING);
+      const { waitingUntil, run } = this.schedule.value() ?? {};
+      if (!waitingUntil && !run?.unfinished) return;
+      const isStill = !run || ['waiting', 'approval', 'pending'].includes(run.state);
+      const timer = setInterval(
+        () => void this.schedule.load(),
+        isStill ? REFRESH_WHILE_WAITING : REFRESH_WHILE_RUNNING,
+      );
       onCleanup(() => clearInterval(timer));
     });
   }
 
+  protected reload() {
+    return this.schedule.load();
+  }
+
+  protected changed(schedule: ScheduleWithRuns) {
+    this.schedule.set(schedule);
+  }
+
   protected pause() {
     return this.run('pause', async () => {
-      this.schedule.set(await this.api.post<Schedule>(`${this.path()}/pause`));
+      this.schedule.set(await this.api.post<ScheduleWithRuns>(`${this.path()}/pause`));
       this.toasts.show('En pausa');
     });
   }
 
   protected resume() {
     return this.run('resume', async () => {
-      this.schedule.set(await this.api.post<Schedule>(`${this.path()}/resume`));
+      this.schedule.set(await this.api.post<ScheduleWithRuns>(`${this.path()}/resume`));
       this.toasts.show('Reanudado');
     });
   }
@@ -245,7 +350,42 @@ export class ScheduleDetails {
   }
 }
 
-function conditionsOf(schedule: Schedule) {
+/** What still needs someone stays in sight, and the rest only for a day. */
+const isRecent = ({ state, unfinished, plannedAt }: PastRun & { unfinished: boolean }) =>
+  unfinished ||
+  state === 'failed' ||
+  state === 'review' ||
+  Date.now() - Date.parse(plannedAt) < DAY;
+
+function factsOf(schedule: ScheduleWithRuns) {
+  const { time, deployTime, status, repeat, nextRunAt, date } = schedule;
+  const when = (at: string) =>
+    repeat === 'once'
+      ? `${capitalize(dayName(momentOf(date)))}, ${at}`
+      : `${repetitionName(schedule)}, ${at}`;
+  const facts = [
+    { label: 'Versión', value: contentName(schedule) },
+    { label: 'Crear', value: when(time) },
+  ];
+  if (deployTime) facts.push({ label: 'Desplegar', value: when(deployTime) });
+  if (status === 'active' && repeat !== 'once') {
+    facts.push({ label: 'Próxima', value: fullDay(localDay(new Date(nextRunAt))) });
+  }
+  return facts;
+}
+
+const momentOf = (date: string) => new Date(`${date}T12:00:00Z`);
+
+function conditionsOf(schedule: ScheduleWithRuns) {
+  if (schedule.action !== 'deploy') {
+    return [
+      'Hay cambios nuevos',
+      'Ensayo correcto',
+      ...(schedule.requirePre ? ['Antes en PRE'] : []),
+      ...(schedule.action === 'both' && schedule.requireIdle ? [conditionNames.requireIdle] : []),
+      ...(schedule.requireApproval ? [conditionNames.requireApproval] : []),
+    ];
+  }
   const names = Object.keys(conditionNames) as (keyof Conditions)[];
   return names
     .filter((name) => schedule[name] && !(name === 'requirePre' && schedule.environment === 'pre'))

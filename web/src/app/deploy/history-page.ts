@@ -111,9 +111,14 @@ const SHOWN_NOTES = 2;
                       </span>
                       @if (row.version.active) {
                         <nx-badge kind="ok">Activa</nx-badge>
+                      } @else if (row.version.retired) {
+                        <nx-badge kind="off" icon="minus">Retirada</nx-badge>
                       }
                       <nx-icon class="muted" name="chevron" [size]="18" />
                     </span>
+                    @if (row.version.automatic) {
+                      <span><nx-badge kind="off" icon="clock">Automática</nx-badge></span>
+                    }
                     @for (note of row.notes; track $index) {
                       <span><nx-highlight [text]="note" [search]="asked()" /></span>
                     }
@@ -164,9 +169,16 @@ const SHOWN_NOTES = 2;
                     </td>
                     <td class="muted">{{ row.when }}</td>
                     <td>
-                      @if (row.version.active) {
-                        <nx-badge kind="ok">Activa</nx-badge>
-                      }
+                      <span class="badges">
+                        @if (row.version.active) {
+                          <nx-badge kind="ok">Activa</nx-badge>
+                        } @else if (row.version.retired) {
+                          <nx-badge kind="off" icon="minus">Retirada</nx-badge>
+                        }
+                        @if (row.version.automatic) {
+                          <nx-badge kind="off" icon="clock">Automática</nx-badge>
+                        }
+                      </span>
                     </td>
                     <td>
                       @if (row.returns && !running()) {
