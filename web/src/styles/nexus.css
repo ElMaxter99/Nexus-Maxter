@@ -75,7 +75,8 @@
   font-weight: 600;
 }
 
-.version-list {
+.version-list,
+.nexus-schedules {
   padding: 16px 20px 6px;
   gap: 8px;
 }
@@ -99,6 +100,19 @@ nx-version-line {
 
 .version-line-text .label-main {
   width: 100%;
+}
+
+.nexus-schedules .row {
+  position: relative;
+}
+
+.nexus-schedules .cover::after {
+  border-radius: 8px;
+}
+
+.nexus-schedules nx-toggle {
+  position: relative;
+  z-index: 1;
 }
 
 .version-history summary {
@@ -288,7 +302,8 @@ nx-version-line {
     content: "";
   }
 
-  .version-list .row {
+  .version-list .row,
+  .nexus-schedules .row {
     min-height: 54px;
   }
 
@@ -298,6 +313,14 @@ nx-version-line {
 
   .version-list .version-line-text .label-main {
     width: 120px;
+  }
+
+  .columns .version-line-text > * {
+    width: 116px;
+  }
+
+  .columns .version-line-text .label-main {
+    width: 72px;
   }
 
   .narrow-stack.nexus-deployment {

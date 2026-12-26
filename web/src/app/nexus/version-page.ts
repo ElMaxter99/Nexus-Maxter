@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Api } from '../core/api';
@@ -10,11 +11,11 @@ import { Icon } from '../ui/icon';
 import { createLoader } from '../ui/loader';
 import { ConfirmVersion, type VersionChange } from './confirm-version';
 import { changesOf, type NexusStatus, nexusProblem, rowsOf } from './nexus';
-
-const SHOWN = 4;
-
+import { NexusSchedules } from './schedule-list';
 import { VersionLine } from './version-line';
 import { VersionNotes } from './version-notes';
+
+const SHOWN = 4;
 
 const outcomes: Record<string, (version: string) => string> = {
   updated: (version) => `Nexus actualizado a ${version}`,
@@ -24,7 +25,16 @@ const outcomes: Record<string, (version: string) => string> = {
 };
 
 @Component({
-  imports: [ConfirmVersion, Icon, Page, RouterLink, VersionNotes, VersionLine],
+  imports: [
+    ConfirmVersion,
+    Icon,
+    NexusSchedules,
+    NgTemplateOutlet,
+    Page,
+    RouterLink,
+    VersionNotes,
+    VersionLine,
+  ],
   template: `
     <nx-page heading="Nexus">
       @if (canSearch()) {
@@ -155,28 +165,38 @@ const outcomes: Record<string, (version: string) => string> = {
               }
             </li>
           </ol>
-          @if (news(); as changes) {
-            <section class="card version-card-wide">
-              <div class="column-head">
-                <h2>{{ current.official ? 'Cambios' : 'Novedades' }}</h2>
-                <span class="muted">{{ changes.count }}</span>
-              </div>
-              <nx-version-notes [notes]="changes.notes" />
-            </section>
+          <div class="columns">
+            @if (news(); as changes) {
+              <section class="card version-card-wide">
+                <div class="column-head">
+                  <h2>{{ current.official ? 'Cambios' : 'Novedades' }}</h2>
+                  <span class="muted">{{ changes.count }}</span>
+                </div>
+                <nx-version-notes [notes]="changes.notes" />
+              </section>
+            } @else {
+              <ng-container [ngTemplateOutlet]="history" />
+            }
+            <nx-nexus-schedules />
+          </div>
+          @if (news()) {
+            <ng-container [ngTemplateOutlet]="history" />
           }
-          @if (versions().length) {
-            <section class="card version-list">
-              <div class="column-head">
-                <h2>Versiones</h2>
-                <a class="button ghost" routerLink="/nexus/versions">Ver todas</a>
-              </div>
-              <ul class="rows">
-                @for (row of versions(); track row.version) {
-                  <li class="row"><nx-version-line [row]="row" /></li>
-                }
-              </ul>
-            </section>
-          }
+          <ng-template #history>
+            @if (versions().length) {
+              <section class="card version-list">
+                <div class="column-head">
+                  <h2>Versiones</h2>
+                  <a class="button ghost" routerLink="/nexus/versions">Ver todas</a>
+                </div>
+                <ul class="rows">
+                  @for (row of versions(); track row.version) {
+                    <li class="row"><nx-version-line [row]="row" /></li>
+                  }
+                </ul>
+              </section>
+            }
+          </ng-template>
           @if (canSearch()) {
             <button class="button wide phone-only" type="button" (click)="search()">
               <nx-icon name="reload" [size]="18" />

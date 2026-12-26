@@ -2,6 +2,7 @@ import { deliverAlerts } from './alerts/outbox';
 import { purgeActivity } from './audit/activity';
 import { purgeMails } from './audit/mails';
 import { checkOldestConnection } from './connections/check';
+import { runNexusSchedules } from './nexus/schedule-runs';
 import { refreshRunning } from './operations/operations';
 import { refreshOldest } from './projects/refresh-oldest';
 import { deploymentGateway } from './schedules/gateway';
@@ -11,7 +12,9 @@ import { purgePeople } from './telegram/people';
 
 const tasks = {
   runningDeployments: (services: Services) => refreshRunning(services, 1),
-  schedules: (services: Services) => runDueSchedules(services, deploymentGateway),
+  /** Both together would go over what a Worker can ask for in one run. */
+  schedules: async (services: Services) =>
+    (await runNexusSchedules(services)) || runDueSchedules(services, deploymentGateway),
   alerts: deliverAlerts,
   components: refreshOldest,
   connections: checkOldestConnection,

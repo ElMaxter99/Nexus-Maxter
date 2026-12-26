@@ -93,7 +93,11 @@ export class NexusApi {
   private constructor(private readonly replies: Record<string, Reply>) {}
 
   static async start(page: Page, replies: Record<string, Reply>) {
-    const api = new NexusApi({ 'GET /new-version': { version: null }, ...replies });
+    const api = new NexusApi({
+      'GET /new-version': { version: null },
+      'GET /schedules': [],
+      ...replies,
+    });
     await page.route('**/api/admin/nexus**', (route) => api.answerTo(route));
     await page.route('**/api/admin/nexus/**', (route) => api.answerTo(route));
     return api;

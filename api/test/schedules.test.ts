@@ -58,7 +58,7 @@ beforeEach(async () => {
     findStarted: async (_, __, key) =>
       keys().includes(key) ? `op-${keys().indexOf(key) + 1}` : null,
     start: async (_, deployment, judge) => {
-      const verdict = judge(facts);
+      const verdict = await judge(facts);
       if (verdict.kind !== 'allowed') return verdict;
       return { kind: 'started', deploymentId: `op-${started.push(deployment)}` };
     },

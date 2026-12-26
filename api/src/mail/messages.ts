@@ -22,7 +22,7 @@ type DeploymentAlert = AlertBase &
         branches: string[];
         activeVersion: string | null;
       }
-    | { kind: 'review'; activeVersion: string | null }
+    | { kind: 'review'; activeVersion: string | null; irreversible?: boolean }
     | { kind: 'approval'; activeVersion: string | null }
     | { kind: 'success'; previousVersion: string | null; automatic?: boolean }
   );
@@ -191,7 +191,7 @@ export function alertMessage(
       return compose({
         title: `${content.version} de ${component} te espera`,
         rows: [
-          { label: 'Motivo', value: 'Cambio grande' },
+          { label: 'Motivo', value: content.irreversible ? 'Sin vuelta atrás' : 'Cambio grande' },
           { label: 'Previsto', value: at },
           ...other('Activa', content.activeVersion),
         ],

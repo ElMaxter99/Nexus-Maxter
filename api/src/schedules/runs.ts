@@ -141,6 +141,7 @@ async function create(step: Step): Promise<unknown> {
     if (verdict.kind === 'waiting') return wait(step, verdict.blockers[0] ?? 'unavailable');
     if (verdict.kind === 'blocked') return fail(step, verdict.blockers[0] ?? 'unavailable');
   }
+  if (!(await isHeld(step))) return;
   try {
     await createVersion(services, {
       userId,
@@ -257,6 +258,7 @@ async function stage(step: Step) {
     return save(step, waitFor(services, run.deployAt ?? services.now()));
   }
   const outcome = await launch(step, 'pre');
+  if (!outcome) return;
   if (outcome.kind === 'started') return soon(step, { preOperationId: outcome.deploymentId });
   const reason = outcome.blockers[0] ?? 'unavailable';
   return outcome.kind === 'waiting' ? wait(step, reason) : fail(step, reason);
@@ -266,6 +268,7 @@ async function deploy(step: Step) {
   const { services, run } = step;
   if (isLate(services, run)) return fail(step, run.reason ?? 'missed');
   const outcome = await launch(step, 'pro');
+  if (!outcome) return;
   if (outcome.kind === 'started') {
     return finish(step, { status: 'launched', operationId: outcome.deploymentId, reason: null });
   }
@@ -273,13 +276,16 @@ async function deploy(step: Step) {
   return outcome.kind === 'waiting' ? wait(step, reason) : fail(step, reason);
 }
 
-async function launch({ services, gateway, schedule, run }: Step, environment: 'pre' | 'pro') {
+/** Nothing comes back when someone decided something else before it could start. */
+async function launch(step: Step, environment: 'pre' | 'pro') {
+  const { services, gateway, schedule, run } = step;
   const { userId, componentId } = run;
   const idempotencyKey = keyOf(run, environment);
   const known = await gateway.findStarted(services, userId, idempotencyKey);
   if (known) return { kind: 'started' as const, deploymentId: known };
   const conditions = await conditionsOf(services, schedule);
-  return gateway.start(
+  let held = true;
+  const outcome = await gateway.start(
     services,
     {
       userId,
@@ -290,8 +296,29 @@ async function launch({ services, gateway, schedule, run }: Step, environment: '
       requiresApproval: environment === 'pro' && schedule.requireApproval,
       idempotencyKey,
     },
-    (facts) => evaluate(environment, conditions, facts, services.now()),
+    async (facts) => {
+      held = await isHeld(step);
+      return held
+        ? evaluate(environment, conditions, facts, services.now())
+        : { kind: 'waiting', blockers: [] };
+    },
   );
+  return held ? outcome : null;
+}
+
+async function isHeld({ services, run }: Step) {
+  if (!run.attemptAt) return false;
+  const [held] = await services.database
+    .select({ id: scheduleRuns.id })
+    .from(scheduleRuns)
+    .where(
+      and(
+        isRun(run),
+        eq(scheduleRuns.status, run.status),
+        eq(scheduleRuns.attemptAt, run.attemptAt),
+      ),
+    );
+  return Boolean(held);
 }
 
 /** PRE can be tried again from here, but PRO only starts once for each version. */

@@ -11,6 +11,7 @@ import {
   type Release,
 } from './releases';
 import { type Deployments, listDeployments } from './runs';
+import { automaticVersions } from './schedule-runs';
 
 type Previous = { version: string; installedAt: string; notes: ReleaseNotes | null };
 
@@ -21,7 +22,7 @@ type Known = {
   available: Awaited<ReturnType<typeof describeAvailable>> | null;
   previous: Previous | null;
   unreleased: ReleaseNotes | null;
-  versions: Omit<Release, 'definitive'>[];
+  versions: (Omit<Release, 'definitive'> & { automatic: boolean })[];
 };
 
 export type NexusStatus = {
@@ -56,10 +57,11 @@ export async function describeNexus(services: Services): Promise<NexusStatus> {
     const next = releases.find(({ definitive }) => official || definitive);
     const last = releases[0];
     const before = previousTo(version, deployments);
-    const [available, notes, unreleased] = await Promise.all([
+    const [available, notes, unreleased, automatic] = await Promise.all([
       next && isNewer(next.version, version) ? describeAvailable(token, version, next) : null,
       before && changesIn(token, before.version, version),
       official && last ? changesIn(token, last.version, BRANCH) : null,
+      automaticVersions(services),
     ]);
     return {
       ...place,
@@ -72,7 +74,12 @@ export async function describeNexus(services: Services): Promise<NexusStatus> {
       unreleased,
       versions: releases
         .filter(({ definitive, version: found }) => official || definitive || found === version)
-        .map(({ version, publishedAt, notes }) => ({ version, publishedAt, notes })),
+        .map(({ version, publishedAt, notes }) => ({
+          version,
+          publishedAt,
+          notes,
+          automatic: automatic.has(version),
+        })),
     };
   } catch (error) {
     if (!(error instanceof Problem) || error.code !== 'providerRejected') throw error;

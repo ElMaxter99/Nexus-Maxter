@@ -21,6 +21,16 @@ import { SubmitButton } from '../ui/submit-button';
     @if (ready()) {
       <nx-dialog label="Confirma que eres tú" (closed)="confirmation.finish(false)">
         <h2>Confirma que eres tú</h2>
+        @if (confirmation.purpose(); as purpose) {
+          <dl class="pairs schedule-facts">
+            @for (fact of purpose.facts; track fact.label) {
+              <div>
+                <dt>{{ fact.label }}</dt>
+                <dd>{{ fact.value }}</dd>
+              </div>
+            }
+          </dl>
+        }
         @if (withPasskey()) {
           <div class="stack">
             @if (passkeyAttempt.notice(); as notice) {
@@ -77,7 +87,7 @@ import { SubmitButton } from '../ui/submit-button';
                   [busy]="attempt.busy()"
                   [disabled]="attempt.locked() || code().length < 6"
                 >
-                  Confirmar
+                  {{ confirmation.purpose()?.action ?? 'Confirmar' }}
                 </button>
               </div>
               @if (emailAllowed()) {

@@ -37,7 +37,7 @@ export type DeploymentGateway = {
   start: (
     services: Services,
     request: DeploymentRequest,
-    judge: (facts: DeploymentFacts) => Verdict,
+    judge: (facts: DeploymentFacts) => Verdict | Promise<Verdict>,
   ) => Promise<Outcome>;
 };
 

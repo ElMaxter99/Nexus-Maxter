@@ -15,7 +15,7 @@ import type { VersionRow } from './nexus';
       }
     </span>
     @if (row().badge; as badge) {
-      <nx-badge [kind]="badge.kind">{{ badge.text }}</nx-badge>
+      <nx-badge [kind]="badge.kind" [icon]="badge.icon">{{ badge.text }}</nx-badge>
     }
   `,
 })

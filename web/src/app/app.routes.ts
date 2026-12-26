@@ -296,6 +296,24 @@ export const routes: Routes = [
             loadComponent: () => import('./nexus/versions-page').then((file) => file.VersionsPage),
           },
           {
+            path: 'schedules/new',
+            title: 'Programar',
+            loadComponent: () =>
+              import('./nexus/schedule-form').then((file) => file.NexusScheduleForm),
+          },
+          {
+            path: 'schedules/:id/edit',
+            title: 'Programar',
+            loadComponent: () =>
+              import('./nexus/schedule-form').then((file) => file.NexusScheduleForm),
+          },
+          {
+            path: 'schedules/:id',
+            title: 'Programado',
+            loadComponent: () =>
+              import('./nexus/schedule-page').then((file) => file.NexusSchedulePage),
+          },
+          {
             path: 'deployments/:id',
             title: 'Nexus',
             loadComponent: () =>
