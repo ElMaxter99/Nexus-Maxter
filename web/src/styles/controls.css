@@ -123,6 +123,12 @@ nx-field {
   gap: 6px;
 }
 
+.titled {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .label {
   font-size: 14px;
   font-weight: 600;
