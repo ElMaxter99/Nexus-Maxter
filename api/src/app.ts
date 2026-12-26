@@ -14,7 +14,7 @@ import type { Services } from './services';
 import { setupRoutes } from './setup/routes';
 import { telegramRoutes } from './telegram/routes';
 import { telegramWebhook } from './telegram/webhook';
-import { componentVersionRoutes, versionRoutes } from './versions/routes';
+import { componentVersionRoutes, projectVersionRoutes, versionRoutes } from './versions/routes';
 
 const MAX_BODY_BYTES = 32_000;
 
@@ -50,6 +50,7 @@ export function createApp(services: Services) {
   app.route('/api/alerts', alertRoutes(services));
   app.route('/api/telegram', telegramRoutes(services));
   app.route('/api/projects', projectRoutes(services));
+  app.route('/api/projects', projectVersionRoutes(services));
   app.route('/api/components', componentRoutes(services));
   app.route('/api/components', deploymentRoutes(services));
   app.route('/api/components', componentVersionRoutes(services));

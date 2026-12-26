@@ -113,6 +113,7 @@ const clients: Group[] = [
                     <li>
                       <nx-component-row
                         [component]="component"
+                        [prepared]="prepared.value()?.[component.id]"
                         [checking]="refresher.pending().has(component.id)"
                       />
                     </li>
@@ -170,6 +171,9 @@ export class ProjectPage {
     );
     return project;
   });
+  protected readonly prepared = createLoader(() =>
+    this.api.get<Record<string, string>>(`/projects/${this.projectId()}/versions`),
+  );
   protected readonly failureText = computed(() => problemText(this.project.failure()));
   protected readonly components = computed(() => this.project.value()?.components ?? []);
   protected readonly failing = computed(() => {

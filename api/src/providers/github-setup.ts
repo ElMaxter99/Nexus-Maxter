@@ -77,12 +77,14 @@ export async function readState(
 
 const sha = z.object({ sha: z.string() });
 
+export type RepositoryFile = { path: string; content: string };
+
 export async function commitFiles(
   token: string,
   repository: string,
   parent: string,
   message: string,
-  files: { path: string; content: string }[],
+  files: RepositoryFile[],
 ): Promise<string> {
   const { tree } = await read(
     await request(token, 'GET', `/repos/${repository}/git/commits/${parent}`),

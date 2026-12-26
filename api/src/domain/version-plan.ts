@@ -5,9 +5,11 @@ export const levels = ['patch', 'minor', 'major'] as const;
 export type Level = (typeof levels)[number];
 
 export type VersionCheck = {
-  name: 'package' | 'tag' | 'ci' | 'tagWorkflow';
+  name: 'package' | 'native' | 'tag' | 'ci' | 'tagWorkflow';
   status: ChecksState;
   blocking: boolean;
+  /** The stores whose project has a number of its own. */
+  platforms?: ('android' | 'ios')[];
 };
 
 /** One branch into another. It keeps the commit that was rehearsed, which is the one that goes out. */

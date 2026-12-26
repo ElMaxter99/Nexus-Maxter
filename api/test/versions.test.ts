@@ -191,6 +191,15 @@ describe('the next version', () => {
     git.files['package.json'] = manifest('1.2.0');
     await configure();
     expect((await ana.get('/components/api/version')).body).toMatchObject({ tag: null });
+    expect((await ana.get('/projects/shop/versions')).body).toEqual({});
+  });
+
+  it('is told in the project once its versions are configured', async () => {
+    expect((await ana.get('/projects/shop/versions')).body).toEqual({});
+    await configure();
+    expect((await ana.get('/projects/shop/versions')).body).toEqual({ api: 'v1.3.0' });
+    const bea = await signIn(services, 'bea');
+    expect((await bea.get('/projects/shop/versions')).status).toBe(404);
   });
 });
 
@@ -277,6 +286,102 @@ describe('the rehearsal', () => {
     await rehearse();
     const { id } = await rehearse();
     expect(await services.database.select({ id: versions.id }).from(versions)).toEqual([{ id }]);
+  });
+});
+
+describe('a mobile app', () => {
+  const GRADLE = 'android/app/build.gradle';
+  const XCODE = 'ios/App/App.xcodeproj/project.pbxproj';
+  const gradle = (code: number, name: string) =>
+    `defaultConfig {\n  versionCode ${code}\n  versionName "${name}"\n}\n`;
+  const xcode = (build: number, name: string) =>
+    ['Debug', 'Release']
+      .map(
+        (one) =>
+          `${one} = {\n  CURRENT_PROJECT_VERSION = ${build};\n  MARKETING_VERSION = ${name};\n};\n`,
+      )
+      .join('');
+  const written = () =>
+    calls
+      .filter(({ method, url }) => method === 'POST' && url === `${REPO}/git/trees`)
+      .map(({ body }) =>
+        Object.fromEntries(
+          JSON.parse(body).tree.map((file: { path: string; content: string }) => [
+            file.path,
+            file.content,
+          ]),
+        ),
+      );
+
+  beforeEach(async () => {
+    await services.database
+      .update(components)
+      .set({ target: 'mobile' })
+      .where(eq(components.id, 'api'));
+    git.files[GRADLE] = gradle(6, '1.2.0');
+    git.files[XCODE] = xcode(6, '1.2.0');
+    git.files['ios/App/Pods/Pods.xcodeproj/project.pbxproj'] = xcode(1, '9.9.9');
+    await configure({ source: 'main', align: [] });
+    others[`GET ${REPO}/commits/${git.heads.main}/check-runs`] = checkRuns('success');
+    others[`GET ${REPO}/commits/${git.heads.main}/status`] = { state: 'pending', total_count: 0 };
+  });
+
+  it('brings Android and iOS up to the number of package.json', async () => {
+    const before = git.heads.main;
+    const version = await rehearse();
+    expect(version.checks[1]).toEqual({
+      name: 'native',
+      status: 'none',
+      blocking: false,
+      platforms: ['android', 'ios'],
+    });
+    expect(written()).toEqual([{ [GRADLE]: gradle(7, '1.3.0'), [XCODE]: xcode(7, '1.3.0') }]);
+    expect(git.heads.main).toBe(before);
+
+    expect((await create(version.id)).status).toBe(202);
+    const tagged = git.tags['v1.3.0']?.commit ?? '';
+    expect(git.heads.main).toBe(tagged);
+    expect(git.commits[tagged]).toMatchObject({
+      parents: [before],
+      message: 'chore: Update to v1.3.0',
+    });
+  });
+
+  it('brings up the flavor that was left behind', async () => {
+    const flavors = (code: number, name: string) =>
+      `${gradle(code, '1.3.0')}productFlavors {\n  pro {\n    versionCode ${code + 100}\n    versionName "${name}"\n  }\n}\n`;
+    git.files[GRADLE] = flavors(6, '1.2.0');
+    git.files[XCODE] = xcode(6, '1.3.0');
+    await rehearse();
+    expect(written()).toEqual([{ [GRADLE]: flavors(7, '1.3.0') }]);
+  });
+
+  it('writes every number at once when none is ready', async () => {
+    git.files['package.json'] = manifest('1.2.0');
+    await rehearse();
+    expect(written()).toEqual([
+      {
+        'package.json': manifest('1.3.0'),
+        [GRADLE]: gradle(7, '1.3.0'),
+        [XCODE]: xcode(7, '1.3.0'),
+      },
+    ]);
+  });
+
+  it('only changes the project that is behind', async () => {
+    git.files[GRADLE] = gradle(7, '1.3.0');
+    const { checks } = await rehearse();
+    expect(checks[1]).toMatchObject({ status: 'none', platforms: ['ios'] });
+    expect(written()).toEqual([{ [XCODE]: xcode(7, '1.3.0') }]);
+  });
+
+  it('commits nothing when both are ready', async () => {
+    git.files[GRADLE] = gradle(7, '1.3.0');
+    git.files[XCODE] = xcode(7, '1.3.0');
+    const { checks, commit } = await rehearse();
+    expect(checks[1]).toMatchObject({ status: 'passed', platforms: ['android', 'ios'] });
+    expect(written()).toEqual([]);
+    expect(commit).toBe(git.heads.main);
   });
 });
 

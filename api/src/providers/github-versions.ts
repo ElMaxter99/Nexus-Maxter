@@ -1,20 +1,26 @@
 import { z } from 'zod';
 import { Problem } from '../http/problem';
 import { request } from './github';
-import { commitFiles } from './github-setup';
+import { commitFiles, type RepositoryFile } from './github-setup';
 import { bearer, call, read, rejection } from './request';
 
 const NO_COMMIT = '0'.repeat(40);
 
 type PackageFile = { version?: string; packages?: Record<string, { version?: string }> };
 
-type VersionCommit = { parent: string; version: string; message: string; directory?: string };
+type VersionCommit = {
+  parent: string;
+  version: string;
+  message: string;
+  directory?: string;
+  others?: RepositoryFile[];
+};
 
 /** Writes the number in package.json and its lock on top of a commit, without moving any branch. */
 export async function commitVersion(
   token: string,
   repository: string,
-  { parent, version, message, directory = '' }: VersionCommit,
+  { parent, version, message, directory = '', others = [] }: VersionCommit,
 ): Promise<string> {
   const manifestPath = inDirectory(directory, 'package.json');
   const lockDirectories = [...new Set([directory, ''])];
@@ -34,7 +40,7 @@ export async function commitVersion(
       content: withVersion(content, { directory: folder === directory ? '' : directory, version }),
     });
   }
-  return commitFiles(token, repository, parent, message, files);
+  return commitFiles(token, repository, parent, message, [...files, ...others]);
 }
 
 export async function createTagObject(
@@ -89,7 +95,7 @@ export async function updateRefs(
 const inDirectory = (directory: string, file: string) =>
   directory ? `${directory}/${file}` : file;
 
-async function readFile(token: string, repository: string, path: string, commit: string) {
+export async function readFile(token: string, repository: string, path: string, commit: string) {
   const encoded = path.split('/').map(encodeURIComponent).join('/');
   const response = await call(
     `https://api.github.com/repos/${repository}/contents/${encoded}?ref=${commit}`,

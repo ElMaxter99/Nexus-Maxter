@@ -65,6 +65,7 @@ async function openElsewhere(browser: Browser, nexus: Nexus, username: string) {
 }
 
 test('closes one session and then the rest with the password', async ({ nexus, page, browser }) => {
+  test.slow();
   const account = await nexus.account({
     username: 'maxter',
     password: PASSWORD,

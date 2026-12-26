@@ -68,6 +68,7 @@ test('searches and filters the users', async ({ nexus, page }) => {
 test('suspends several users and retries the one that fails', async ({ nexus, page }) => {
   const users = [await addUser(nexus, 'marta'), await addUser(nexus, 'pablo')] as const;
   await page.reload();
+  await page.getByLabel('Buscar usuarios').fill(nexus.name(''));
   await select(
     page,
     users.map(({ username }) => username),

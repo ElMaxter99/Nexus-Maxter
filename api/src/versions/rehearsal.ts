@@ -1,5 +1,6 @@
 import { and, eq, ne } from 'drizzle-orm';
 import { repositoryToken } from '../connections/access';
+import { findProject } from '../db/projects';
 import { versions } from '../db/schema';
 import {
   type Level,
@@ -16,8 +17,10 @@ import { getComponent } from '../operations/components';
 import type { Component, Environment } from '../operations/drivers/driver';
 import { commitChecks } from '../operations/github';
 import { listCommits } from '../providers/github';
+import { commitFiles } from '../providers/github-setup';
 import { commitVersion } from '../providers/github-versions';
 import type { Services } from '../services';
+import { hasVersion, type NativeProject, readNativeProjects, withVersion } from './native-projects';
 import { compareTips, createCommit, mergeApart, readCommit, readVersionState } from './repository';
 import { findSettings, getVersioned, type VersionSettings } from './settings';
 import { startsWithTag } from './tag-workflows';
@@ -59,6 +62,36 @@ export async function describeNext(services: Services, userId: string, component
   return { source, latest, tag: prepared && tagOf(prepared, latest), commits };
 }
 
+/** The tag that each component of the project has prepared and has not published yet. */
+export async function listPrepared(services: Services, userId: string, projectId: string) {
+  const { database } = services;
+  const project = await findProject(database, userId, projectId);
+  if (!project) throw new Problem('notFound');
+  const found = await Promise.all(
+    project.components.map(async (component) => {
+      try {
+        const settings = await findSettings(services, userId, component.id);
+        if (!settings) return [];
+        const token = await repositoryToken(services, userId, component.repository, {
+          contents: 'read',
+        });
+        const { source, manifest } = settings;
+        const { tags, written } = await readVersionState(token, component.repository, {
+          source,
+          branches: [],
+          manifest,
+        });
+        const { latest, prepared } = planNumbers(tags, written ?? null);
+        return prepared ? [[component.id, tagOf(prepared, latest)] as const] : [];
+      } catch (error) {
+        console.error(error);
+        return [];
+      }
+    }),
+  );
+  return Object.fromEntries(found.flat());
+}
+
 export async function startRehearsal(
   services: Services,
   userId: string,
@@ -82,8 +115,15 @@ export async function startRehearsal(
   const { latest, prepared, choices } = planNumbers(state.tags, state.written);
   const number = prepared ?? choices[level];
   const tag = tagOf(number, latest);
+  const directory = manifest.split('/').slice(0, -1).join('/');
+  const projects =
+    component.target === 'mobile'
+      ? await readNativeProjects(token, repository, { commit: head, directory })
+      : [];
+  const behind = projects.filter((project) => !hasVersion(project, number));
   const checks: VersionCheck[] = [
     { name: 'package', status: prepared ? 'passed' : 'none', blocking: false },
+    ...nativeCheck(projects, behind),
     { name: 'tag', status: passedIf(!state.tags.includes(tag)), blocking: true },
     await checkCi(token, repository, head, environments, workflow),
     {
@@ -92,14 +132,20 @@ export async function startRehearsal(
       blocking: true,
     },
   ];
-  const commit = prepared
-    ? head
-    : await commitVersion(token, repository, {
-        parent: head,
-        version: number,
-        message: `chore: Update to v${number}`,
-        directory: manifest.split('/').slice(0, -1).join('/'),
-      });
+  const message = `chore: Update to v${number}`;
+  const others = behind.map((project) => withVersion(project, number));
+  let commit = head;
+  if (!prepared) {
+    commit = await commitVersion(token, repository, {
+      parent: head,
+      version: number,
+      message,
+      directory,
+      others,
+    });
+  } else if (others.length > 0) {
+    commit = await commitFiles(token, repository, head, message, others);
+  }
   const merges = planMerges(source, target, align);
   const now = services.now();
   await services.database
@@ -133,6 +179,19 @@ export async function startRehearsal(
     .returning({ id: versions.id });
   if (!version) throw new Problem('notFound');
   return { ...version, choices: prepared ? null : choices };
+}
+
+function nativeCheck(projects: NativeProject[], behind: NativeProject[]): VersionCheck[] {
+  if (projects.length === 0) return [];
+  const shown = behind.length > 0 ? behind : projects;
+  return [
+    {
+      name: 'native',
+      status: behind.length > 0 ? 'none' : 'passed',
+      blocking: false,
+      platforms: [...new Set(shown.map(({ platform }) => platform))],
+    },
+  ];
 }
 
 async function checkCi(
