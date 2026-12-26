@@ -146,29 +146,9 @@ export const routes: Routes = [
             title: 'App de autenticación',
             loadComponent: () => import('./account/change-app').then((file) => file.ChangeApp),
           },
-          {
-            path: 'version',
-            canActivate: [inStage('active', 'superadmin')],
-            children: [
-              {
-                path: '',
-                title: 'Versión de Nexus',
-                loadComponent: () =>
-                  import('./nexus/version-page').then((file) => file.VersionPage),
-              },
-              {
-                path: 'new',
-                title: 'Crear versión',
-                loadComponent: () => import('./nexus/create-page').then((file) => file.CreatePage),
-              },
-              {
-                path: 'deployments/:id',
-                title: 'Versión de Nexus',
-                loadComponent: () =>
-                  import('./nexus/deployment-page').then((file) => file.DeploymentPage),
-              },
-            ],
-          },
+          { path: 'version', pathMatch: 'full', redirectTo: '/nexus' },
+          { path: 'version/new', redirectTo: '/nexus/new' },
+          { path: 'version/deployments/:id', redirectTo: '/nexus/deployments/:id' },
         ],
       },
       {
@@ -295,11 +275,33 @@ export const routes: Routes = [
           },
         ],
       },
+      { path: 'mail', redirectTo: '/integrations/mail' },
       {
-        path: 'mail',
-        title: 'Correo',
+        path: 'nexus',
         canActivate: [inStage('active', 'superadmin')],
-        loadComponent: () => import('./admin/mail').then((file) => file.Mail),
+        children: [
+          {
+            path: '',
+            title: 'Nexus',
+            loadComponent: () => import('./nexus/version-page').then((file) => file.VersionPage),
+          },
+          {
+            path: 'new',
+            title: 'Crear versión',
+            loadComponent: () => import('./nexus/create-page').then((file) => file.CreatePage),
+          },
+          {
+            path: 'versions',
+            title: 'Versiones',
+            loadComponent: () => import('./nexus/versions-page').then((file) => file.VersionsPage),
+          },
+          {
+            path: 'deployments/:id',
+            title: 'Nexus',
+            loadComponent: () =>
+              import('./nexus/deployment-page').then((file) => file.DeploymentPage),
+          },
+        ],
       },
       {
         path: 'audit',
@@ -332,6 +334,11 @@ export const routes: Routes = [
             path: '',
             title: 'Integraciones',
             loadComponent: () => import('./admin/integrations').then((file) => file.Integrations),
+          },
+          {
+            path: 'mail',
+            title: 'Correo',
+            loadComponent: () => import('./admin/mail').then((file) => file.Mail),
           },
           {
             path: 'telegram',

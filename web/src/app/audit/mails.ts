@@ -75,7 +75,7 @@ const periods: Period[] = ['month', 'today', 'week', 'quarter'];
             <span class="emblem accent"><nx-icon name="mail" [size]="32" /></span>
             <h2>Ningún correo todavía</h2>
             @if (settings.value() === null) {
-              <a class="button primary" routerLink="/mail">Configurar correo</a>
+              <a class="button primary" routerLink="/integrations/mail">Configurar correo</a>
             }
           </div>
         } @else {

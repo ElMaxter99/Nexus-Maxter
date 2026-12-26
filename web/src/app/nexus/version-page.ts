@@ -1,18 +1,19 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Api } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
-import { displayName, plural, relativeDay, relativeTime } from '../core/text';
+import { momentText, plural } from '../core/text';
 import { Toasts } from '../core/toasts';
 import { version as running } from '../core/version';
-import { Dot } from '../deploy/dot';
 import { Page } from '../shell/page';
-import { Badge } from '../ui/badge';
 import { Icon } from '../ui/icon';
 import { createLoader } from '../ui/loader';
-import { ConfirmVersion, databaseText, type VersionChange } from './confirm-version';
-import { changesOf, type NexusStatus, nexusProblem } from './nexus';
+import { ConfirmVersion, type VersionChange } from './confirm-version';
+import { changesOf, type NexusStatus, nexusProblem, rowsOf } from './nexus';
+
+const SHOWN = 4;
+
+import { VersionLine } from './version-line';
 import { VersionNotes } from './version-notes';
 
 const outcomes: Record<string, (version: string) => string> = {
@@ -23,188 +24,168 @@ const outcomes: Record<string, (version: string) => string> = {
 };
 
 @Component({
-  imports: [Badge, ConfirmVersion, Dot, Icon, NgTemplateOutlet, Page, RouterLink, VersionNotes],
+  imports: [ConfirmVersion, Icon, Page, RouterLink, VersionNotes, VersionLine],
   template: `
-    <nx-page heading="Versión de Nexus" [back]="{ path: '/account', label: 'Cuenta' }">
-      <div class="nexus-version">
-        @if (searching()) {
-          <div class="column">
-            <div class="card version-card-wide" role="status" aria-label="Buscando versiones">
-              <span class="skeleton heading"></span>
-              <span class="skeleton text"></span>
-              <span class="skeleton text short"></span>
-              <span class="skeleton text"></span>
-              <span class="skeleton control"></span>
-            </div>
-          </div>
-        } @else {
-          @let current = status.value();
-          <div class="column">
-            @switch (obstacle()) {
-              @case ('integration') {
-                <div class="card empty">
-                  <span class="emblem accent"><nx-icon name="git" [size]="32" /></span>
-                  <h2>Falta la GitHub App</h2>
-                  <a class="button primary" routerLink="/integrations/github">Configurar GitHub</a>
-                </div>
-              }
-              @case ('access') {
-                <div class="card empty">
-                  <span class="emblem accent"><nx-icon name="git" [size]="32" /></span>
-                  <h2>Sin acceso a {{ current?.repository }}</h2>
-                  <a class="button primary" [href]="current?.accessUrl" target="_blank" rel="noopener">
-                    <nx-icon name="external" [size]="18" />
-                    Dar acceso en GitHub
-                  </a>
-                </div>
-              }
-              @case ('unavailable') {
-                <div class="card empty" role="alert">
-                  <span class="emblem bad"><nx-icon name="warning" [size]="32" /></span>
-                  <h2>No se han podido buscar versiones</h2>
-                  <button class="button" type="button" (click)="search()">
-                    <nx-icon name="reload" [size]="18" />
-                    Reintentar
-                  </button>
-                </div>
-              }
-              @default {
-                @if (nothingNew()) {
-                  <ng-container [ngTemplateOutlet]="installed" />
-                }
-                @if (current?.available; as next) {
-                  <section class="card version-card-wide">
-                    @if (current!.official) {
-                      <h2>Sin desplegar</h2>
-                      <div class="version-line">
-                        <div class="lines">
-                          <strong class="made-version">{{ next.version }}</strong>
-                          <span class="label-sub">Creada {{ time(next.publishedAt) }}</span>
-                        </div>
-                        <button class="button primary" type="button" (click)="askToInstall()">
-                          <nx-icon name="rocket" [size]="18" />
-                          Desplegar
-                        </button>
-                      </div>
-                    } @else {
-                      <div>
-                        <div class="version-line">
-                          <h2 class="version-number">{{ next.version }}</h2>
-                          <nx-badge kind="new">Nueva</nx-badge>
-                        </div>
-                        <span class="muted">Publicada {{ day(next.publishedAt) }}</span>
-                      </div>
-                      <nx-version-notes [notes]="next.notes" />
-                    }
-                    <dl class="data" [class.divided]="!current!.official">
-                      <div>
-                        <dt>Base de datos</dt>
-                        <dd>{{ databaseText(next.migrations) }}</dd>
-                      </div>
-                      <div>
-                        <dt>Vuelta atrás</dt>
-                        <dd [class.danger-text]="!next.reversible">
-                          {{ next.reversible ? 'Disponible' : 'No disponible' }}
-                        </dd>
-                      </div>
-                    </dl>
-                    @if (!current!.official) {
-                      <button class="button primary main-action" type="button" (click)="askToInstall()">
-                        <nx-icon name="rocket" [size]="18" />
-                        Actualizar
-                      </button>
-                    }
-                  </section>
-                }
-                @if (current?.official) {
-                  <section class="card version-card-wide">
-                    <div class="version-line">
-                      <h2 class="lines">Sin versión</h2>
-                      @if (pending().length) {
-                        <span class="badge plain">
-                          {{ plural(pending().length, 'cambio', 'cambios') }}
-                        </span>
-                      }
-                    </div>
-                    @if (pending().length || !current!.unreleased) {
-                      <nx-version-notes [notes]="current!.unreleased" />
-                      <a class="button primary main-action" routerLink="/account/version/new">
-                        <nx-icon name="tag" [size]="18" />
-                        Crear versión
-                      </a>
-                    } @else {
-                      <ul class="checks">
-                        <li>
-                          <nx-dot status="passed" />
-                          <span class="lines">
-                            Todo está en {{ current!.available?.version ?? current!.version }}
-                          </span>
-                        </li>
-                      </ul>
-                      <button class="button main-action" type="button" disabled>
-                        <nx-icon name="tag" [size]="18" />
-                        Crear versión
-                      </button>
-                    }
-                  </section>
-                }
-              }
+    <nx-page heading="Nexus">
+      @if (canSearch()) {
+        <button action class="button wide-only" type="button" (click)="search()">
+          <nx-icon name="reload" [size]="18" />
+          Buscar versiones
+        </button>
+      }
+      @if (searching()) {
+        <div class="nexus-page" role="status" aria-label="Buscando versiones">
+          <div class="card version-steps">
+            @for (step of [1, 2, 3]; track step) {
+              <div class="stack tight">
+                <span class="skeleton text short"></span>
+                <span class="skeleton heading"></span>
+                <span class="skeleton text short"></span>
+              </div>
             }
           </div>
-        }
-        <div class="column">
-          @if (!nothingNew()) {
-            <ng-container [ngTemplateOutlet]="installed" />
-          }
-          @if (previous(); as before) {
-            <section class="card version-card-wide">
-              <h2>Anterior</h2>
-              <div class="version-line">
-                <div class="lines">
-                  <strong class="label-main">{{ before.version }}</strong>
-                  <span class="label-sub">{{ sentence(day(before.installedAt)) }}</span>
-                </div>
-                <button class="button" type="button" (click)="askToReturn()">
-                  <nx-icon name="retry" [size]="18" />
-                  Volver
+          <span class="skeleton half-block"></span>
+        </div>
+      } @else if (obstacle(); as problem) {
+        <div class="nexus-page narrow">
+          @switch (problem) {
+            @case ('integration') {
+              <div class="card empty">
+                <span class="emblem accent"><nx-icon name="git" [size]="32" /></span>
+                <h2>Falta la GitHub App</h2>
+                <a class="button primary" routerLink="/integrations/github">Configurar GitHub</a>
+              </div>
+            }
+            @case ('access') {
+              <div class="card empty">
+                <span class="emblem accent"><nx-icon name="git" [size]="32" /></span>
+                <h2>Sin acceso a {{ status.value()?.repository }}</h2>
+                <a
+                  class="button primary"
+                  [href]="status.value()?.accessUrl"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  <nx-icon name="external" [size]="18" />
+                  Dar acceso en GitHub
+                </a>
+              </div>
+            }
+            @default {
+              <div class="card empty" role="alert">
+                <span class="emblem bad"><nx-icon name="warning" [size]="32" /></span>
+                <h2>
+                  {{ status.failure() ? 'No se han podido buscar versiones' : 'GitHub no responde' }}
+                </h2>
+                <button class="button" type="button" (click)="search()">
+                  <nx-icon name="reload" [size]="18" />
+                  Reintentar
                 </button>
               </div>
+            }
+          }
+          <section class="card version-step">
+            <h2>Instalada</h2>
+            <strong class="version-number">{{ status.value()?.version ?? running }}</strong>
+          </section>
+        </div>
+      } @else if (status.value(); as current) {
+        <div class="nexus-page">
+          <ol class="card version-steps">
+            @if (current.official) {
+              <li class="version-step">
+                <div class="lines">
+                  <h2>Sin versión</h2>
+                  @if (pending().length) {
+                    <strong class="version-number">
+                      {{ plural(pending().length, 'cambio', 'cambios') }}
+                    </strong>
+                    <span class="label-sub">
+                      Desde {{ current.available?.version ?? current.version }}
+                    </span>
+                  } @else {
+                    <span class="nothing">{{ current.unreleased ? 'Nada' : 'Todo' }}</span>
+                  }
+                </div>
+                @if (pending().length || !current.unreleased) {
+                  <a class="button" [class.primary]="!current.available" routerLink="/nexus/new">
+                    <nx-icon name="tag" [size]="18" />
+                    Crear versión
+                  </a>
+                }
+              </li>
+            }
+            <li class="version-step">
+              <div class="lines">
+                <h2>{{ current.official ? 'Sin desplegar' : 'Nueva' }}</h2>
+                @if (current.available; as next) {
+                  <strong class="version-number">{{ next.version }}</strong>
+                  <span class="label-sub">
+                    {{ current.official ? 'Creada' : 'Publicada' }} {{ moment(next.publishedAt) }}
+                  </span>
+                } @else {
+                  <span class="nothing">Nada</span>
+                }
+              </div>
+              @if (current.available) {
+                <button class="button primary" type="button" (click)="askToInstall()">
+                  <nx-icon name="rocket" [size]="18" />
+                  {{ current.official ? 'Desplegar' : 'Actualizar' }}
+                </button>
+              }
+            </li>
+            <li class="version-step">
+              <div class="lines">
+                <h2>Instalada</h2>
+                <strong class="version-number">{{ current.version }}</strong>
+                @if (current.installedAt; as installedAt) {
+                  <span class="label-sub">Desde {{ moment(installedAt) }}</span>
+                }
+              </div>
+              @if (current.previous; as before) {
+                <button
+                  class="button"
+                  type="button"
+                  [attr.aria-label]="'Volver a ' + before.version"
+                  (click)="askToReturn()"
+                >
+                  <nx-icon name="retry" [size]="18" />
+                  <span>Volver&ngsp;<span class="wide-only">a {{ before.version }}</span></span>
+                </button>
+              }
+            </li>
+          </ol>
+          @if (news(); as changes) {
+            <section class="card version-card-wide">
+              <div class="column-head">
+                <h2>{{ current.official ? 'Cambios' : 'Novedades' }}</h2>
+                <span class="muted">{{ changes.count }}</span>
+              </div>
+              <nx-version-notes [notes]="changes.notes" />
             </section>
           }
-        </div>
-      </div>
-    </nx-page>
-    <ng-template #installed>
-          <section class="card version-card-wide">
-            <h2>Instalada</h2>
-            <div class="version-line">
-              <strong class="version-number">{{ status.value()?.version ?? running }}</strong>
-              @if (!searching() && installedBadge(); as text) {
-                <nx-badge kind="ok">{{ text }}</nx-badge>
-              }
-            </div>
-            @if (status.value()?.repository; as repository) {
-              <dl class="data">
-                @if (status.value()?.installedAt; as moment) {
-                  <div>
-                    <dt>Desde</dt>
-                    <dd>{{ sentence(time(moment)) }}</dd>
-                  </div>
+          @if (versions().length) {
+            <section class="card version-list">
+              <div class="column-head">
+                <h2>Versiones</h2>
+                <a class="button ghost" routerLink="/nexus/versions">Ver todas</a>
+              </div>
+              <ul class="rows">
+                @for (row of versions(); track row.version) {
+                  <li class="row"><nx-version-line [row]="row" /></li>
                 }
-                <div>
-                  <dt>Repositorio</dt>
-                  <dd>{{ repository }}</dd>
-                </div>
-              </dl>
-            }
-            @if (canSearch()) {
-              <button class="button wide" type="button" [disabled]="searching()" (click)="search()">
-                <nx-icon name="reload" [size]="18" />
-                Buscar versiones
-              </button>
-            }
-          </section>
-    </ng-template>
+              </ul>
+            </section>
+          }
+          @if (canSearch()) {
+            <button class="button wide phone-only" type="button" (click)="search()">
+              <nx-icon name="reload" [size]="18" />
+              Buscar versiones
+            </button>
+          }
+        </div>
+      }
+    </nx-page>
     @if (asking(); as change) {
       <nx-confirm-version
         [from]="status.value()!.version"
@@ -225,10 +206,7 @@ export class VersionPage {
 
   protected readonly running = running;
   protected readonly plural = plural;
-  protected readonly time = relativeTime;
-  protected readonly day = relativeDay;
-  protected readonly sentence = displayName;
-  protected readonly databaseText = databaseText;
+  protected readonly moment = momentText;
 
   protected readonly searching = signal(true);
   protected readonly launching = signal(false);
@@ -242,25 +220,19 @@ export class VersionPage {
     this.status.failure() ? 'unavailable' : this.status.value()?.obstacle,
   );
   protected readonly pending = computed(() => changesOf(this.status.value()?.unreleased ?? null));
-  protected readonly previous = computed(() => {
-    const { available = null, previous = null } = this.status.value() ?? {};
-    return this.searching() || available ? null : previous;
+  protected readonly news = computed(() => {
+    const { official, unreleased, available } = this.status.value() ?? {};
+    const notes = official ? unreleased : available?.notes;
+    const count = changesOf(notes ?? null).length;
+    return notes && count ? { notes, count } : undefined;
   });
-  protected readonly installedBadge = computed(() => {
+  protected readonly versions = computed(() => {
     const status = this.status.value();
-    if (!status || this.obstacle() || (!status.official && status.available)) return undefined;
-    if (status.official) return status.definitive ? 'Para todos' : undefined;
-    return 'Al día';
+    return status ? rowsOf(status).slice(0, SHOWN) : [];
   });
   protected readonly canSearch = computed(() => {
     const status = this.status.value();
-    return !!status && !status.official && !this.obstacle();
-  });
-  protected readonly nothingNew = computed(() => {
-    const status = this.status.value();
-    return (
-      !this.searching() && !!status && !status.official && !this.obstacle() && !status.available
-    );
+    return !this.searching() && !!status && !status.official && !this.obstacle();
   });
 
   constructor() {

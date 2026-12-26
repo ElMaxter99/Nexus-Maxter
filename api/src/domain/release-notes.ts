@@ -61,3 +61,36 @@ const fold = (text: string) =>
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase();
+
+export function describeNotes(notes: ReleaseNotes | null) {
+  const section = (title: string, found: Note[]) =>
+    found.length > 0
+      ? [
+          `## ${title}\n\n${found
+            .map(({ title, pullRequest }) => `- ${title}${pullRequest ? ` (#${pullRequest})` : ''}`)
+            .join('\n')}`,
+        ]
+      : [];
+  return notes
+    ? [...section('Funciones', notes.features), ...section('Arreglos', notes.fixes)].join('\n\n')
+    : '';
+}
+
+/** Reads back what `describeNotes` wrote, or nothing when somebody else wrote it. */
+export function readNotes(text: string): ReleaseNotes | null {
+  const notes: ReleaseNotes = { features: [], fixes: [], others: [], truncated: false };
+  let section: Note[] | undefined;
+  for (const line of text.split('\n').map((line) => line.trim())) {
+    if (line.startsWith('## ')) {
+      section = { Funciones: notes.features, Arreglos: notes.fixes }[line.slice(3)];
+    } else if (section && line.startsWith('- ')) {
+      const pullRequest = SQUASHED.exec(line)?.[1];
+      section.push({
+        title: line.slice(2).replace(SQUASHED, ''),
+        pullRequest: pullRequest ? Number(pullRequest) : null,
+        commit: '',
+      });
+    }
+  }
+  return notes.features.length + notes.fixes.length > 0 ? notes : null;
+}

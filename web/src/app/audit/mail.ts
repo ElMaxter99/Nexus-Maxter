@@ -31,7 +31,7 @@ const fixedInSettings: (Reason | null)[] = ['credentials', 'sender', 'encryption
       <ng-container action>
         @if (canRetry()) {
           @if (needsSettings()) {
-            <a class="button wide-only" routerLink="/mail">Revisar correo</a>
+            <a class="button wide-only" routerLink="/integrations/mail">Revisar correo</a>
           }
           <button
             nxSubmit
@@ -49,7 +49,7 @@ const fixedInSettings: (Reason | null)[] = ['credentials', 'sender', 'encryption
       <ng-container foot>
         @if (canRetry()) {
           @if (needsSettings()) {
-            <a class="button phone-only" routerLink="/mail">Revisar correo</a>
+            <a class="button phone-only" routerLink="/integrations/mail">Revisar correo</a>
           }
           <button
             nxSubmit

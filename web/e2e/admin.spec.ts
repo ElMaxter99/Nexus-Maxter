@@ -63,8 +63,13 @@ test('does not let superadmins manage themselves', async ({ nexus, page }) => {
 });
 
 test('configures the mail', async ({ nexus, page }) => {
-  await page.route('**/api/admin/mail', (route) => route.fulfill({ json: null }), { times: 1 });
-  await page.getByRole('link', { name: 'Correo', exact: true }).click();
+  await page.route('**/api/admin/mail', (route) => route.fulfill({ json: null }), { times: 2 });
+  await page.getByRole('link', { name: 'Integraciones', exact: true }).click();
+  const mail = page.getByRole('main').getByRole('link', { name: /Correo/ });
+  await expect(mail).toContainText('Pendiente');
+  await nexus.expectAccessible();
+  await mail.click();
+  await expect(page).toHaveURL('/integrations/mail');
   await expect(page.getByText('Sin correo no hay códigos ni avisos')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Guardar' })).toBeDisabled();
   await nexus.expectAccessible();

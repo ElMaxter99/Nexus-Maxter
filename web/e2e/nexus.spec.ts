@@ -29,14 +29,10 @@ test('updates Nexus to the last version', async ({ nexus, page }) => {
     'POST /deployments': { id: '9' },
     'GET /deployments/9': deployment(2),
   });
-  await page.goto('/account');
-  await nexus.expectAccessible();
-  await page
-    .getByRole('main')
-    .getByRole('link', { name: /Versión/ })
-    .filter({ visible: true })
-    .click();
-  await expect(page.getByRole('heading', { name: 'v1.1.0' })).toBeVisible();
+  await page.goto('/account/version');
+  await expect(page).toHaveURL('/nexus');
+  await expect(page.getByRole('img', { name: 'Versión nueva' })).toBeVisible();
+  await expect(page.getByText('v1.1.0', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Entrar con QR desde el móvil')).toBeVisible();
   await nexus.expectAccessible();
 
@@ -46,7 +42,7 @@ test('updates Nexus to the last version', async ({ nexus, page }) => {
   await nexus.expectAccessible();
   await dialog.getByRole('button', { name: 'Actualizar' }).click();
 
-  await expect(page).toHaveURL('/account/version/deployments/9');
+  await expect(page).toHaveURL('/nexus/deployments/9');
   await expect(page.getByText('Paso 3 de 5')).toBeVisible();
   await nexus.expectAccessible();
   expect(api.requests).toContainEqual({
@@ -57,8 +53,8 @@ test('updates Nexus to the last version', async ({ nexus, page }) => {
   api.answer('GET /', { ...upToDate, version: 'v1.1.0' });
   api.answer('GET /deployments/9', deployment(5, { status: 'succeeded' }));
   await expect(page.getByText('Nexus actualizado a v1.1.0')).toBeVisible();
-  await expect(page).toHaveURL('/account/version');
-  await expect(page.getByText('Al día')).toBeVisible();
+  await expect(page).toHaveURL('/nexus');
+  await expect(page.getByText('Nada', { exact: true })).toBeVisible();
   await nexus.expectAccessible();
 });
 
@@ -72,8 +68,8 @@ test('goes back to the previous version', async ({ nexus, page }) => {
       from: 'v1.0.0',
     }),
   });
-  await page.goto('/account/version');
-  await page.getByRole('button', { name: 'Volver', exact: true }).click();
+  await page.goto('/nexus');
+  await page.getByRole('button', { name: 'Volver a v0.9.0' }).click();
   const dialog = page.getByRole('dialog', { name: '¿Volver a v0.9.0?' });
   await expect(dialog).toContainText('Se quita');
   await expect(dialog).toContainText('No cambia');
@@ -93,7 +89,7 @@ test('says why it has not been updated', async ({ nexus, page }) => {
     'GET /': outdated,
     'GET /deployments/9': deployment(0, { status: 'failed', reason: 'token', phases: phases(0) }),
   });
-  await page.goto('/account/version/deployments/9');
+  await page.goto('/nexus/deployments/9');
   await expect(page.getByRole('alert')).toContainText('No se ha actualizado');
   await expect(page.getByText('npm run setup:token')).toBeVisible();
   await nexus.expectAccessible();
@@ -109,7 +105,7 @@ test('says why it has not been updated', async ({ nexus, page }) => {
   await nexus.expectAccessible();
   await page.getByRole('link', { name: 'Reintentar' }).click();
   await expect(page.getByRole('dialog', { name: '¿Actualizar a v1.1.0?' })).toBeVisible();
-  await expect(page).toHaveURL('/account/version');
+  await expect(page).toHaveURL('/nexus');
 });
 
 test('tells what it needs to find versions', async ({ nexus, page }) => {
@@ -117,7 +113,7 @@ test('tells what it needs to find versions', async ({ nexus, page }) => {
   const api = await NexusApi.start(page, {
     'GET /': { ...without, obstacle: 'access', accessUrl: 'https://github.com/apps/nexus' },
   });
-  await page.goto('/account/version');
+  await page.goto('/nexus');
   await expect(page.getByRole('heading', { name: 'Sin acceso a lucia/nexus' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Dar acceso en GitHub' })).toHaveAttribute(
     'href',
@@ -135,7 +131,7 @@ test('tells what it needs to find versions', async ({ nexus, page }) => {
   await nexus.expectAccessible();
   api.answer('GET /', upToDate);
   await page.getByRole('button', { name: 'Reintentar' }).click();
-  await expect(page.getByText('Al día')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Volver a v0.9.0' })).toBeVisible();
 });
 
 test('warns when there is no way back', async ({ page }) => {
@@ -145,7 +141,7 @@ test('warns when there is no way back', async ({ page }) => {
       available: { ...outdated.available, version: 'v2.0.0', reversible: false },
     },
   });
-  await page.goto('/account/version');
+  await page.goto('/nexus');
   await page.getByRole('button', { name: 'Actualizar' }).click();
   await expect(page.getByRole('dialog')).toContainText('No disponible');
 });
@@ -158,9 +154,8 @@ test('creates a version and deploys it later', async ({ nexus, page }) => {
     'POST /deployments': { id: '9' },
     'GET /deployments/9': deployment(1),
   });
-  await page.goto('/account/version');
-  await expect(page.getByText('3 cambios')).toBeVisible();
-  await expect(page.getByText('Para todos')).toBeVisible();
+  await page.goto('/nexus');
+  await expect(page.getByText('3 cambios').first()).toBeVisible();
   await nexus.expectAccessible();
   await page.getByRole('link', { name: 'Crear versión' }).click();
   await expect(page.getByRole('radio', { name: 'Novedad v1.1.0' })).toBeChecked();
@@ -169,8 +164,9 @@ test('creates a version and deploys it later', async ({ nexus, page }) => {
 
   api.answer('GET /', created);
   await page.getByRole('button', { name: 'Solo crear' }).click();
-  await expect(page.getByText('v1.1.0 creada')).toBeVisible();
-  await expect(page.getByText('Todo está en v1.1.0')).toBeVisible();
+  await expect(page.getByText('v1.1.0 creada', { exact: true })).toBeVisible();
+  await expect(page.getByText('Sin desplegar').first()).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Crear versión' })).toHaveCount(0);
   await nexus.expectAccessible();
   expect(api.requests).toContainEqual({
     route: 'POST /versions',
@@ -190,7 +186,7 @@ test('creates a version and deploys it at once', async ({ nexus, page }) => {
     'POST /deployments': { id: '9' },
     'GET /deployments/9': deployment(1, { version: 'v2.0.0' }),
   });
-  await page.goto('/account/version/new');
+  await page.goto('/nexus/new');
   await page.getByRole('radio', { name: 'Grande v2.0.0' }).check();
   await page.getByRole('button', { name: 'Crear y desplegar' }).click();
   const dialog = page.getByRole('dialog', { name: '¿Crear y desplegar v2.0.0?' });
@@ -214,7 +210,7 @@ test('does not create a version that fails a check', async ({ nexus, page }) => 
     },
     'POST /versions': failure('repositoryChanged', {}, 409),
   });
-  await page.goto('/account/version/new');
+  await page.goto('/nexus/new');
   await expect(page.getByText('La CI ha fallado')).toBeVisible();
   await expect(page.getByRole('radio', { name: 'Grande v2.0.0' })).toBeChecked();
   await expect(page.getByText('Base de datos: quita datos')).toBeVisible();
@@ -230,4 +226,25 @@ test('does not create a version that fails a check', async ({ nexus, page }) => 
   await nexus.expectAccessible();
   await page.getByRole('button', { name: 'Volver a comprobar' }).click();
   await expect(page.getByRole('button', { name: 'Solo crear' })).toBeEnabled();
+});
+
+test('lists the published versions with their changes', async ({ nexus, page }) => {
+  const api = await NexusApi.start(page, { 'GET /': created });
+  await page.goto('/nexus');
+  const list = page.locator('.version-list');
+  await expect(list.getByRole('listitem')).toHaveCount(3);
+  await expect(list.getByRole('listitem').first()).toContainText('Sin desplegar');
+  await expect(list.getByRole('listitem').nth(1)).toContainText('Instalada');
+
+  await page.getByRole('link', { name: 'Ver todas' }).click();
+  await expect(page).toHaveURL('/nexus/versions');
+  await expect(page.getByText('Entrar con QR desde el móvil').first()).toBeVisible();
+  await nexus.expectAccessible();
+
+  api.answer('GET /', { ...official, obstacle: 'unavailable', versions: [] });
+  await page.reload();
+  await expect(page.getByText('No se han podido cargar')).toBeVisible();
+  api.answer('GET /', created);
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'v0.9.0' })).toBeVisible();
 });

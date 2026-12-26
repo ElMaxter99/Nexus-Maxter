@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { nextVersions, onlyAdds } from '../domain/nexus-versions';
-import type { Note, ReleaseNotes } from '../domain/release-notes';
+import { describeNotes, type ReleaseNotes } from '../domain/release-notes';
 import { Problem } from '../http/problem';
 import type { ChecksState } from '../operations/github';
 import { branchHead, readPackage, request } from '../providers/github';
@@ -108,20 +108,6 @@ async function publish(token: string, release: string) {
     if (response.ok) return;
     if (attempt === PUBLISH_ATTEMPTS) throw rejection(response);
   }
-}
-
-export function describeNotes(notes: ReleaseNotes | null) {
-  const section = (title: string, found: Note[]) =>
-    found.length > 0
-      ? [
-          `## ${title}\n\n${found
-            .map(({ title, pullRequest }) => `- ${title}${pullRequest ? ` (#${pullRequest})` : ''}`)
-            .join('\n')}`,
-        ]
-      : [];
-  return notes
-    ? [...section('Funciones', notes.features), ...section('Arreglos', notes.fixes)].join('\n\n')
-    : '';
 }
 
 async function officialToken(services: Services, contents: 'read' | 'write') {

@@ -36,8 +36,8 @@ const destinations: Record<'user' | 'superadmin', Destination[]> = {
   superadmin: [
     { path: '/users', label: 'Usuarios', icon: 'users' },
     { path: '/integrations', label: 'Integraciones', icon: 'external' },
-    { path: '/mail', label: 'Correo', icon: 'mail' },
     { path: '/audit', label: 'Auditoría', icon: 'audit' },
+    { path: '/nexus', label: 'Nexus', icon: 'soldier' },
     { path: '/account', label: 'Cuenta', icon: 'user' },
   ],
 };
@@ -52,7 +52,7 @@ const destinations: Record<'user' | 'superadmin', Destination[]> = {
           <a [routerLink]="destination.path" [attr.aria-current]="isCurrent(destination) ? 'page' : null">
             <span class="nav-icon">
               <nx-icon [name]="destination.icon" [size]="21" />
-              @if (destination.path === '/account' && newVersion.found()) {
+              @if (destination.path === '/nexus' && newVersion.found()) {
                 <span class="nav-mark" role="img" aria-label="Versión nueva"></span>
               }
             </span>
