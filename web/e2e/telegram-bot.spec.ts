@@ -86,8 +86,7 @@ test('changes the profile of the bot', async ({ nexus, page }) => {
   await photo.setInputFiles({ name: 'a.gif', mimeType: 'image/gif', buffer: Buffer.from('gif') });
   await expect(page.getByText('La foto debe ser JPG, PNG o WebP')).toBeVisible();
   await nexus.expectAccessible();
-  const png = await page.screenshot();
-  await photo.setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png });
+  await photo.setInputFiles('public/icons/apple-touch-icon.png');
   await expect(page.getByText('La foto debe ser JPG, PNG o WebP')).toBeHidden();
   await expect(page.getByAltText('Foto del bot').first()).toHaveAttribute(
     'src',
