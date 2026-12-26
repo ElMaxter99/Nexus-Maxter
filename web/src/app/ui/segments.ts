@@ -1,10 +1,14 @@
-import { Component, input, model } from '@angular/core';
+import { booleanAttribute, Component, input, model } from '@angular/core';
 
 let created = 0;
 
 @Component({
   selector: 'nx-segments',
+  host: { '[class.titled]': 'titled()' },
   template: `
+    @if (titled()) {
+      <span class="label" aria-hidden="true">{{ label() }}</span>
+    }
     <fieldset class="segments" [attr.aria-label]="label()" [disabled]="disabled()">
       @for (option of options(); track option.value) {
         <label class="segment" [class.detailed]="option.detail">
@@ -30,4 +34,5 @@ export class Segments<Value extends string> {
   readonly options = input.required<readonly { value: Value; label: string; detail?: string }[]>();
   readonly value = model.required<Value>();
   readonly disabled = input(false);
+  readonly titled = input(false, { transform: booleanAttribute });
 }

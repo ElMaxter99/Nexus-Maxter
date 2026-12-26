@@ -91,6 +91,7 @@ const DAY = 86_400_000;
                 }
                 @if (actionOptions().length > 1) {
                   <nx-segments
+                    titled
                     label="Qué"
                     [options]="actionOptions()"
                     [value]="action()"
@@ -100,6 +101,7 @@ const DAY = 86_400_000;
                 }
                 @if (creates()) {
                   <nx-segments
+                    titled
                     label="Versión"
                     [options]="levels"
                     [(value)]="level"
