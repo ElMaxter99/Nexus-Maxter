@@ -19,17 +19,17 @@ import { roleNames } from './role-names';
         [attr.aria-expanded]="chrome.choosingAccount()"
         (click)="chrome.choosingAccount.set(true)"
       >
-        <nx-avatar [account]="account" [size]="36" />
+        <nx-avatar [account]="account" [size]="named() ? 36 : 34" />
         <span class="visually-hidden">Cambiar de cuenta, ahora </span>
         @if (named()) {
           <span class="lines">
             <span class="label-main">{{ displayName(account.username) }}</span>
             <span class="label-sub">{{ roleNames[account.role] }}</span>
           </span>
-          <nx-icon name="sort" [size]="18" />
         } @else {
           <span class="visually-hidden">{{ displayName(account.username) }}</span>
         }
+        <nx-icon name="sort" [size]="18" [weight]="named() ? 1.75 : 2" />
       </button>
     }
   `,

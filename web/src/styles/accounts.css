@@ -28,38 +28,34 @@
 }
 
 .account-button {
-  width: 44px;
   height: 44px;
-  margin-right: -4px;
-  padding: 0;
+  padding: 0 8px 0 4px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
+  gap: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 22px;
+  background: var(--surface);
   color: var(--text);
+  transition: background-color var(--fast);
 }
 
 .account-button.named {
   width: 100%;
   height: auto;
   min-height: 56px;
-  margin: 0;
   padding: 6px 12px 6px 10px;
   gap: 12px;
   border: 1px solid var(--border);
   border-radius: 12px;
-  background: var(--surface);
   text-align: left;
-  transition: background-color var(--fast);
 }
 
-.account-button.named:is(:hover, [aria-expanded="true"]) {
+.account-button:is(:hover, [aria-expanded="true"]) {
   background: var(--sunken);
 }
 
-.account-button nx-icon {
+.account-button.named nx-icon {
   color: var(--text-muted);
 }
 
@@ -68,7 +64,6 @@
 }
 
 .sheet-head {
-  padding: 0 4px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -79,48 +74,70 @@
   color: var(--text-muted);
 }
 
-.accounts {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+nx-account-list {
+  display: contents;
+}
+
+.accounts > li + li {
+  border-top: 1px solid var(--border);
 }
 
 .account {
   width: 100%;
-  min-height: 64px;
-  padding: 8px 12px;
+  min-height: 66px;
+  padding: 0;
   display: flex;
   align-items: center;
   gap: 12px;
   border: 0;
-  border-radius: 12px;
   background: transparent;
   color: var(--text);
   text-align: left;
-  transition: background-color var(--fast);
 }
 
-button.account:not(:disabled):hover,
-.account.chosen {
+.account > nx-icon {
+  color: var(--accent);
+}
+
+.account .button.ghost {
+  margin-right: -12px;
+  padding: 0 12px;
+}
+
+.account-action {
+  min-height: 36px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 600;
+  transition:
+    background-color var(--fast),
+    filter var(--fast);
+}
+
+.account-action.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.account:hover:not(:disabled) .account-action:not(.primary) {
   background: var(--sunken);
 }
 
-.account:disabled {
-  opacity: 0.55;
+.account:hover:not(:disabled) .account-action.primary {
+  filter: brightness(1.08);
 }
 
-.account[aria-current] {
-  background: var(--accent-soft);
-}
-
-.account[aria-current] .avatar:not(.admin) {
-  background: var(--surface);
-}
-
-.account nx-icon,
-.account .enter {
-  color: var(--accent);
-  font-weight: 600;
+.account:disabled .account-action {
+  border-color: var(--border);
+  background: var(--sunken);
+  color: var(--text-muted);
 }
 
 .account .skeleton.name {
@@ -129,9 +146,16 @@ button.account:not(:disabled):hover,
 }
 
 .account .skeleton.detail {
-  width: 65%;
+  width: 60%;
   height: 11px;
   margin-top: 8px;
+}
+
+.account .skeleton.action {
+  width: 84px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px;
 }
 
 .label-sub.overdue {
@@ -140,8 +164,8 @@ button.account:not(:disabled):hover,
 }
 
 .dialog.floating {
-  padding: 22px 16px calc(28px + env(safe-area-inset-bottom));
-  gap: 14px;
+  padding: 22px 20px calc(28px + env(safe-area-inset-bottom));
+  gap: 12px;
 }
 
 .other-account h1 {
@@ -201,15 +225,15 @@ button.account:not(:disabled):hover,
   }
 
   .dialog.floating {
-    width: 320px;
+    width: 340px;
     margin: 0;
-    padding: 12px;
+    padding: 6px 14px 14px;
     position: fixed;
     top: auto;
     right: auto;
     bottom: 92px;
     left: 14px;
-    gap: 10px;
+    gap: 8px;
     border: 1px solid var(--border);
     border-radius: 14px;
   }
@@ -234,4 +258,30 @@ button.account:not(:disabled):hover,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .page-header .button.ghost {
+    padding: 0 6px;
+  }
+
+  .page-header nx-account-button {
+    margin-left: 4px;
+  }
+}
+
+@media (max-width: 374px) {
+  .page-header:not(.with-back) h1 {
+    font-size: 22px;
+  }
+}
+
+@media (max-width: 340px) {
+  .page-header .account-button nx-icon {
+    display: none;
+  }
+
+  .page-header .account-button {
+    padding-right: 4px;
+  }
 }

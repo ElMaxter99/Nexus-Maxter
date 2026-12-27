@@ -19,7 +19,7 @@ async function people(nexus: Nexus): Promise<{ user: Person; admin: Person }> {
 }
 
 const chooser = (page: Page) => page.getByRole('button', { name: /^Cambiar de cuenta/ });
-const sheet = (page: Page) => page.getByRole('dialog', { name: 'Cuentas' });
+const sheet = (page: Page) => page.getByRole('dialog', { name: 'Cambiar de cuenta' });
 const toast = (page: Page, text: string) => page.getByText(text, { exact: true });
 
 /** The authenticator code of a moment is only valid once, so entering again takes a recovery one. */
@@ -155,15 +155,43 @@ test('opens a link of the other account', async ({ nexus, page }) => {
   await expect(toast(page, `Estás en ${user.name}`)).toBeVisible();
 });
 
+test('changes from the list in the account page', async ({ nexus, page }) => {
+  const { user, admin } = await openBoth(nexus);
+  await page.goto('/account');
+  const row = (name: string) => page.getByRole('main').getByRole('button', { name });
+  await expect(row(user.name)).toContainText('Cambiar');
+  await nexus.expectAccessible();
+  await row(user.name).click();
+  await expect(toast(page, `Estás en ${user.name}`)).toBeVisible();
+
+  await page.goto('/account');
+  await page.route('**/auth/accounts/switch', (route) => route.fulfill({ status: 500, body: '' }));
+  await row(admin.name).click();
+  await expect(page.getByText('No se ha podido cambiar')).toBeVisible();
+  await nexus.expectAccessible();
+  await page.unroute('**/auth/accounts/switch');
+  await row(admin.name).click();
+  await expect(toast(page, `Estás en ${admin.name}`)).toBeVisible();
+});
+
 test('removes an account from the device', async ({ nexus, page }) => {
   const { user } = await openBoth(nexus);
   await page.goto('/account');
-  await expect(page.getByRole('heading', { name: 'Cuentas en este dispositivo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Cambiar de cuenta' })).toBeVisible();
+  const remove = page.getByRole('button', { name: `Quitar ${user.name}` });
+  await expect(remove).toHaveCount(0);
+  await page.getByRole('button', { name: 'Editar las cuentas' }).click();
+  await expect(page.getByRole('heading', { name: 'Quitar cuentas' })).toBeVisible();
   await nexus.expectAccessible();
-  await page.getByRole('button', { name: `Quitar ${user.name}` }).click();
+  await page.getByRole('button', { name: /^Listo/ }).click();
+  await expect(remove).toHaveCount(0);
+  await page.getByRole('button', { name: 'Editar las cuentas' }).click();
+  await remove.click();
   await nexus.expectAccessible();
   await page.getByRole('dialog').getByRole('button', { name: 'Quitar', exact: true }).click();
   await expect(toast(page, `${user.name} quitada`)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Cuentas en este dispositivo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Editar las cuentas' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Salir' }).click();
   await expect(page).toHaveURL(/\/login$/);
 });
