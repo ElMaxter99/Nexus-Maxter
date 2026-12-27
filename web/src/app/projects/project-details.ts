@@ -21,6 +21,8 @@ export type State =
 
 export type Approval = { id: string; version: string | null; commit: string | null };
 
+export type FailingProvider = 'github' | 'vercel' | 'render' | 'npm';
+
 export type ComponentSummary = {
   id: string;
   name: string;
@@ -28,6 +30,7 @@ export type ComponentSummary = {
   state: State;
   approval: Approval | null;
   checkFailure: string | null;
+  failingProvider?: FailingProvider | null;
 };
 
 export type ProjectSummary = {
@@ -54,6 +57,7 @@ export type Environment = {
   lastStatus: DeploymentStatus | null;
   checkedAt: string | null;
   checkFailure: string | null;
+  failingProvider?: FailingProvider | null;
 };
 
 export type ComponentDetails = {

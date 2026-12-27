@@ -3,7 +3,8 @@ import { RouterLink } from '@angular/router';
 import { Api } from '../core/api';
 import { plural, problemText } from '../core/text';
 import { CheckFailures } from '../projects/check-failures';
-import { type ComponentDetails, hasFailedCheck, stateBadge } from '../projects/project-details';
+import { failedChecks } from '../projects/failed-checks';
+import { type ComponentDetails, stateBadge } from '../projects/project-details';
 import { isStale, Refresher } from '../projects/refresher';
 import { Page } from '../shell/page';
 import { Badge } from '../ui/badge';
@@ -31,9 +32,9 @@ const filters = [
         @if (rows().length) {
           @if (failing().length) {
             <nx-check-failures
-              [targets]="['npm']"
+              [checks]="failing()"
               [busy]="checking()"
-              (retry)="refresh(failing())"
+              (retry)="refresh($event)"
             />
           } @else if (unpublished().length) {
             <nx-note kind="wait" icon="warning">{{ aheadText() }}</nx-note>
@@ -144,9 +145,7 @@ export class Libraries {
   });
   protected readonly failureText = computed(() => problemText(this.libraries.failure()));
   protected readonly checking = computed(() => this.refresher.pending().size > 0);
-  protected readonly failing = computed(() =>
-    (this.libraries.value() ?? []).filter(hasFailedCheck).map(({ id }) => id),
-  );
+  protected readonly failing = computed(() => failedChecks(this.libraries.value() ?? []));
   protected readonly rows = computed(() =>
     (this.libraries.value() ?? []).map((library) => {
       const { published, repository } = libraryVersions(library);

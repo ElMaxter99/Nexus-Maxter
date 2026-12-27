@@ -17,6 +17,7 @@ import { type Observation, observeRender, observeVercel, observeWorkflows } from
 
 type Component = NonNullable<Awaited<ReturnType<typeof findComponent>>>;
 type EnvironmentName = EnvironmentKey['environment'];
+type Provider = NonNullable<(typeof environments.$inferSelect)['failingProvider']>;
 type Changes = Partial<typeof environments.$inferInsert>;
 
 export async function refreshComponent(services: Services, userId: string, componentId: string) {
@@ -26,11 +27,30 @@ export async function refreshComponent(services: Services, userId: string, compo
   await services.database.update(environments).set({ attemptedAt: services.now() }).where(own);
   try {
     if (component.target === 'npm') await refreshLibrary(services, component);
-    else await refreshDeployments(services, component);
+    else await asking('github', () => refreshDeployments(services, component));
+  } catch (error) {
+    if (!(error instanceof CheckFailure)) throw error;
+    const { reason: checkFailure, provider: failingProvider } = error;
+    await services.database.update(environments).set({ checkFailure, failingProvider }).where(own);
+  }
+}
+
+class CheckFailure extends Error {
+  constructor(
+    readonly provider: Provider,
+    readonly reason: string,
+  ) {
+    super(`${provider}: ${reason}`);
+  }
+}
+
+/** Remembers who failed: checking a library asks npm first and GitHub afterwards. */
+async function asking<Answer>(provider: Provider, work: () => Promise<Answer>): Promise<Answer> {
+  try {
+    return await work();
   } catch (error) {
     if (!(error instanceof Problem)) throw error;
-    const checkFailure = error.details.reason ?? error.code;
-    await services.database.update(environments).set({ checkFailure }).where(own);
+    throw new CheckFailure(provider, error.details.reason ?? error.code);
   }
 }
 
@@ -91,18 +111,30 @@ async function observe(
   token: string,
 ): Promise<Map<EnvironmentName, Observation>> {
   if (target === 'vercel') {
-    return observeVercel(await vercelAccess(services, userId), externalId ?? '', environments);
+    return asking('vercel', async () =>
+      observeVercel(await vercelAccess(services, userId), externalId ?? '', environments),
+    );
   }
   if (target === 'render') {
-    const access = await renderAccess(services, userId);
-    return new Map([['pro', await observeRender(access.token, externalId ?? '')]]);
+    return asking('render', async () => {
+      const access = await renderAccess(services, userId);
+      return new Map([['pro', await observeRender(access.token, externalId ?? '')]]);
+    });
   }
   return observeWorkflows(token, repository, environments);
 }
 
 async function refreshLibrary(services: Services, component: Component) {
-  const { userId, id: componentId, externalId } = component;
-  const published = await readLatest(externalId ?? '');
+  const published = await asking('npm', () => readLatest(component.externalId ?? ''));
+  await asking('github', () => compareLibrary(services, component, published));
+}
+
+async function compareLibrary(
+  services: Services,
+  component: Component,
+  published: Awaited<ReturnType<typeof readLatest>>,
+) {
+  const { userId, id: componentId } = component;
   const repository = published.repository ?? component.repository;
   if (!repository) throw new Problem('providerRejected', { reason: 'repository' });
   if (!component.repository) {
@@ -144,7 +176,7 @@ async function save(
 ) {
   await database
     .update(environments)
-    .set({ ...changes, checkedAt: now(), checkFailure: null })
+    .set({ ...changes, checkedAt: now(), checkFailure: null, failingProvider: null })
     .where(
       and(
         eq(environments.userId, userId),
