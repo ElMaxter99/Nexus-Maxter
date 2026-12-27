@@ -14,10 +14,18 @@ import { Note } from '../ui/note';
 import { VersionChoice, type VersionOption } from '../ui/version-choice';
 import { ConfirmVersion, databaseText, type VersionChange } from './confirm-version';
 import { DeploymentCard } from './deployment-card';
-import { type Increment, type NextVersion, nexusProblem, type Phase, waitingPhases } from './nexus';
+import {
+  type CreatedVersion,
+  type Increment,
+  type NextVersion,
+  nexusProblem,
+  type Phase,
+  waitingPhases,
+} from './nexus';
 import { VersionNotes } from './version-notes';
 
 const RECHECK_EVERY = 10_000;
+const LONGEST_CREATION = 45_000;
 const REPOSITORY = 'https://github.com/ElMaxter99/Nexus-Maxter';
 
 const labels: Record<Increment, string> = {
@@ -214,24 +222,25 @@ export class CreatePage {
   }
 
   protected async create() {
-    const version = await this.make('only');
-    if (version) await this.show(version);
+    const made = await this.make('only');
+    if (made) await this.show(made.version);
   }
 
   protected async createAndDeploy() {
     this.confirming.set(false);
-    const version = await this.make('both');
-    if (!version) return;
-    try {
-      const started = await this.api.post<{ id: string }>('/admin/nexus/deployments', { version });
-      await this.router.navigate(['/nexus/deployments', started.id], {
+    const made = await this.make('both');
+    if (!made) return;
+    const { version, deployment, problem } = made;
+    if (deployment) {
+      await this.router.navigate(['/nexus/deployments', deployment.id], {
         queryParams: { created: true },
         replaceUrl: true,
       });
-    } catch (error) {
-      await this.show(version);
-      this.toasts.show(`${version} creada, sin desplegar. ${nexusProblem(error)}`, 'bad');
+      return;
     }
+    const error = problem && new ApiProblem(problem.code, problem.details);
+    await this.show(version);
+    this.toasts.show(`${version} creada, sin desplegar. ${nexusProblem(error)}`, 'bad');
   }
 
   private async make(kind: 'only' | 'both') {
@@ -239,10 +248,14 @@ export class CreatePage {
     const version = this.version();
     this.creating.set(kind);
     try {
-      const made = await this.confirmation.guard(() =>
-        this.api.post('/admin/nexus/versions', { version, commit }),
+      const made = await this.confirmation.launch((identity) =>
+        this.api.post<CreatedVersion>(
+          '/admin/nexus/versions',
+          { version, commit, deploy: kind === 'both' },
+          { identity, timeout: LONGEST_CREATION },
+        ),
       );
-      if (made !== cancelled) return version;
+      if (made !== cancelled) return made;
     } catch (error) {
       if (error instanceof ApiProblem && error.code === 'repositoryChanged') this.moved.set(true);
       else {

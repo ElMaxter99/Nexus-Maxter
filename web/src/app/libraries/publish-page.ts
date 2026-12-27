@@ -229,11 +229,15 @@ export class PublishPage {
     if (!this.confirmed()) return;
     this.launching.set(true);
     try {
-      const started = await this.confirmation.guard(() =>
-        this.api.post<{ operationId: string }>(`${this.path()}/deployments`, {
-          environment: 'pro',
-          confirmation: this.version(),
-        }),
+      const started = await this.confirmation.launch((identity) =>
+        this.api.post<{ operationId: string }>(
+          `${this.path()}/deployments`,
+          {
+            environment: 'pro',
+            confirmation: this.version(),
+          },
+          { identity },
+        ),
       );
       if (started !== cancelled) await this.follow(started.operationId);
     } catch (error) {

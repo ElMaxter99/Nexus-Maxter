@@ -364,11 +364,15 @@ export class NewVersion {
     if (!version || !this.confirmed()) return;
     this.creating.set(true);
     try {
-      const answer = await this.confirmation.guard(() =>
-        this.api.post(`/versions/${version.id}/create`, {
-          confirmation: 'PRO',
-          deployPre: version.canDeployPre && this.deployPre(),
-        }),
+      const answer = await this.confirmation.launch((identity) =>
+        this.api.post(
+          `/versions/${version.id}/create`,
+          {
+            confirmation: 'PRO',
+            deployPre: version.canDeployPre && this.deployPre(),
+          },
+          { identity },
+        ),
       );
       if (answer !== cancelled) await this.follow(version.id);
     } catch (error) {

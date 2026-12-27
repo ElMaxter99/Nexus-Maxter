@@ -9,7 +9,7 @@ import {
   untracked,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api, ApiProblem } from '../core/api';
+import { Api, ApiProblem, type Identity } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { SessionStore } from '../core/session';
 import { Toasts } from '../core/toasts';
@@ -512,28 +512,36 @@ export class OperationPage {
   }
 
   private approve() {
-    return this.act('approve', async () => {
-      await this.api.post(`/operations/${this.id()}/approve`, { confirmation: 'PRO' });
+    return this.act('approve', async (identity) => {
+      await this.api.post(
+        `/operations/${this.id()}/approve`,
+        { confirmation: 'PRO' },
+        { identity },
+      );
       this.picked.set(undefined);
       await this.operation.load();
     });
   }
 
   private retry() {
-    return this.act('retry', async () => {
+    return this.act('retry', async (identity) => {
       const { operationId } = await this.api.post<{ operationId: string }>(
         `/operations/${this.id()}/retry`,
         { confirmation: 'PRO' },
+        { identity },
       );
       await this.router.navigate(['/operations', operationId], { replaceUrl: true });
     });
   }
 
-  private async act(name: 'approve' | 'reject' | 'cancel' | 'retry', action: () => Promise<void>) {
+  private async act(
+    name: 'approve' | 'reject' | 'cancel' | 'retry',
+    action: (identity?: Identity) => Promise<void>,
+  ) {
     if (this.busy()) return;
     this.busy.set(name);
     try {
-      if ((await this.confirmation.guard(action)) !== cancelled) this.asking.set(undefined);
+      if ((await this.confirmation.launch(action)) !== cancelled) this.asking.set(undefined);
     } catch (error) {
       this.asking.set(undefined);
       this.toasts.show(deploymentProblem(error, this.provider()), 'bad');
