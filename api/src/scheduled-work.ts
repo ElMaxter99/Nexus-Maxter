@@ -2,10 +2,12 @@ import { deliverAlerts } from './alerts/outbox';
 import { purgeActivity } from './audit/activity';
 import { purgeMails } from './audit/mails';
 import { checkOldestConnection } from './connections/check';
+import { purgeNexusRuns } from './nexus/history';
 import { runNexusSchedules } from './nexus/schedule-runs';
 import { refreshRunning } from './operations/operations';
 import { refreshOldest } from './projects/refresh-oldest';
 import { deploymentGateway } from './schedules/gateway';
+import { purgeRuns } from './schedules/history';
 import { runDueSchedules } from './schedules/runner';
 import type { Services } from './services';
 import { purgePeople } from './telegram/people';
@@ -36,4 +38,6 @@ async function purgeAudit(services: Services) {
   await purgeMails(services);
   await purgeActivity(services);
   await purgePeople(services);
+  await purgeRuns(services);
+  await purgeNexusRuns(services);
 }

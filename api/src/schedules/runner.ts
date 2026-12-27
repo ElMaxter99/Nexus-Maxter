@@ -184,9 +184,34 @@ async function record(services: Services, schedule: Schedule, outcome: Ending) {
     })
     .where(unchanged(schedule))
     .returning();
-  if (recorded && blockers.length > 0) {
+  if (!recorded) return;
+  await keep(services, schedule, outcome).catch(console.error);
+  if (blockers.length > 0) {
     await alertNotDeployed(services, schedule, blockers).catch(console.error);
   }
+}
+
+/** Leaves in the history how a deployment went. */
+async function keep({ database, now }: Services, schedule: Schedule, outcome: Ending) {
+  const { userId, id: scheduleId, componentId, environment, branch, version, commit } = schedule;
+  const statuses = { started: 'launched', unchanged: 'unchanged' } as const;
+  await database
+    .insert(scheduleRuns)
+    .values({
+      userId,
+      id: crypto.randomUUID(),
+      scheduleId,
+      componentId,
+      action: 'deploy',
+      environment,
+      content: branch ?? version ?? commit?.slice(0, 7) ?? null,
+      status: outcome.kind in statuses ? statuses[outcome.kind as keyof typeof statuses] : 'failed',
+      plannedAt: schedule.nextRunAt,
+      startedAt: now(),
+      operationId: outcome.kind === 'started' ? outcome.deploymentId : null,
+      reason: 'blockers' in outcome ? (outcome.blockers[0] ?? null) : null,
+    })
+    .onConflictDoNothing();
 }
 
 async function alertNotDeployed(services: Services, schedule: Schedule, blockers: Blocker[]) {

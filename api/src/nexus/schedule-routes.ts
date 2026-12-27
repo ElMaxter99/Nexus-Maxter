@@ -1,7 +1,9 @@
 import { type Context, Hono } from 'hono';
-import { readBody } from '../http/request';
+import { readBody, readQuery } from '../http/request';
 import { recordAction, type SessionVariables } from '../http/session';
+import { runsQuery } from '../schedules/history';
 import type { Services } from '../services';
+import { describePastNexusRun, listNexusRuns } from './history';
 import { deployNexusNow, repeatNexusRun, skipNexusRun } from './schedule-runs';
 import {
   createNexusSchedule,
@@ -40,6 +42,14 @@ export function nexusScheduleRoutes(services: Services) {
   onRun('repeat', repeatNexusRun);
 
   routes.get('/', async (context) => context.json(await listNexusSchedules(services)));
+
+  routes.get('/runs', async (context) =>
+    context.json(await listNexusRuns(services, readQuery(context, runsQuery))),
+  );
+
+  routes.get('/runs/:run', async (context) =>
+    context.json(await describePastNexusRun(services, context.req.param('run'))),
+  );
 
   routes.get('/:id', async (context) =>
     context.json(await describeNexusSchedule(services, context.req.param('id'))),

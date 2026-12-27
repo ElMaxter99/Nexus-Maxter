@@ -52,6 +52,8 @@ export async function openRun(services: Services, schedule: Schedule): Promise<R
       id: crypto.randomUUID(),
       scheduleId,
       componentId,
+      action: schedule.action,
+      environment: schedule.environment,
       status: 'creating',
       plannedAt: nextRunAt,
       deployAt: deployTime ? laterThatDay(nextRunAt, deployTime) : null,
@@ -475,6 +477,6 @@ async function getRun({ database }: Services, { userId, id: scheduleId }: Schedu
     .select()
     .from(scheduleRuns)
     .where(and(isRun({ userId, id }), eq(scheduleRuns.scheduleId, scheduleId)));
-  if (!run) throw new Problem('notFound');
+  if (!run || run.action === 'deploy') throw new Problem('notFound');
   return run;
 }
