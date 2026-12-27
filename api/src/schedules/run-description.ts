@@ -108,25 +108,30 @@ type Findable = Pick<
   | 'status'
   | 'commit'
   | 'replacedCommit'
+  | 'externalId'
   | 'createdAt'
 >;
 
 /** Looks among the operations, from the last one, for those that have to do with each run. */
 export function launchedBy<Found extends Findable>(found: Found[]) {
-  return ({ operationId }: Pick<Run, 'operationId'>): Launched<Found> => {
+  return ({ action, operationId }: Pick<Run, 'action' | 'operationId'>): Launched<Found> => {
     const first = operationId ? found.find(({ id }) => id === operationId) : undefined;
     if (!first) return { deployment: null, rollback: null };
-    const { commit } = first;
+    const { commit, externalId } = first;
     const own = found.filter(
       ({ componentId, environment }) =>
         componentId === first.componentId && environment === first.environment,
     );
+    /** Anyone can deploy the same commit by hand, but a version that is deployed again is the same. */
+    const isAgain = (operation: Found) =>
+      action !== 'deploy' || (externalId !== null && operation.externalId === externalId);
     const deployment =
       own.find(
         (operation) =>
           operation.kind === 'deploy' &&
           operation.commit === commit &&
           operation.trigger !== 'schedule' &&
+          isAgain(operation) &&
           operation.createdAt >= first.createdAt,
       ) ?? first;
     const rollback =

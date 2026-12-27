@@ -73,6 +73,7 @@ export async function listRuns(
         version: operations.version,
         commit: operations.commit,
         replacedCommit: operations.replacedCommit,
+        externalId: operations.externalId,
         createdAt: operations.createdAt,
         finishedAt: operations.finishedAt,
       })

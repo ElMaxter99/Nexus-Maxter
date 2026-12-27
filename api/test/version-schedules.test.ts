@@ -644,6 +644,19 @@ describe('the history', () => {
     });
   });
 
+  it('does not take for a retry what someone deployed by hand', async () => {
+    await program(deploy);
+    await runFrom(EIGHT, 1);
+    await end('pre-1', 'failed');
+    await services.database.update(operations).set({ commit: 'c1', externalId: '90' });
+    clock.now = new Date('2026-12-28T10:00:00Z');
+    const again = { environment: 'pre', status: 'succeeded' } as const;
+    await addOperation('unrelated', { ...again, externalId: '91' });
+    expect((await history()).entries).toMatchObject([{ state: 'failed' }]);
+    await addOperation('retry', { ...again, externalId: '90' });
+    expect((await history()).entries).toMatchObject([{ state: 'deployed' }]);
+  });
+
   it('is only for its owner', async () => {
     await program();
     await runFrom(EIGHT, 5);
