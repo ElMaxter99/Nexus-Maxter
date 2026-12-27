@@ -174,6 +174,16 @@ export const routes: Routes = [
             loadComponent: () => import('./schedules/schedules').then((file) => file.Schedules),
           },
           {
+            path: 'history',
+            title: 'Historial',
+            loadComponent: () => import('./schedules/history').then((file) => file.ScheduleHistory),
+          },
+          {
+            path: 'history/:id',
+            title: 'Ejecución',
+            loadComponent: () => import('./schedules/run-page').then((file) => file.RunPage),
+          },
+          {
             path: 'rules',
             title: 'Reglas',
             loadComponent: () => import('./schedules/rules').then((file) => file.Rules),
@@ -294,6 +304,16 @@ export const routes: Routes = [
             path: 'versions',
             title: 'Versiones',
             loadComponent: () => import('./nexus/versions-page').then((file) => file.VersionsPage),
+          },
+          {
+            path: 'history',
+            title: 'Historial',
+            loadComponent: () => import('./nexus/history').then((file) => file.NexusHistory),
+          },
+          {
+            path: 'history/:id',
+            title: 'Ejecución',
+            loadComponent: () => import('./nexus/run-page').then((file) => file.NexusRunPage),
           },
           {
             path: 'schedules/new',

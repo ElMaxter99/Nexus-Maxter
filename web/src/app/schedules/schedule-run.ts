@@ -11,10 +11,19 @@ import { Badge } from '../ui/badge';
 import { Icon } from '../ui/icon';
 import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
-import { badgeOfRun, noteOfRun, type Run, type ScheduleWithRuns, stepsOf } from './run';
-import { capitalize, dayName, fullDay, localDay } from './schedule';
+import {
+  badgeOfRun,
+  noteOfRun,
+  type Run,
+  type RunState,
+  type ScheduleWithRuns,
+  stepsOf,
+} from './run';
+import { capitalize, dayName, fullDay, localDay, type Schedule } from './schedule';
 
 type Busy = 'deploy' | 'skip' | 'repeat' | 'retry' | 'release';
+
+const onlyWhileCurrent: RunState[] = ['waiting', 'approval', 'review', 'failed', 'retired'];
 
 /** One time that a schedule creates a version, with what can still be done about it. */
 @Component({
@@ -54,7 +63,7 @@ type Busy = 'deploy' | 'skip' | 'repeat' | 'retry' | 'release';
           }
         </ul>
       }
-      @switch (current.state) {
+      @switch (actionable()) {
         @case ('waiting')
         @case ('approval') {
           <div class="run-actions">
@@ -95,12 +104,14 @@ type Busy = 'deploy' | 'skip' | 'repeat' | 'retry' | 'release';
           }
         }
         @case ('retired') {
-          <div class="run-actions">
-            <button nxNeedsConnection class="button" type="button" [disabled]="busy()" (click)="deployAgain()">
-              <nx-icon [name]="busy() ? 'spinner' : 'rocket'" [size]="18" />
-              Desplegar {{ current.tag }}
-            </button>
-          </div>
+          @if (current.action !== 'deploy') {
+            <div class="run-actions">
+              <button nxNeedsConnection class="button" type="button" [disabled]="busy()" (click)="deployAgain()">
+                <nx-icon [name]="busy() ? 'spinner' : 'rocket'" [size]="18" />
+                Desplegar {{ current.tag }}
+              </button>
+            </div>
+          }
         }
         @case ('review') {
           <div class="run-actions">
@@ -127,7 +138,7 @@ type Busy = 'deploy' | 'skip' | 'repeat' | 'retry' | 'release';
                   Ver en GitHub
                 </a>
               }
-            } @else {
+            } @else if (current.action !== 'deploy') {
               @if (rehearsalTells()) {
                 <a nxNeedsConnection class="button primary" [routerLink]="rehearsal()">Ver ensayo</a>
               }
@@ -163,7 +174,9 @@ export class ScheduleRun {
   private readonly toasts = inject(Toasts);
 
   readonly run = input.required<Run>();
-  readonly schedule = input.required<ScheduleWithRuns>();
+  readonly schedule = input.required<Omit<Schedule, 'run'>>();
+  /** Whether something can still be decided about it. */
+  readonly current = input(true);
   readonly changed = output<ScheduleWithRuns>();
   /** Something has been launched outside the schedule itself. */
   readonly stale = output<void>();
@@ -176,6 +189,11 @@ export class ScheduleRun {
       ? { ...badgeOfRun(this.run()), label: `Volviendo a ${this.run().previousTag}` }
       : badgeOfRun(this.run()),
   );
+  /** What came later may have replaced it, and then it can only be looked at. */
+  protected readonly actionable = computed(() => {
+    const { state } = this.run();
+    return this.current() || !onlyWhileCurrent.includes(state) ? state : undefined;
+  });
   protected readonly note = computed(() => noteOfRun(this.run()));
   protected readonly steps = computed(() => stepsOf(this.run(), this.schedule()));
   protected readonly day = computed(() => {
@@ -219,7 +237,7 @@ export class ScheduleRun {
     return this.open({
       purpose: 'return',
       ...(previousTag && { name: previousTag }),
-      request: { environment: 'pro', returnTo },
+      request: { environment: this.run().environment, returnTo },
     });
   }
 

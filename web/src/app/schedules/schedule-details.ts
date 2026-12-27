@@ -15,6 +15,7 @@ import { createLoader } from '../ui/loader';
 import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
 import { TargetIcon } from '../ui/target-icon';
+import { PastRuns } from './past-runs';
 import { outcomeOf, type PastRun, type ScheduleWithRuns } from './run';
 import {
   actionNames,
@@ -49,6 +50,7 @@ const DAY = 86_400_000;
     NgTemplateOutlet,
     Note,
     Page,
+    PastRuns,
     RouterLink,
     ScheduleRun,
     TargetIcon,
@@ -99,18 +101,11 @@ const DAY = 86_400_000;
               }
               @if (schedule.past.length) {
                 <section class="column" [class.wide-only]="schedule.shown">
-                  <h2>Últimas veces</h2>
-                  <ul class="list past-runs">
-                    @for (run of schedule.past; track run.id) {
-                      <li>
-                        <span class="muted">{{ run.day }}</span>
-                        <span class="lines mono">{{ run.tag }}</span>
-                        <nx-badge [kind]="run.outcome.kind" [icon]="run.outcome.icon">{{
-                          run.outcome.label
-                        }}</nx-badge>
-                      </li>
-                    }
-                  </ul>
+                  <nx-past-runs
+                    [runs]="schedule.past"
+                    path="/schedules/history"
+                    [query]="{ component: schedule.componentId, period: 'year' }"
+                  />
                 </section>
               }
             </div>
@@ -273,7 +268,7 @@ export class ScheduleDetails {
       past: [...(run && !shown ? [run] : []), ...runs].map((one) => ({
         id: one.id,
         day: capitalize(dayName(one.plannedAt)),
-        tag: one.taggedAt ? one.tag : null,
+        version: one.taggedAt || one.action === 'deploy' ? one.tag : null,
         outcome: outcomeOf(one),
       })),
       what: actionNames[schedule.action],

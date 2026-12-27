@@ -5,6 +5,7 @@ import {
   lastRunOf,
   missedText,
   nextMoment,
+  pastMoment,
   type Schedule,
   stateOf,
   summary,
@@ -94,6 +95,13 @@ describe('schedules', () => {
     expect(missedText(once, now)).toBeUndefined();
   });
 
+  it('tell when something happened', () => {
+    expect(pastMoment('2026-12-24T07:03:00Z', now)).toBe('Hoy, 08:03');
+    expect(pastMoment('2026-12-23T07:03:00Z', now)).toBe('Ayer, 08:03');
+    expect(pastMoment('2026-12-18T07:03:00Z', now)).toBe('Viernes, 08:03');
+    expect(pastMoment('2026-12-17T07:03:00Z', now)).toBe('17 dic, 08:03');
+  });
+
   it('say both times when the deployment has its own', () => {
     expect(summary({ ...weekly, deployTime: '11:00' }, now)).toBe('Cada lunes, 10:00 y 11:00');
     expect(summary({ ...once, deployTime: '11:00' }, now)).toBe('26 dic, 10:00 y 11:00');
@@ -103,6 +111,8 @@ describe('schedules', () => {
 describe('the version of a schedule', () => {
   const run: Run = {
     id: 'run',
+    action: 'both',
+    environment: 'pro',
     state: 'waiting',
     unfinished: true,
     plannedAt: '2026-12-28T07:00:00Z',
@@ -150,5 +160,24 @@ describe('the version of a schedule', () => {
       'La versión no se ha creado: Nexus no estaba activo',
     );
     expect(outcomeOf({ ...failed, reason: 'conflict' }).label).toBe('Conflicto');
+  });
+
+  it('is only a deployment when nothing had to be created', () => {
+    const deploy = {
+      ...run,
+      action: 'deploy',
+      environment: 'pre',
+      state: 'failed',
+      tag: 'main',
+      taggedAt: null,
+      deployAt: null,
+    } as const;
+    expect(stepsOf(deploy, both)).toEqual([
+      { name: 'Desplegar en PRE', status: 'failed', detail: '08:00' },
+    ]);
+    expect(noteOfRun({ ...deploy, reason: 'ciFailed' })?.text).toBe(
+      'main no se ha desplegado: CI con fallos',
+    );
+    expect(outcomeOf(deploy).label).toBe('Fallida');
   });
 });

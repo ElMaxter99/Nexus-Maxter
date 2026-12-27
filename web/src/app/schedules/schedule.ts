@@ -144,6 +144,13 @@ export function dayName(moment: string | Date, now = new Date(), withWeekday = f
 export const dayAndTime = (moment: string, now = new Date(), withWeekday = false) =>
   `${capitalize(dayName(moment, now, withWeekday))}, ${clockTime(moment)}`;
 
+/** A moment that has passed, with its weekday while there is only one like it. */
+export function pastMoment(moment: string, now = new Date()) {
+  const days = (Date.parse(localDay(now)) - Date.parse(localDay(new Date(moment)))) / DAY;
+  const day = days > 1 && days < 7 ? weekday.format(new Date(moment)) : dayName(moment, now);
+  return `${capitalize(day)}, ${clockTime(moment)}`;
+}
+
 export function nextMoment(
   { repeat, nextRunAt }: Pick<Schedule, 'repeat' | 'nextRunAt'>,
   now = new Date(),
@@ -154,7 +161,10 @@ export function nextMoment(
 export const repetitionName = ({ repeat, date }: Pick<Schedule, 'repeat' | 'date'>) =>
   repeat === 'weekly' && date ? `Cada ${weekdayOf(date)}` : repetitionNames[repeat];
 
-export function summary(schedule: Schedule, now = new Date()) {
+export function summary(
+  schedule: Pick<Schedule, 'repeat' | 'date' | 'nextRunAt' | 'time' | 'deployTime'>,
+  now = new Date(),
+) {
   const { repeat, time, deployTime } = schedule;
   const moment =
     repeat === 'once' ? nextMoment(schedule, now) : `${repetitionName(schedule)}, ${time}`;
