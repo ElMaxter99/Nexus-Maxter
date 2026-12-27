@@ -138,15 +138,18 @@ export async function summarizeProjects({ database }: Services, userId: string) 
       id,
       name,
       lastActivityAt: dates.length > 0 ? new Date(Math.max(...dates)) : null,
-      components: own.map((component) => ({
-        id: component.id,
-        name: component.name,
-        target: component.target,
-        state: stateOf(component),
-        approval: component.approval,
-        checkFailure:
-          component.environments.find(({ checkFailure }) => checkFailure)?.checkFailure ?? null,
-      })),
+      components: own.map((component) => {
+        const failed = component.environments.find(({ checkFailure }) => checkFailure);
+        return {
+          id: component.id,
+          name: component.name,
+          target: component.target,
+          state: stateOf(component),
+          approval: component.approval,
+          checkFailure: failed?.checkFailure ?? null,
+          failingProvider: failed?.failingProvider ?? null,
+        };
+      }),
     };
   });
 }
@@ -496,6 +499,7 @@ const publicComponent = ({ environments, approval, ...component }: ComponentTree
     lastStatus: environment.lastStatus,
     checkedAt: environment.checkedAt,
     checkFailure: environment.checkFailure,
+    failingProvider: environment.failingProvider,
   })),
 });
 

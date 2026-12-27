@@ -52,9 +52,9 @@ import { Refresher } from './refresher';
       @if (projects.value(); as all) {
         <nx-check-failures
           kind="wait"
-          [targets]="failing().targets"
+          [checks]="failing()"
           [busy]="refresher.pending().size > 0"
-          (retry)="retry()"
+          (retry)="retry($event)"
         />
         @if (expiring(); as expiry) {
           <nx-note [kind]="expiry.kind">
@@ -141,11 +141,21 @@ export class Projects {
     const expiry = vercel && expiryOf(vercel);
     return expiry && expiry.kind !== 'ok' ? expiry : undefined;
   });
-  protected readonly failing = computed(() => {
-    const components = (this.projects.value() ?? []).flatMap((project) => project.components);
-    const failing = components.filter(({ checkFailure }) => checkFailure);
-    return { ids: failing.map(({ id }) => id), targets: failing.map(({ target }) => target) };
-  });
+  protected readonly failing = computed(() =>
+    (this.projects.value() ?? []).flatMap((project) =>
+      project.components.flatMap(({ id, name, target, checkFailure, failingProvider }) =>
+        checkFailure
+          ? {
+              id,
+              name: target === 'npm' ? name : componentLabel(project.name, name),
+              target,
+              provider: failingProvider ?? null,
+              reason: checkFailure,
+            }
+          : [],
+      ),
+    ),
+  );
   protected readonly approvals = computed(() =>
     (this.projects.value() ?? [])
       .flatMap((project) =>
@@ -175,8 +185,8 @@ export class Projects {
     })),
   );
 
-  protected async retry() {
-    await this.refresher.refresh(this.failing().ids, () => {});
+  protected async retry(ids: string[]) {
+    await this.refresher.refresh(ids, () => {});
     await this.projects.load();
   }
 }

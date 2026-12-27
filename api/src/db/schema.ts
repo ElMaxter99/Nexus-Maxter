@@ -362,6 +362,7 @@ export const environments = sqliteTable(
     checkedAt: integer('checked_at', { mode: 'timestamp_ms' }),
     attemptedAt: integer('attempted_at', { mode: 'timestamp_ms' }),
     checkFailure: text('check_failure'),
+    failingProvider: text('failing_provider', { enum: providers }),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.componentId, table.name] }),

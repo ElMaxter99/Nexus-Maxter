@@ -12,10 +12,10 @@ import { NeedsConnection } from '../ui/needs-connection';
 import { type Target, TargetIcon } from '../ui/target-icon';
 import { CheckFailures } from './check-failures';
 import { ComponentRow } from './component-row';
+import { failedChecks } from './failed-checks';
 import {
   type ComponentDetails,
   checkFailure,
-  hasFailedCheck,
   type ProjectDetails,
   summaryBadges,
 } from './project-details';
@@ -71,9 +71,9 @@ const clients: Group[] = [
       @if (project.value()) {
         @if (components().length) {
           <nx-check-failures
-            [targets]="failing().targets"
+            [checks]="failing()"
             [busy]="refresher.pending().size > 0"
-            (retry)="refresh(failing().ids)"
+            (retry)="refresh($event)"
           />
           <div class="groups" [class.paired]="paired()">
             <ng-container [ngTemplateOutlet]="lists" [ngTemplateOutletContext]="{ $implicit: backend() }" />
@@ -176,10 +176,7 @@ export class ProjectPage {
   );
   protected readonly failureText = computed(() => problemText(this.project.failure()));
   protected readonly components = computed(() => this.project.value()?.components ?? []);
-  protected readonly failing = computed(() => {
-    const failing = this.components().filter(hasFailedCheck);
-    return { ids: failing.map(({ id }) => id), targets: failing.map(({ target }) => target) };
-  });
+  protected readonly failing = computed(() => failedChecks(this.components()));
   protected readonly backend = computed(() => this.fill(backend));
   protected readonly clients = computed(() => this.fill(clients));
   protected readonly paired = computed(

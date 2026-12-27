@@ -15,17 +15,17 @@ import { createLoader } from '../ui/loader';
 import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
 import type { NextVersion } from '../versions/version';
-import { CheckFailures } from './check-failures';
+import { CheckFailure } from './check-failure';
 import { Commits } from './commits';
 import { DeploymentHistory } from './deployment-history';
 import { Executions } from './executions';
+import { failedCheck } from './failed-checks';
 import {
   byImportance,
   type Commit,
   deployedLabel,
   type Environment,
   type FullComponent,
-  hasFailedCheck,
   lastCheck,
   providerNames,
   type StateBadge,
@@ -44,7 +44,7 @@ import { isOpen, RunningOperation } from './running-operation';
     ReleaseSheet,
     RunningOperation,
     Badge,
-    CheckFailures,
+    CheckFailure,
     Commits,
     DeploymentHistory,
     Dot,
@@ -84,9 +84,10 @@ import { isOpen, RunningOperation } from './running-operation';
       @if (component.value(); as current) {
         <div [class.columns]="listsBeside()">
           <div class="column">
-            @if (failedCheck()) {
-              <nx-check-failures
-                [targets]="[current.target]"
+            @if (failing(); as check) {
+              <nx-check-failure
+                [check]="check"
+                [repository]="current.repository"
                 [since]="lastData()"
                 [busy]="checking()"
                 (retry)="refresh()"
@@ -332,9 +333,9 @@ export class ComponentPage {
   });
   protected readonly failureText = computed(() => problemText(this.component.failure()));
   protected readonly checking = computed(() => this.refresher.pending().size > 0);
-  protected readonly failedCheck = computed(() => {
+  protected readonly failing = computed(() => {
     const component = this.component.value();
-    return !!component && hasFailedCheck(component);
+    return component && failedCheck(component);
   });
   protected readonly lastData = computed(() => {
     const component = this.component.value();

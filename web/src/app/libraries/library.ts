@@ -5,13 +5,13 @@ import { Api } from '../core/api';
 import { plural, problemText, since } from '../core/text';
 import type { Activity } from '../deploy/deployment';
 import { poll } from '../deploy/poll';
-import { CheckFailures } from '../projects/check-failures';
+import { CheckFailure } from '../projects/check-failure';
 import { Commits } from '../projects/commits';
+import { failedCheck } from '../projects/failed-checks';
 import {
   type Commit,
   type Dependent,
   type FullComponent,
-  hasFailedCheck,
   lastCheck,
   stateBadge,
 } from '../projects/project-details';
@@ -33,7 +33,7 @@ const FOLLOW_EVERY = 10_000;
   imports: [
     NeedsConnection,
     Badge,
-    CheckFailures,
+    CheckFailure,
     Commits,
     Icon,
     LoadError,
@@ -74,9 +74,10 @@ const FOLLOW_EVERY = 10_000;
         </ng-container>
       }
       @if (library.value(); as current) {
-        @if (failedCheck()) {
-          <nx-check-failures
-            [targets]="['npm']"
+        @if (failing(); as check) {
+          <nx-check-failure
+            [check]="check"
+            [repository]="current.repository"
             [since]="lastData()"
             [busy]="checking()"
             (retry)="refresh()"
@@ -227,9 +228,9 @@ export class Library {
   );
   protected readonly failureText = computed(() => problemText(this.library.failure()));
   protected readonly checking = computed(() => this.refresher.pending().size > 0);
-  protected readonly failedCheck = computed(() => {
+  protected readonly failing = computed(() => {
     const library = this.library.value();
-    return !!library && hasFailedCheck(library);
+    return library && failedCheck(library);
   });
   protected readonly checkedAt = computed(() => {
     const library = this.library.value();

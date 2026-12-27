@@ -474,7 +474,11 @@ describe('Vercel components', () => {
     replies['GET https://api.vercel.com/v7/deployments'] = () => failure(503);
     const component = await refresh(id);
     expect(component.state).toEqual({ kind: 'unknown' });
-    expect(component.environments[1]).toEqual({ ...environments[1], checkFailure: 'unreachable' });
+    expect(component.environments[1]).toEqual({
+      ...environments[1],
+      checkFailure: 'unreachable',
+      failingProvider: 'vercel',
+    });
   });
 });
 
@@ -673,7 +677,10 @@ describe('libraries', () => {
 
     const [parser, loose] = added.body;
     expect((await refresh(parser.id)).state).toEqual({ kind: 'readyToPublish', version: '1.0.7' });
-    expect((await refresh(loose.id)).environments[0].checkFailure).toBe('repository');
+    expect((await refresh(loose.id)).environments[0]).toMatchObject({
+      checkFailure: 'repository',
+      failingProvider: 'github',
+    });
     const { body } = await ana.get('/libraries');
     expect(body.map(({ name }: { name: string }) => name)).toEqual(['loose', 'parser']);
   });
@@ -687,7 +694,10 @@ describe('libraries', () => {
     calls.length = 0;
     const id = await add(project, { target: 'npm', packages: ['@ana/parser'] });
     expect(npmCalls()).toBe(0);
-    expect((await refresh(id)).environments[0].checkFailure).toBe('quota');
+    expect((await refresh(id)).environments[0]).toMatchObject({
+      checkFailure: 'quota',
+      failingProvider: 'npm',
+    });
 
     replies[latest] = answer;
     expect(await refresh(id)).toMatchObject({
@@ -695,6 +705,27 @@ describe('libraries', () => {
       state: { kind: 'readyToPublish', version: '1.0.7' },
     });
     expect(npmCalls()).toBe(2);
+  });
+
+  it('blame GitHub, not npm, when their repository is out of reach', async () => {
+    const id = await add(await newProject(), { target: 'npm', packages: ['@ana/parser'] });
+    const access = Object.keys(replies).find((key) => key.endsWith('/access_tokens')) ?? '';
+    const answer = replies[access];
+    replies[access] = () => failure(422);
+    expect(await refresh(id)).toMatchObject({
+      repository: 'ana/parser',
+      environments: [{ checkFailure: 'permissions', failingProvider: 'github' }],
+    });
+    expect((await ana.get('/projects')).body[0].components[0]).toMatchObject({
+      checkFailure: 'permissions',
+      failingProvider: 'github',
+    });
+
+    replies[access] = answer;
+    expect((await refresh(id)).environments[0]).toMatchObject({
+      checkFailure: null,
+      failingProvider: null,
+    });
   });
 
   it.each(['left-pad', '@ana/../left-pad'])(
