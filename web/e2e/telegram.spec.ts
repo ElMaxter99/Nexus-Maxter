@@ -12,7 +12,7 @@ const enter = async (nexus: Nexus, role: 'user' | 'superadmin' = 'user') => {
   return account;
 };
 const button = (page: Page, name: string) => page.locator('button:visible', { hasText: name });
-const telegram = (page: Page) => page.getByRole('link', { name: /Telegram/ });
+const telegram = (page: Page) => page.getByRole('link', { name: /^Telegram/ });
 
 const chat = {
   id: Math.floor(Math.random() * 1e12),
@@ -37,8 +37,12 @@ test('connects an account and chooses its alerts', async ({ nexus, page }) => {
   await expect(page.getByText('Avisos en Telegram')).toBeVisible();
   await nexus.expectAccessible();
 
-  await page.goto('/settings');
-  await expect(page.getByRole('heading', { name: 'Avisos por correo' })).toBeVisible();
+  await page.goto('/settings/alerts');
+  await expect(page.getByRole('switch', { name: 'Fallos en PRE por correo' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: /por Telegram/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Conectar Telegram' })).toBeVisible();
+  await nexus.expectAccessible();
+  await page.goto('/settings/connections');
   await expect(telegram(page)).toContainText('Sin conectar');
   await telegram(page).click();
   await expect(page.getByText(/Caduca en (10:00|9:5\d)/)).toBeVisible();
@@ -62,7 +66,7 @@ test('connects an account and chooses its alerts', async ({ nexus, page }) => {
   await all.click();
   await expect(page.getByText('Conectado', { exact: true })).toBeVisible();
 
-  await page.goto('/settings');
+  await page.goto('/settings/alerts');
   await expect(telegram(page)).toContainText('@ana_tg');
   const pre = page.getByRole('switch', { name: 'Fallos en PRE por Telegram' });
   await expect(pre).not.toBeChecked();
@@ -131,7 +135,7 @@ test('hides Telegram while there is no bot', async ({ nexus, page }) => {
   await page.route('**/api/telegram', (route) =>
     route.fulfill({ json: { bot: null, account: null, projects: [] } }),
   );
-  await page.goto('/settings');
+  await page.goto('/settings/connections');
   await expect(page.getByRole('link', { name: /npm/ })).toBeVisible();
   await expect(telegram(page)).toHaveCount(0);
 });

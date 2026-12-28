@@ -1,4 +1,7 @@
-import type { AlertPreferences } from '../alerts/alert-settings';
+export type AlertPreferences = Record<
+  'proFailure' | 'preFailure' | 'approvalPending' | 'connections' | 'success',
+  boolean
+>;
 
 export type TelegramAccount = {
   name: string;

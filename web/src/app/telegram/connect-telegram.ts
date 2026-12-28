@@ -6,6 +6,7 @@ import { Countdown } from '../core/countdown';
 import { problemText } from '../core/text';
 import { Toasts } from '../core/toasts';
 import { poll } from '../deploy/poll';
+import { groupPage } from '../settings/groups';
 import { Page } from '../shell/page';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
@@ -100,7 +101,7 @@ export class ConnectTelegram {
   private readonly router = inject(Router);
   private readonly confirmation = inject(Confirmation);
   private readonly toasts = inject(Toasts);
-  protected readonly back = { path: '/settings', label: 'Ajustes' };
+  protected readonly back = groupPage('connections');
   protected readonly countdown = new Countdown();
   protected readonly status = signal<'preparing' | 'ready' | 'waiting' | 'expired' | 'failed'>(
     'preparing',
@@ -115,7 +116,7 @@ export class ConnectTelegram {
   protected readonly telegram = createLoader(async () => {
     const telegram = await this.api.get<Telegram>('/telegram');
     if (isConnected(telegram)) await this.leave('/connections/telegram');
-    else if (!telegram.bot) await this.leave('/settings');
+    else if (!telegram.bot) await this.leave(this.back.path);
     else void this.prepare();
     return telegram;
   });
@@ -124,7 +125,7 @@ export class ConnectTelegram {
     this.stop('preparing');
     try {
       const link = await this.confirmation.guard(() => this.api.post<Link>('/telegram/link'));
-      if (link === cancelled) return void (await this.leave('/settings'));
+      if (link === cancelled) return void (await this.leave(this.back.path));
       this.failuresInARow = 0;
       this.countdown.start(link.secondsLeft);
       this.url.set(link.url);

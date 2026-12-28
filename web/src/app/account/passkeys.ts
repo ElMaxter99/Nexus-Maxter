@@ -4,6 +4,7 @@ import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { type Passkey, Passkeys } from '../core/passkeys';
 import { onDay, problemText, relativeDay, relativeTime } from '../core/text';
+import { groupPage } from '../settings/groups';
 import { Page } from '../shell/page';
 import { Dialog } from '../ui/dialog';
 import { Field } from '../ui/field';
@@ -12,7 +13,6 @@ import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { Note } from '../ui/note';
 import { SubmitButton } from '../ui/submit-button';
-import { accountPage } from './account-page';
 
 const icons = { phone: 'phone', computer: 'laptop', key: 'usb' } as const;
 
@@ -173,7 +173,7 @@ export class PasskeysPage {
   private readonly api = inject(Api);
   private readonly confirmation = inject(Confirmation);
   protected readonly passkeys = inject(Passkeys);
-  protected readonly back = accountPage();
+  protected readonly back = groupPage('security');
   protected readonly icons = icons;
   protected readonly attempt = new Attempt();
   protected readonly list = createLoader(() => this.api.get<Passkey[]>('/account/passkeys'));

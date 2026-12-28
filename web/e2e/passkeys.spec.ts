@@ -44,7 +44,7 @@ async function create(page: Page, name: string) {
 test('creates, renames and removes a passkey', async ({ nexus, page }) => {
   await enter(nexus);
   await connectDevice(page);
-  await page.goto('/account');
+  await page.goto('/settings/security');
   await page.getByRole('link', { name: /Passkeys\s+Ninguna/ }).click();
   await expect(page.getByRole('heading', { name: 'Sin passkeys' })).toBeVisible();
   await nexus.expectAccessible();
@@ -96,8 +96,9 @@ test('enters with a passkey and no other code', async ({ nexus, page }) => {
   const username = await enter(nexus);
   await connectDevice(page);
   await create(page, 'Móvil');
-  await page.goto('/account');
+  await page.goto('/settings/security');
   await expect(page.getByText('1 guardada')).toBeVisible();
+  await page.goto('/settings/account');
   await page.getByRole('button', { name: 'Salir' }).click();
 
   const enterWithPasskey = page.getByRole('button', { name: 'Entrar con passkey' });
@@ -117,7 +118,7 @@ test('enters with a passkey and no other code', async ({ nexus, page }) => {
   await nexus.expectAccessible();
   answer();
   await expect(page).toHaveURL(/\/projects$/);
-  await page.goto('/account');
+  await page.goto('/settings/account');
   await expect(page.getByText(`${username}@example.com`)).toBeVisible();
 });
 
@@ -128,7 +129,7 @@ test('explains why a passkey does not let you in', async ({ nexus, page }) => {
   await page.getByRole('button', { name: 'Borrar Móvil' }).click();
   await page.getByRole('button', { name: 'Borrar passkey' }).click();
   await expect(page.getByText('Móvil borrada')).toBeVisible();
-  await page.goto('/account');
+  await page.goto('/settings/account');
   await page.getByRole('button', { name: 'Salir' }).click();
 
   await page.getByRole('button', { name: 'Entrar con passkey' }).click();
@@ -204,7 +205,7 @@ test('closes a session with a passkey or the password', async ({ nexus, page }) 
       ],
     }),
   );
-  await page.goto('/account');
+  await page.goto('/settings/account');
   const closeRest = page.getByRole('button', { name: 'Cerrar las demás' });
   await closeRest.click();
   const closing = page.getByRole('dialog', { name: '¿Cerrar las otras 2 sesiones?' });

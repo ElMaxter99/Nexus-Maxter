@@ -50,7 +50,7 @@ test('adds and removes npm accounts', async ({ nexus, page }) => {
   ]);
   await nexus.expectAccessible();
   await look(page, '3-dos-cuentas');
-  await page.goto('/settings');
+  await page.goto('/settings/connections');
   await expect(page.getByRole('link', { name: /npm/ })).toContainText('2 cuentas');
 
   await page.goto('/connections/npm');

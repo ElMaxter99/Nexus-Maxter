@@ -157,14 +157,14 @@ test('opens a link of the other account', async ({ nexus, page }) => {
 
 test('changes from the list in the account page', async ({ nexus, page }) => {
   const { user, admin } = await openBoth(nexus);
-  await page.goto('/account');
+  await page.goto('/settings/account');
   const row = (name: string) => page.getByRole('main').getByRole('button', { name });
   await expect(row(user.name)).toContainText('Cambiar');
   await nexus.expectAccessible();
   await row(user.name).click();
   await expect(toast(page, `Estás en ${user.name}`)).toBeVisible();
 
-  await page.goto('/account');
+  await page.goto('/settings/account');
   await page.route('**/auth/accounts/switch', (route) => route.fulfill({ status: 500, body: '' }));
   await row(admin.name).click();
   await expect(page.getByText('No se ha podido cambiar')).toBeVisible();
@@ -176,7 +176,7 @@ test('changes from the list in the account page', async ({ nexus, page }) => {
 
 test('removes an account from the device', async ({ nexus, page }) => {
   const { user } = await openBoth(nexus);
-  await page.goto('/account');
+  await page.goto('/settings/account');
   await expect(page.getByRole('heading', { name: 'Cambiar de cuenta' })).toBeVisible();
   const remove = page.getByRole('button', { name: `Quitar ${user.name}` });
   await expect(remove).toHaveCount(0);
@@ -198,7 +198,7 @@ test('removes an account from the device', async ({ nexus, page }) => {
 
 test('leaves one account or all of them', async ({ nexus, page }) => {
   const { user, admin } = await openBoth(nexus);
-  await page.goto('/account');
+  await page.goto('/settings/account');
   await page.getByRole('button', { name: 'Salir' }).click();
   const dialog = page.getByRole('dialog', { name: `¿Salir de ${admin.name}?` });
   await expect(dialog).toBeVisible();
@@ -207,7 +207,7 @@ test('leaves one account or all of them', async ({ nexus, page }) => {
   await expect(toast(page, `Estás en ${user.name}`)).toBeVisible();
 
   await add(nexus, admin, true);
-  await page.goto('/account');
+  await page.goto('/settings/account');
   await page.getByRole('button', { name: 'Salir' }).click();
   await page.getByRole('button', { name: 'Salir de las dos cuentas' }).click();
   await expect(page).toHaveURL(/\/login$/);

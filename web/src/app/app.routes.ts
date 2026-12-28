@@ -120,11 +120,7 @@ export const routes: Routes = [
         path: 'account',
         canActivate: [inStage('active')],
         children: [
-          {
-            path: '',
-            title: 'Tu cuenta',
-            loadComponent: () => import('./account/account').then((file) => file.Account),
-          },
+          { path: '', pathMatch: 'full', redirectTo: '/settings/account' },
           {
             path: 'password',
             title: 'Cambiar contraseña',
@@ -149,6 +145,49 @@ export const routes: Routes = [
           { path: 'version', pathMatch: 'full', redirectTo: '/nexus' },
           { path: 'version/new', redirectTo: '/nexus/new' },
           { path: 'version/deployments/:id', redirectTo: '/nexus/deployments/:id' },
+        ],
+      },
+      {
+        path: 'settings',
+        canActivate: [inStage('active')],
+        loadComponent: () => import('./settings/settings').then((file) => file.Settings),
+        children: [
+          {
+            path: '',
+            title: 'Ajustes',
+            loadComponent: () =>
+              import('./settings/settings-home').then((file) => file.SettingsHome),
+          },
+          {
+            path: 'account',
+            title: 'Cuenta',
+            loadComponent: () =>
+              import('./settings/account-group').then((file) => file.AccountGroup),
+          },
+          {
+            path: 'security',
+            title: 'Seguridad',
+            loadComponent: () =>
+              import('./settings/security-group').then((file) => file.SecurityGroup),
+          },
+          {
+            path: 'alerts',
+            title: 'Avisos',
+            canActivate: [inStage('active', 'user')],
+            loadComponent: () => import('./settings/alerts-group').then((file) => file.AlertsGroup),
+          },
+          {
+            path: 'app',
+            title: 'App',
+            loadComponent: () => import('./settings/app-group').then((file) => file.AppGroup),
+          },
+          {
+            path: 'connections',
+            title: 'Conexiones',
+            canActivate: [inStage('active', 'user')],
+            loadComponent: () =>
+              import('./settings/connections-group').then((file) => file.ConnectionsGroup),
+          },
         ],
       },
       {
@@ -454,11 +493,6 @@ export const routes: Routes = [
         path: '',
         canActivate: [inStage('active', 'user')],
         children: [
-          {
-            path: 'settings',
-            title: 'Ajustes',
-            loadComponent: () => import('./connections/settings').then((file) => file.Settings),
-          },
           {
             path: 'connections/telegram',
             title: 'Telegram',

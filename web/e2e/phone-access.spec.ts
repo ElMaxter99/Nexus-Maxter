@@ -96,7 +96,7 @@ test('lets a computer in by scanning its QR', async ({ nexus, openComputer, page
 
   await installCamera(page);
   await enterOnPhone(nexus);
-  await page.goto('/account');
+  await page.goto('/settings/account');
   const scan = page.getByRole('link', { name: /Entrar en un ordenador/ });
   await expect(heading(page, 'Sesiones')).toBeVisible();
   if (await scan.isVisible()) {
