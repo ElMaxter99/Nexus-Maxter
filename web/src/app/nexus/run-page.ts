@@ -2,11 +2,10 @@ import { Component, computed, effect, inject, input } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Api } from '../core/api';
 import { type RunLink, RunLinks } from '../schedules/run-links';
-import { summary } from '../schedules/schedule';
 import { Page } from '../shell/page';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
-import { type NexusRun, type NexusSchedule, refreshOf } from './schedule';
+import { type NexusRun, type NexusSchedule, refreshOf, summaryOf } from './schedule';
 import { NexusRunCard } from './schedule-run';
 
 type RunDetails = {
@@ -61,7 +60,7 @@ export class NexusRunPage {
     const links: RunLink[] = [
       {
         label: 'Programado',
-        value: schedule ? summary(schedule) : 'Borrado',
+        value: schedule ? summaryOf(schedule) : 'Borrado',
         path: schedule ? ['/nexus/schedules', schedule.id] : null,
       },
     ];

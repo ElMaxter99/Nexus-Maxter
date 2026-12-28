@@ -7,15 +7,15 @@ import { Toasts } from '../core/toasts';
 import {
   type Action,
   actionNames,
+  clockTime,
   conditionNames,
   dayName,
   fullDay,
   type Level,
   levelNames,
   localDay,
-  type Repetition,
-  repetitionName,
   repetitionNames,
+  weekdayNames,
 } from '../schedules/schedule';
 import { Page } from '../shell/page';
 import { Field } from '../ui/field';
@@ -26,13 +26,37 @@ import { Note } from '../ui/note';
 import { Segments } from '../ui/segments';
 import { SelectField } from '../ui/select-field';
 import { Toggle } from '../ui/toggle';
+import { NextTime } from './next-time';
 import type { NexusStatus } from './nexus';
-import { alwaysFor, type NexusSchedule } from './schedule';
+import { type NexusRules, RULES_PATH } from './rules';
+import {
+  alwaysFor,
+  deployDayName,
+  type Moments,
+  type NexusSchedule,
+  type NexusScheduleWithRuns,
+} from './schedule';
 
 const DAY = 86_400_000;
+const PAUSE_TYPING = 250;
+const weekdays = [1, 2, 3, 4, 5, 6, 7];
+
+/** Every weekday is a choice of its own, and then the schedule is weekly. */
+type RepetitionChoice = 'once' | 'daily' | 'weekdays' | `${number}`;
 
 @Component({
-  imports: [Field, Icon, LoadError, Note, Page, RouterLink, Segments, SelectField, Toggle],
+  imports: [
+    Field,
+    Icon,
+    LoadError,
+    NextTime,
+    Note,
+    Page,
+    RouterLink,
+    Segments,
+    SelectField,
+    Toggle,
+  ],
   template: `
     <form (submit)="$event.preventDefault(); submit()">
       <nx-page heading="Programar" [back]="back()" [task]="true">
@@ -68,32 +92,33 @@ const DAY = 86_400_000;
                   [disabled]="attempt.busy()"
                 />
               }
-              <div class="halves">
-                <nx-field
-                  [label]="repeat() === 'once' ? 'Día' : 'Desde'"
-                  kind="date"
-                  [value]="date()"
-                  (valueChange)="date.set($event); attempt.clear()"
-                  [error]="past() ? 'Elige un día futuro' : undefined"
-                  [disabled]="attempt.busy()"
-                />
-                <nx-select-field
-                  label="Repetir"
-                  [options]="repetitions()"
-                  [value]="repeat()"
-                  (valueChange)="repeat.set($event); attempt.clear()"
-                  [disabled]="attempt.busy()"
-                />
-              </div>
-              <div class="halves">
-                <nx-field
-                  [label]="creates() ? 'Crear a las' : 'Hora'"
-                  kind="time"
-                  [value]="time()"
-                  (valueChange)="time.set($event); attempt.clear()"
-                  [disabled]="attempt.busy()"
-                />
-                @if (action() === 'both') {
+              @if (creates()) {
+                <div class="halves">
+                  <nx-select-field
+                    label="Crear"
+                    [options]="repetitions"
+                    [value]="repetition()"
+                    (valueChange)="chooseRepetition($event)"
+                    [disabled]="attempt.busy()"
+                  />
+                  <nx-field
+                    label="Crear a las"
+                    kind="time"
+                    [value]="time()"
+                    (valueChange)="time.set($event); attempt.clear()"
+                    [disabled]="attempt.busy()"
+                  />
+                </div>
+              }
+              @if (action() === 'both') {
+                <div class="halves">
+                  <nx-select-field
+                    label="Desplegar"
+                    [options]="deployDays"
+                    [value]="deployDay()"
+                    (valueChange)="deployDay.set($event); attempt.clear()"
+                    [disabled]="attempt.busy()"
+                  />
                   <nx-field
                     label="Desplegar a las"
                     kind="time"
@@ -102,10 +127,41 @@ const DAY = 86_400_000;
                     [error]="tooEarly() ? 'Después de las ' + time() : undefined"
                     [disabled]="attempt.busy()"
                   />
-                }
+                </div>
+              } @else if (action() === 'deploy') {
+                <div class="halves">
+                  <nx-select-field
+                    label="Desplegar"
+                    [options]="repetitions"
+                    [value]="repetition()"
+                    (valueChange)="chooseRepetition($event)"
+                    [disabled]="attempt.busy()"
+                  />
+                  <nx-field
+                    label="Desplegar a las"
+                    kind="time"
+                    [value]="time()"
+                    (valueChange)="time.set($event); attempt.clear()"
+                    [disabled]="attempt.busy()"
+                  />
+                </div>
+              }
+              <div class="halves">
+                <nx-field
+                  [label]="repetition() === 'once' ? 'Día' : 'Desde'"
+                  kind="date"
+                  [value]="date()"
+                  (valueChange)="date.set($event); attempt.clear()"
+                  [error]="past() ? 'Elige un día futuro' : undefined"
+                  [disabled]="attempt.busy()"
+                />
               </div>
             </div>
             <section class="column">
+              @if (timely()) {
+                <h2>Próxima vez</h2>
+                <nx-next-time [moments]="moments()" [creates]="creates()" [deploys]="deploys()" />
+              }
               <h2>Solo si</h2>
               <ul class="list conditions">
                 @for (condition of always(); track condition) {
@@ -179,12 +235,16 @@ export class NexusScheduleForm {
   });
   protected readonly levels = optionsOf(levelNames);
   protected readonly releases = [{ value: 'latest', label: 'Última publicada' }];
-  protected readonly repetitions = computed(() =>
-    optionsOf(repetitionNames).map(({ value }) => ({
-      value,
-      label: repetitionName({ repeat: value, date: this.date() }),
-    })),
-  );
+  protected readonly repetitions: { value: RepetitionChoice; label: string }[] = [
+    { value: 'once', label: repetitionNames.once },
+    { value: 'daily', label: repetitionNames.daily },
+    { value: 'weekdays', label: repetitionNames.weekdays },
+    ...weekdays.map((day) => ({ value: `${day}` as const, label: weeklyName(day) })),
+  ];
+  protected readonly deployDays = [
+    { value: '', label: deployDayName(null) },
+    ...weekdays.map((day) => ({ value: `${day}`, label: deployDayName(day) })),
+  ];
   protected readonly attempt = new Attempt();
   protected readonly past = signal(false);
 
@@ -193,18 +253,21 @@ export class NexusScheduleForm {
   protected readonly date = signal(localDay(new Date(Date.now() + DAY)));
   protected readonly time = signal('08:00');
   protected readonly deployTime = signal('09:00');
-  protected readonly repeat = signal<Repetition>('once');
+  protected readonly deployDay = signal('');
+  protected readonly repetition = signal<RepetitionChoice>('once');
+  protected readonly moments = signal<Moments | undefined>(undefined);
   protected readonly requireIdle = signal(true);
   protected readonly requireApproval = signal(false);
 
   protected readonly data = createLoader(async () => {
     const id = this.id();
-    const [{ official }, schedule] = await Promise.all([
+    const [{ official }, rules, schedule] = await Promise.all([
       this.api.get<NexusStatus>('/admin/nexus'),
+      this.api.get<NexusRules>(RULES_PATH),
       id ? this.api.get<NexusSchedule>(this.path(id)) : undefined,
     ]);
     if (schedule) this.fill(schedule);
-    return { official };
+    return { official, rules };
   });
 
   /** Only the official repository has versions to create. */
@@ -213,28 +276,41 @@ export class NexusScheduleForm {
   );
   protected readonly creates = computed(() => this.action() !== 'deploy');
   protected readonly deploys = computed(() => this.action() !== 'create');
-  protected readonly always = computed(() => alwaysFor(this.action()));
+  protected readonly always = computed(() => alwaysFor(this.action(), this.data.value()?.rules));
   protected readonly tooEarly = computed(
-    () => this.action() === 'both' && !!this.deployTime() && this.deployTime() <= this.time(),
-  );
-  protected readonly ready = computed(
     () =>
-      !this.attempt.busy() &&
-      !this.attempt.locked() &&
+      this.action() === 'both' &&
+      !this.deployDay() &&
+      !!this.deployTime() &&
+      this.deployTime() <= this.time(),
+  );
+  protected readonly timely = computed(
+    () =>
       !this.tooEarly() &&
       (this.action() !== 'both' || !!this.deployTime()) &&
       !!this.date() &&
       !!this.time(),
   );
+  protected readonly ready = computed(
+    () => !this.attempt.busy() && !this.attempt.locked() && this.timely(),
+  );
+  /** A weekly schedule starts on the first of its days. */
+  private readonly start = computed(() => {
+    const day = Number(this.repetition());
+    return day && this.date() ? firstOn(day, this.date()) : this.date();
+  });
   private readonly facts = computed(() => {
-    const repeat = this.repeat();
-    const date = this.date();
+    const repetition = this.repetition();
+    const day =
+      repetition === 'once'
+        ? fullDay(this.start())
+        : (this.repetitions.find(({ value }) => value === repetition)?.label ?? '');
+    const started = `${day}, ${this.time()}`;
+    if (!this.creates()) return [{ label: 'Desplegar', value: started }];
+    const deployed = `${deployDayName(Number(this.deployDay()) || null)}, ${this.deployTime()}`;
     return [
-      ...(repeat === 'once'
-        ? [{ label: 'Día', value: fullDay(date) }]
-        : [{ label: 'Repetir', value: repetitionName({ repeat, date }) }]),
-      ...(this.creates() ? [{ label: 'Crear', value: this.time() }] : []),
-      { label: 'Desplegar', value: this.creates() ? this.deployTime() : this.time() },
+      { label: 'Crear', value: started },
+      { label: 'Desplegar', value: deployed },
     ];
   });
 
@@ -242,18 +318,40 @@ export class NexusScheduleForm {
     effect(() => {
       if (!this.attempt.notice()) this.past.set(false);
     });
+    effect((onCleanup) => {
+      if (!this.data.value() || !this.timely()) return;
+      const request = this.request();
+      let current = true;
+      const timer = setTimeout(async () => {
+        const moments = await this.api
+          .post<Moments>('/admin/nexus/schedules/preview', request)
+          .catch(() => undefined);
+        if (current) this.moments.set(moments ?? noMoments);
+      }, PAUSE_TYPING);
+      onCleanup(() => {
+        current = false;
+        clearTimeout(timer);
+      });
+    });
+  }
+
+  protected chooseRepetition(repetition: RepetitionChoice) {
+    this.repetition.set(repetition);
+    const day = Number(repetition);
+    if (day) this.date.set(firstOn(day, localDay(new Date(Date.now() + DAY))));
+    this.attempt.clear();
   }
 
   protected async submit() {
     if (!this.ready()) return;
     const id = this.id();
-    let saved: NexusSchedule | undefined;
+    let saved: NexusScheduleWithRuns | undefined;
     await this.attempt.run(async () => {
       try {
         const result = await this.confirm(() =>
           id
-            ? this.api.put<NexusSchedule>(this.path(id), this.request())
-            : this.api.post<NexusSchedule>('/admin/nexus/schedules', this.request()),
+            ? this.api.put<NexusScheduleWithRuns>(this.path(id), this.request())
+            : this.api.post<NexusScheduleWithRuns>('/admin/nexus/schedules', this.request()),
         );
         if (result !== cancelled) saved = result;
       } catch (error) {
@@ -263,9 +361,12 @@ export class NexusScheduleForm {
     });
     if (!saved) return;
     await this.router.navigateByUrl('/nexus');
-    const { nextRunAt, repeat, time } = saved;
-    const day = dayName(nextRunAt, new Date(), repeat !== 'once');
-    this.toasts.show(`Programado para ${/^(hoy|mañana)$/.test(day) ? day : `el ${day}`}, ${time}`);
+    const { next, nextRunAt, repeat } = saved;
+    const moment = next.createAt ?? next.deployAt ?? nextRunAt;
+    const day = dayName(moment, new Date(), repeat !== 'once');
+    this.toasts.show(
+      `Programado para ${/^(hoy|mañana)$/.test(day) ? day : `el ${day}`}, ${clockTime(moment)}`,
+    );
   }
 
   /** Nobody will be there when it deploys, so this is when it is confirmed. */
@@ -280,23 +381,27 @@ export class NexusScheduleForm {
     return {
       action,
       ...(this.creates() && { level: this.level() }),
-      ...(action === 'both' && { deployTime: this.deployTime() }),
-      date: this.date(),
+      ...(action === 'both' && {
+        deployTime: this.deployTime(),
+        deployDay: Number(this.deployDay()) || null,
+      }),
+      date: this.start(),
       time: this.time(),
-      repeat: this.repeat(),
+      repeat: Number(this.repetition()) ? 'weekly' : this.repetition(),
       requireIdle: this.deploys() && this.requireIdle(),
       requireApproval: this.deploys() && this.requireApproval(),
     };
   }
 
   private fill(schedule: NexusSchedule) {
-    const { action, level, date, time, deployTime, repeat } = schedule;
+    const { action, level, date, time, deployTime, deployDay, repeat } = schedule;
     this.chosenAction.set(action);
     if (level) this.level.set(level);
     if (deployTime) this.deployTime.set(deployTime);
     this.date.set(date);
     this.time.set(time);
-    this.repeat.set(repeat);
+    this.deployDay.set(deployDay ? `${deployDay}` : '');
+    this.repetition.set(repeat === 'weekly' ? `${weekdayOf(date)}` : repeat);
     if (action === 'create') return;
     this.requireIdle.set(schedule.requireIdle);
     this.requireApproval.set(schedule.requireApproval);
@@ -309,4 +414,15 @@ export class NexusScheduleForm {
 
 function optionsOf<Value extends string>(names: Record<Value, string>) {
   return (Object.keys(names) as Value[]).map((value) => ({ value, label: names[value] }));
+}
+
+const noMoments: Moments = { createAt: null, deployAt: null, movedFrom: null, movedBy: null };
+
+const weeklyName = (day: number) => `Cada ${weekdayNames[day - 1]}`;
+
+const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay() || 7;
+
+function firstOn(day: number, date: string) {
+  const ahead = (day - weekdayOf(date) + 7) % 7;
+  return new Date(Date.parse(`${date}T00:00:00Z`) + ahead * DAY).toISOString().slice(0, 10);
 }

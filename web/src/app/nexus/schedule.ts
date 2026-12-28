@@ -14,8 +14,11 @@ import {
   localDay,
   type Repetition,
   repetitionName,
+  summary,
   waits,
+  weekdayNames,
 } from '../schedules/schedule';
+import { allowedTimes, breakNames, type NexusRules, type RuleBreak } from './rules';
 
 type Reason = Blocker | 'taken' | 'irreversible' | 'token';
 type RunState =
@@ -29,7 +32,8 @@ type RunState =
   | 'unchanged'
   | 'review'
   | 'failed'
-  | 'skipped';
+  | 'skipped'
+  | 'replaced';
 
 export type NexusRun = {
   id: string;
@@ -38,6 +42,8 @@ export type NexusRun = {
   unfinished: boolean;
   plannedAt: string;
   deployAt: string | null;
+  movedFrom: string | null;
+  movedBy: RuleBreak | null;
   version: string | null;
   previousVersion: string | null;
   createdVersionAt: string | null;
@@ -56,6 +62,8 @@ export type NexusSchedule = {
   date: string;
   time: string;
   deployTime: string | null;
+  /** From 1, Monday, to 7. Without it, the same day that the version is created. */
+  deployDay: number | null;
   repeat: Repetition;
   requireIdle: boolean;
   requireApproval: boolean;
@@ -64,7 +72,18 @@ export type NexusSchedule = {
   run: NexusRun | null;
 };
 
-export type NexusScheduleWithRuns = NexusSchedule & { runs: NexusRun[] };
+export type Moments = {
+  createAt: string | null;
+  deployAt: string | null;
+  movedFrom: string | null;
+  movedBy: RuleBreak | null;
+};
+
+export type NexusScheduleWithRuns = NexusSchedule & {
+  runs: NexusRun[];
+  rules: NexusRules;
+  next: Moments;
+};
 
 const DAY = 86_400_000;
 const REFRESH_WHILE_STILL = 30_000;
@@ -85,37 +104,53 @@ export const conditionsOf = ({
   action,
   requireIdle,
   requireApproval,
-}: Pick<NexusSchedule, 'action' | 'requireIdle' | 'requireApproval'>) => [
-  ...alwaysFor(action),
+  rules,
+}: Pick<NexusScheduleWithRuns, 'action' | 'requireIdle' | 'requireApproval' | 'rules'>) => [
+  ...alwaysFor(action, rules),
   ...(action !== 'create' && requireIdle ? ['Sin otro despliegue en curso'] : []),
   ...(action !== 'create' && requireApproval ? ['Aprobación manual'] : []),
 ];
 
-export const alwaysFor = (action: Action) => [
+export const alwaysFor = (action: Action, rules?: NexusRules) => [
   ...(action === 'deploy' ? [] : ['Hay cambios nuevos', 'Ensayo correcto']),
-  ...(action === 'create' ? [] : ['Con vuelta atrás']),
+  ...(action === 'create' ? [] : ['Con vuelta atrás', ...(rules ? allowedTimes(rules) : [])]),
 ];
 
 export function momentOf(schedule: NexusSchedule) {
-  const { repeat, nextRunAt, time, deployTime } = schedule;
+  const { repeat, nextRunAt, time, deployTime, deployDay } = schedule;
   const day =
     repeat === 'once'
       ? dayAndTime(nextRunAt)
       : `${capitalize(repetitionName(schedule).replace(/^Cada (?!día)/, ''))}, ${time}`;
+  if (deployDay) return `${day} · ${capitalize(weekdayNames[deployDay - 1] ?? '')}, ${deployTime}`;
   return deployTime ? `${day} y ${deployTime}` : day;
 }
 
-export function factsOf(schedule: NexusSchedule) {
-  const { action, level, time, deployTime, status, repeat, nextRunAt, date } = schedule;
+export const deployDayName = (day: number | null) =>
+  day ? `El ${weekdayNames[day - 1]}` : 'El mismo día';
+
+export const summaryOf = (schedule: Omit<NexusSchedule, 'run'>) =>
+  schedule.deployDay
+    ? `${summary({ ...schedule, deployTime: null })} · ${deployDayName(schedule.deployDay)}, ${schedule.deployTime}`
+    : summary(schedule);
+
+export function factsOf(schedule: NexusScheduleWithRuns) {
+  const { action, level, time, deployTime, deployDay, status, repeat, next, date } = schedule;
   const when = (at: string) =>
     repeat === 'once' ? `${fullDay(date)}, ${at}` : `${repetitionName(schedule)}, ${at}`;
   const facts = [
     { label: 'Versión', value: action === 'deploy' ? LATEST : levelNames[level ?? 'recommended'] },
   ];
   if (action !== 'deploy') facts.push({ label: 'Crear', value: when(time) });
-  if (action !== 'create') facts.push({ label: 'Desplegar', value: when(deployTime ?? time) });
-  if (status === 'active' && repeat !== 'once') {
-    facts.push({ label: 'Próxima', value: fullDay(localDay(new Date(nextRunAt))) });
+  if (action !== 'create') {
+    const value = deployDay
+      ? `${deployDayName(deployDay)}, ${deployTime}`
+      : when(deployTime ?? time);
+    facts.push({ label: 'Desplegar', value });
+  }
+  const nextAt = next.createAt ?? next.deployAt;
+  if (status === 'active' && repeat !== 'once' && nextAt) {
+    facts.push({ label: 'Próxima', value: fullDay(localDay(new Date(nextAt))) });
   }
   return facts;
 }
@@ -130,7 +165,7 @@ export function badgeOf(run: NexusRun, now = Date.now()): BadgeText {
   switch (run.state) {
     case 'waiting':
       return isAhead(run, now)
-        ? { kind: 'wait', label: `Desplegará a las ${clockTime(run.deployAt ?? '')}` }
+        ? { kind: 'wait', label: `Desplegará ${untilWhen(run.deployAt ?? '', now)}` }
         : { kind: 'run', label: 'En curso' };
     case 'approval':
     case 'review':
@@ -145,11 +180,19 @@ export function badgeOf(run: NexusRun, now = Date.now()): BadgeText {
       return { kind: 'off', icon: 'minus', label: 'Retirada' };
     case 'unchanged':
       return { kind: 'off', icon: 'minus', label: 'Sin cambios' };
+    case 'replaced':
+      return { kind: 'off', icon: 'minus', label: 'Sustituida' };
     case 'skipped':
       return { kind: 'off', icon: 'minus', label: 'Sin desplegar' };
     default:
       return { kind: 'run', label: 'En curso' };
   }
+}
+
+function untilWhen(moment: string, now: number) {
+  const day = dayName(moment, new Date(now), true);
+  if (day === 'hoy') return `a las ${clockTime(moment)}`;
+  return day === 'mañana' ? day : `el ${day}`;
 }
 
 /** In a list of what has happened, the reason says more than the failure. */
@@ -169,8 +212,10 @@ export const dayOf = (run: NexusRun, now = new Date()) => {
   return /\d/.test(name) ? name : `${name}, ${date}`;
 };
 
-const failedToCreate = ({ createdVersionAt, deployAt, reason }: NexusRun) =>
-  !createdVersionAt && (!!deployAt || reason === 'ciFailed' || reason === 'taken');
+const failedToCreate = ({ action, createdVersionAt, deployAt, reason }: NexusRun) =>
+  action !== 'deploy' &&
+  !createdVersionAt &&
+  (!!deployAt || reason === 'ciFailed' || reason === 'taken');
 
 export function noteOf(
   run: NexusRun,
@@ -201,15 +246,33 @@ export function stepsOf(
   now = Date.now(),
 ): RunStep[] {
   if (run.state === 'unchanged') return [];
+  const { movedFrom, movedBy } = run;
   return [
     ...(action === 'deploy'
       ? []
       : [{ name: run.version ? `Crear ${run.version}` : 'Crear versión', ...creation(run) }]),
+    ...(movedFrom && movedBy
+      ? [
+          {
+            name: `${weekdayOf(movedFrom)}, ${clockTime(movedFrom)}`,
+            status: 'waiting' as const,
+            detail: breakNames[movedBy],
+          },
+        ]
+      : []),
     ...(action === 'create'
       ? []
       : [{ name: 'Desplegar', ...deployment(run, action === 'deploy', now) }]),
   ];
 }
+
+const weekdayOf = (moment: string) => fullDay(localDay(new Date(moment))).split(',')[0] ?? '';
+
+/** The day is only told when it is not the one of the run. */
+const momentIn = ({ plannedAt }: NexusRun, moment: string) =>
+  localDay(new Date(moment)) === localDay(new Date(plannedAt))
+    ? clockTime(moment)
+    : `${weekdayOf(moment)}, ${clockTime(moment)}`;
 
 const waitingFor = ({ reason }: NexusRun, otherwise: string) => {
   const awaited = reason && waits[reason as Blocker];
@@ -228,7 +291,7 @@ function creation(run: NexusRun): Progress {
 
 function deployment(run: NexusRun, alone: boolean, now: number): Progress {
   const { state, deployAt, deployedAt, createdVersionAt, plannedAt, reason } = run;
-  const planned = clockTime(deployAt ?? plannedAt);
+  const planned = momentIn(run, deployAt ?? plannedAt);
   switch (state) {
     case 'creating':
       return { status: 'waiting', detail: planned };
@@ -244,10 +307,10 @@ function deployment(run: NexusRun, alone: boolean, now: number): Progress {
       return reason === 'irreversible' ? { status: 'approval', detail: 'Sin desplegar' } : NOT_DONE;
     case 'deployed':
     case 'retired':
-      return { status: 'succeeded', detail: clockTime(deployedAt ?? plannedAt) };
+      return { status: 'succeeded', detail: momentIn(run, deployedAt ?? plannedAt) };
     case 'failed':
       return alone || createdVersionAt
-        ? { status: 'failed', detail: deployedAt ? clockTime(deployedAt) : planned }
+        ? { status: 'failed', detail: deployedAt ? momentIn(run, deployedAt) : planned }
         : NOT_DONE;
     default:
       return NOT_DONE;

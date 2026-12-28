@@ -1,6 +1,16 @@
 import type { Page } from '@playwright/test';
 import { expect, PASSWORD, test } from './fixtures';
-import { created, deployment, NexusApi, official, outdated, upToDate } from './nexus-api';
+import {
+  allRules,
+  created,
+  deployment,
+  moments,
+  NexusApi,
+  noRules,
+  official,
+  outdated,
+  upToDate,
+} from './nexus-api';
 
 /** A Monday in Madrid, when what was planned for the day has already begun. */
 const NOW = new Date('2026-12-28T07:40:00Z');
@@ -13,6 +23,8 @@ const run = (changes: object = {}) => ({
   unfinished: true,
   plannedAt: at('08:00'),
   deployAt: at('09:00'),
+  movedFrom: null,
+  movedBy: null,
   version: 'v1.1.0',
   previousVersion: 'v1.0.0',
   createdVersionAt: at('08:01'),
@@ -38,9 +50,12 @@ const schedule = (changes: object = {}) => ({
   date: '2026-12-28',
   time: '08:00',
   deployTime: '09:00',
+  deployDay: null,
   repeat: 'weekly',
   requireIdle: true,
   requireApproval: false,
+  rules: noRules,
+  next: moments,
   status: 'active',
   nextRunAt: '2027-01-04T07:00:00Z',
   run: null,
@@ -110,8 +125,8 @@ test('plans to create and deploy Nexus, saying who it is', async ({ nexus, page 
   await page.goto('/nexus');
   await page.getByRole('link', { name: 'Programar' }).click();
   await expect(page).toHaveURL('/nexus/schedules/new');
-  await page.getByLabel('Día').fill('2027-01-04');
-  await page.getByLabel('Repetir').selectOption('Cada lunes');
+  await page.getByLabel('Crear', { exact: true }).selectOption('Cada lunes');
+  await expect(page.getByLabel('Desde')).toHaveValue('2027-01-04');
   await expect(page.getByText('Con vuelta atrás')).toBeVisible();
   await nexus.expectAccessible();
 
@@ -137,11 +152,137 @@ test('plans to create and deploy Nexus, saying who it is', async ({ nexus, page 
       date: '2027-01-04',
       time: '08:00',
       deployTime: '09:00',
+      deployDay: null,
       repeat: 'weekly',
       requireIdle: true,
       requireApproval: false,
     },
   });
+});
+
+test('creates one day and deploys another, once the rules allow it', async ({ nexus, page }) => {
+  const friday = {
+    createAt: '2027-01-01T17:00:00Z',
+    deployAt: '2027-01-04T08:00:00Z',
+    movedFrom: '2027-01-02T08:00:00Z',
+    movedBy: 'weekend',
+  };
+  const api = await NexusApi.start(page, {
+    'GET /': official,
+    'GET /rules': allRules,
+    'POST /schedules/preview': friday,
+    'POST /schedules': () => ({ status: 201, body: schedule({ next: friday }) }),
+  });
+  await page.goto('/nexus/schedules/new');
+  await expect(page.getByText('Entre semana')).toBeVisible();
+  await expect(page.getByText('De 08:00 a 20:00')).toBeVisible();
+  await page.getByLabel('Crear', { exact: true }).selectOption('Cada viernes');
+  await page.getByLabel('Crear a las').fill('18:00');
+  await page.getByRole('combobox', { name: 'Desplegar' }).selectOption('El sábado');
+  await page.getByLabel('Desplegar a las').fill('09:00');
+  await expect(page.getByText('Viernes, 1 ene, 18:00')).toBeVisible();
+  await expect(page.getByText('Lunes, 4 ene, 09:00')).toBeVisible();
+  await expect(page.getByText('Fin de semana')).toBeVisible();
+  await expect(page.getByText('Después de las 18:00')).toBeHidden();
+  await nexus.expectAccessible();
+
+  await button(page, 'Programar').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Cada viernes, 18:00');
+  await expect(dialog).toContainText('El sábado, 09:00');
+  await dialog.getByLabel('Código').fill('123456');
+  await expect(page.getByText('Programado para el viernes, 18:00')).toBeVisible();
+  const planned = { date: '2027-01-01', time: '18:00', deployDay: 6, repeat: 'weekly' };
+  expect(api.requests.findLast(({ route }) => route === 'POST /schedules')?.body).toMatchObject(
+    planned,
+  );
+  expect(
+    api.requests.findLast(({ route }) => route === 'POST /schedules/preview')?.body,
+  ).toMatchObject(planned);
+});
+
+test('waits for its day, telling what the rules have moved', async ({ nexus, page }) => {
+  const weekly = schedule({
+    date: '2026-12-25',
+    time: '18:00',
+    deployDay: 6,
+    nextRunAt: '2027-01-01T17:00:00Z',
+    rules: allRules,
+    next: { ...moments, createAt: '2027-01-01T17:00:00Z' },
+  });
+  const waiting = run({
+    plannedAt: '2026-12-25T17:00:00Z',
+    createdVersionAt: '2026-12-25T17:01:00Z',
+    deployAt: '2026-12-31T08:00:00Z',
+    movedFrom: '2026-12-26T08:00:00Z',
+    movedBy: 'weekend',
+  });
+  const api = await NexusApi.start(page, {
+    'GET /': official,
+    'GET /schedules': [weekly],
+    'GET /schedules/weekly': { ...weekly, run: waiting, runs },
+  });
+  await page.goto('/nexus/schedules/weekly');
+  await expect(page.getByText('Desplegará el jueves')).toBeVisible();
+  await expect(page.getByText('Jueves, 09:00')).toBeVisible();
+  await expect(page.getByText('Sábado, 09:00', { exact: true })).toBeVisible();
+  await expect(page.getByText('Fin de semana')).toBeVisible();
+  await expect(page.getByText('El sábado, 09:00', { exact: true })).toBeVisible();
+  await nexus.expectAccessible();
+
+  api.answer('GET /schedules/weekly', { ...weekly, runs });
+  await page.reload();
+  await expect(page.getByText('Viernes, 1 ene')).toBeVisible();
+  await expect(page.getByText('Entre semana')).toBeVisible();
+  await page.goto('/nexus');
+  await expect(page.getByText('Viernes, 18:00 · Sábado, 09:00', { exact: true })).toBeVisible();
+});
+
+test('keeps the rules of its deployments', async ({ nexus, page }) => {
+  let saved = noRules;
+  const api = await NexusApi.start(page, {
+    'GET /': official,
+    'PUT /rules': (body) => {
+      saved = body as typeof noRules;
+      api.answer('GET /rules', saved);
+      return { body: saved };
+    },
+  });
+  await page.goto('/nexus');
+  const link = page.getByRole('link', { name: /^Reglas/ });
+  await expect(link).toContainText('Sin reglas');
+  await link.click();
+  await expect(page).toHaveURL('/nexus/rules');
+  const weekends = page.getByRole('switch', { name: 'Sin desplegar en fin de semana' });
+  await weekends.click();
+  await expect(page.getByText('Regla guardada')).toBeVisible();
+  await expect(weekends).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('switch', { name: 'Sin desplegar a partir de las 20:00' }).click();
+  await nexus.expectAccessible();
+
+  await page.getByRole('button', { name: 'Editar horas' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Sin desplegar' });
+  await dialog.getByLabel('Desde').fill('08:00');
+  await expect(dialog.getByText('Distinta de las 08:00')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+  await dialog.getByLabel('Desde').fill('17:00');
+  await nexus.expectAccessible();
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Sin desplegar a partir de las 17:00')).toBeVisible();
+  await expect(dialog).toBeHidden();
+  expect(saved).toEqual({ ...allRules, closesAt: '17:00' });
+
+  api.answer('PUT /rules', () => ({ status: 500, body: {} }));
+  await weekends.click();
+  await expect(weekends).toHaveAttribute('aria-checked', 'true');
+
+  await page.goto('/nexus');
+  await expect(link).toContainText('Fin de semana · De 17:00 a 08:00');
+
+  api.answer('GET /rules', () => ({ status: 500, body: {} }));
+  await page.goto('/nexus/rules');
+  await expect(page.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+  await nexus.expectAccessible();
 });
 
 test('only creates, without asking who it is', async ({ page }) => {
@@ -165,7 +306,7 @@ test('other installations deploy the last version', async ({ nexus, page }) => {
   await NexusApi.start(page, { 'GET /': outdated });
   await page.goto('/nexus/schedules/new');
   await expect(page.getByRole('combobox', { name: 'Versión' })).toHaveValue('latest');
-  await expect(page.getByLabel('Hora')).toHaveValue('08:00');
+  await expect(page.getByLabel('Desplegar a las')).toHaveValue('08:00');
   await expect(page.getByText('Qué', { exact: true })).toBeHidden();
   await nexus.expectAccessible();
 });
@@ -339,12 +480,13 @@ test('keeps the history of what Nexus had planned', async ({ nexus, page }) => {
           past('silent', '12-18', 'failed', { action: 'deploy', returned: true }),
           '2026-12-18T20:05:00Z',
         ),
+        entry(past('old', '12-14', 'replaced'), '2026-12-14T07:01:00Z'),
         entry(
           past('created', '12-07', 'created', { action: 'create', version: 'v1.0.0' }),
           '2026-12-07T07:01:00Z',
         ),
       ],
-      total: 4,
+      total: 5,
       any: true,
     },
     'GET /schedules/runs/monday': { run: deployed, schedule: schedule(), current: true },
@@ -360,6 +502,7 @@ test('keeps the history of what Nexus had planned', async ({ nexus, page }) => {
   const visible = (text: string) => page.getByText(text, { exact: true }).filter({ visible: true });
   await expect(visible('Hoy, 09:03')).toBeVisible();
   await expect(visible('No responde')).toBeVisible();
+  await expect(page.getByText('Sustituida').filter({ visible: true }).last()).toBeVisible();
   await nexus.expectAccessible();
 
   await page
