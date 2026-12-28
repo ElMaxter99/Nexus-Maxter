@@ -5,7 +5,7 @@ import type { Services } from '../services';
 import { isOfficial, requireAccess } from './access';
 import { listReleases } from './releases';
 import { launchDeployment, listDeployments, readDeployment } from './runs';
-import { previousTo } from './status';
+import { previousTo, replacedBy } from './status';
 
 export async function deployVersion(services: Services, version: string) {
   const access = await requireAccess(services, { actions: 'write', contents: 'read' });
@@ -42,12 +42,8 @@ export async function followDeployment(services: Services, id: string) {
     listDeployments(access),
   ]);
   if (current.status === 'failed') await markActivityFailed(services, activityId(id));
-  const position = deployments.findIndex((run) => run.id === id);
-  const replaced = deployments
-    .slice(position + 1)
-    .find(({ outcome, version }) => outcome === 'succeeded' && version);
   const running = services.release.version;
-  const from = replaced?.version ?? (running === current.version ? null : running);
+  const from = replacedBy(id, deployments) ?? (running === current.version ? null : running);
   return {
     ...current,
     from,

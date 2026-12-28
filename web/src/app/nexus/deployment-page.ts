@@ -9,8 +9,8 @@ import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { Note } from '../ui/note';
 import { DeploymentCard } from './deployment-card';
-import { isOlder, type NexusDeployment, type Phase } from './nexus';
-import { goAfterDeploying } from './reload';
+import type { NexusDeployment, Phase } from './nexus';
+import { deployedAddress, goAfterDeploying } from './reload';
 
 const FOLLOW_EVERY = 3_000;
 
@@ -147,18 +147,11 @@ export class DeploymentPage {
       const current = await this.api.get<NexusDeployment>(`/admin/nexus/deployments/${this.id()}`);
       this.deployment.set(current);
       if (!this.past() && current.status === 'succeeded')
-        void this.leaveFor(this.destination(current));
+        void this.leaveFor(deployedAddress(current, this.created() ? 'deployed' : 'updated'));
     } catch (error) {
       if (error instanceof ApiProblem && error.code === 'signedOut') await this.session.forget();
       else if (!this.deployment()) this.unreachable.set(true);
     }
     this.watch();
-  }
-
-  private destination({ version, from }: NexusDeployment) {
-    if (!version) return '/nexus';
-    const returned = from && isOlder(version, from);
-    const done = returned ? 'returned' : this.created() ? 'deployed' : 'updated';
-    return `/nexus?${new URLSearchParams({ done, version })}`;
   }
 }

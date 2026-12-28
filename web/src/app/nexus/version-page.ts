@@ -8,6 +8,8 @@ import { version as running } from '../core/version';
 import { Page } from '../shell/page';
 import { Icon } from '../ui/icon';
 import { createLoader } from '../ui/loader';
+import { ActivityBar } from './activity-bar';
+import { ActivityWatch } from './activity-watch';
 import { ConfirmVersion, type VersionChange } from './confirm-version';
 import { HistoryCard } from './history-card';
 import { changesOf, type NexusStatus, nexusProblem } from './nexus';
@@ -22,7 +24,17 @@ const outcomes: Record<string, (version: string) => string> = {
 };
 
 @Component({
-  imports: [ConfirmVersion, HistoryCard, Icon, NexusSchedules, Page, RouterLink, VersionNotes],
+  providers: [ActivityWatch],
+  imports: [
+    ActivityBar,
+    ConfirmVersion,
+    HistoryCard,
+    Icon,
+    NexusSchedules,
+    Page,
+    RouterLink,
+    VersionNotes,
+  ],
   template: `
     <nx-page heading="Nexus">
       @if (canSearch()) {
@@ -33,6 +45,7 @@ const outcomes: Record<string, (version: string) => string> = {
       }
       @if (searching()) {
         <div class="nexus-page" role="status" aria-label="Buscando versiones">
+          <nx-activity-bar [hasChanges]="undefined" latest="" />
           <div class="card version-steps">
             @for (step of [1, 2, 3]; track step) {
               <div class="stack tight">
@@ -89,6 +102,7 @@ const outcomes: Record<string, (version: string) => string> = {
         </div>
       } @else if (status.value(); as current) {
         <div class="nexus-page">
+          <nx-activity-bar [hasChanges]="canCreate()" [latest]="latest()" />
           <ol class="card version-steps">
             @if (current.official) {
               <li class="version-step">
@@ -105,8 +119,8 @@ const outcomes: Record<string, (version: string) => string> = {
                     <span class="nothing">{{ current.unreleased ? 'Nada' : 'Todo' }}</span>
                   }
                 </div>
-                @if (pending().length || !current.unreleased) {
-                  <a class="button" [class.primary]="!current.available" routerLink="/nexus/new">
+                @if (canCreate()) {
+                  <a class="button" [class.primary]="!current.available && isFree()" routerLink="/nexus/new">
                     <nx-icon name="tag" [size]="18" />
                     Crear versión
                   </a>
@@ -126,7 +140,12 @@ const outcomes: Record<string, (version: string) => string> = {
                 }
               </div>
               @if (current.available) {
-                <button class="button primary" type="button" (click)="askToInstall()">
+                <button
+                  class="button primary"
+                  type="button"
+                  [disabled]="isDeploying()"
+                  (click)="askToInstall()"
+                >
                   <nx-icon name="rocket" [size]="18" />
                   {{ current.official ? 'Desplegar' : 'Actualizar' }}
                 </button>
@@ -144,6 +163,7 @@ const outcomes: Record<string, (version: string) => string> = {
                 <button
                   class="button"
                   type="button"
+                  [disabled]="isDeploying()"
                   [attr.aria-label]="'Volver a ' + before.version"
                   (click)="askToReturn()"
                 >
@@ -204,15 +224,25 @@ export class VersionPage {
   protected readonly searching = signal(true);
   protected readonly launching = signal(false);
   protected readonly asking = signal<VersionChange | undefined>(undefined);
-  protected readonly status = createLoader(async () => {
-    const status = await this.api.get<NexusStatus>('/admin/nexus');
-    if (status.running) await this.follow(status.running);
-    return status;
-  });
+  protected readonly status = createLoader(() => this.api.get<NexusStatus>('/admin/nexus'));
+  private readonly watch = inject(ActivityWatch);
+  protected readonly isDeploying = this.watch.isDeploying;
   protected readonly obstacle = computed(() =>
     this.status.failure() ? 'unavailable' : this.status.value()?.obstacle,
   );
   protected readonly pending = computed(() => changesOf(this.status.value()?.unreleased ?? null));
+  protected readonly canCreate = computed(() => {
+    const status = this.status.value();
+    return !!status?.official && (this.pending().length > 0 || !status.unreleased);
+  });
+  protected readonly isFree = computed(() => {
+    const { deployment, ci } = this.watch.activity() ?? {};
+    return !deployment && (!ci || ci.status === 'passed');
+  });
+  protected readonly latest = computed(() => {
+    const { available, version, official } = this.status.value() ?? {};
+    return official && available ? `${available.version} creada` : `${version} desplegada`;
+  });
   protected readonly news = computed(() => {
     const { official, unreleased, available } = this.status.value() ?? {};
     const notes = official ? unreleased : available?.notes;
@@ -227,6 +257,12 @@ export class VersionPage {
   constructor() {
     effect(() => {
       if (this.status.value() || this.status.failure()) untracked(() => this.searching.set(false));
+    });
+    let known: string | undefined;
+    effect(() => {
+      const commit = this.watch.commit();
+      if (known && commit && commit !== known) untracked(() => void this.status.load());
+      known = commit ?? known;
     });
     const returning = () => {
       if (!document.hidden && this.obstacle() === 'access') void this.search();

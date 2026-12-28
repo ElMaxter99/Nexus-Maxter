@@ -1,8 +1,10 @@
 import { expect, PASSWORD, test } from './fixtures';
 import {
   ciJobs,
+  ciOnly,
   ciRun,
   created,
+  deploying,
   deployment,
   NexusApi,
   nextVersion,
@@ -166,7 +168,7 @@ test('creates a version and deploys it later', async ({ nexus, page }) => {
 
   api.answer('GET /', created);
   await page.getByRole('button', { name: 'Solo crear' }).click();
-  await expect(page.getByText('v1.1.0 creada', { exact: true })).toBeVisible();
+  await expect(page.locator('nx-toast-view').getByText('v1.1.0 creada')).toBeVisible();
   await expect(page.getByText('Sin desplegar').first()).toBeVisible();
   await expect(page.getByRole('link', { name: 'Crear versión' })).toHaveCount(0);
   await nexus.expectAccessible();
@@ -198,7 +200,7 @@ test('creates a version and deploys it at once', async ({ nexus, page }) => {
   await nexus.expectAccessible();
   api.answer('GET /', { ...official, version: 'v2.0.0' });
   api.answer('GET /deployments/9', deployment(5, { version: 'v2.0.0', status: 'succeeded' }));
-  await expect(page.getByText('v2.0.0 desplegada')).toBeVisible();
+  await expect(page.locator('nx-toast-view').getByText('v2.0.0 desplegada')).toBeVisible();
   expect(api.requests.filter(({ route }) => route.startsWith('POST'))).toEqual([
     {
       route: 'POST /versions',
@@ -287,6 +289,74 @@ test('does not create a version that fails a check', async ({ nexus, page }) => 
   await nexus.expectAccessible();
   await page.getByRole('button', { name: 'Volver a comprobar' }).click();
   await expect(page.getByRole('button', { name: 'Solo crear' })).toBeEnabled();
+});
+
+test('tells what Nexus is doing without looking for it', async ({ nexus, page }) => {
+  await page.clock.install();
+  const api = await NexusApi.start(page, {
+    'GET /': official,
+    'GET /activity': ciOnly('running'),
+    'GET /versions/next': { ...nextVersion, ci: 'running' },
+    'GET /ci': { current: ciRun('1', { jobs: ciJobs() }), others: [] },
+  });
+  await page.goto('/nexus');
+  const bar = page.getByRole('region', { name: 'Estado de Nexus' });
+  await expect(bar).toContainText('Ocupado · CI de master en curso');
+  await expect(bar).toContainText('Quedan unos 11 min');
+  await expect(bar.getByRole('progressbar')).toHaveAttribute('aria-valuenow', /^3[5-7]$/);
+  await nexus.expectAccessible();
+
+  api.answer('GET /activity', ciOnly('failed', { finishedAt: new Date(), failed: ['safari'] }));
+  await page.clock.fastForward(10_000);
+  await expect(bar).toContainText('Bloqueado · CI de master con fallos');
+  await expect(bar).toContainText('Safari');
+  await nexus.expectAccessible();
+  await bar.getByRole('link').click();
+  await expect(page).toHaveURL('/nexus/new');
+
+  api.answer('GET /activity', ciOnly('passed', { finishedAt: new Date() }));
+  await page.goBack();
+  await expect(bar).toContainText('Libre');
+  await expect(bar).toContainText('CI en verde');
+  await expect(bar.getByRole('link')).toHaveCount(0);
+  await nexus.expectAccessible();
+
+  api.answer('GET /activity', failure('unexpected', {}, 500));
+  await page.reload();
+  await expect(bar).toContainText('Sin datos de la CI');
+  await nexus.expectAccessible();
+  api.answer('GET /activity', ciOnly('passed', { finishedAt: new Date() }));
+  await bar.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(bar).toContainText('Libre');
+});
+
+test('stays on the page while a deployment started elsewhere goes on', async ({ nexus, page }) => {
+  await page.clock.install();
+  const api = await NexusApi.start(page, { 'GET /': created, 'GET /activity': deploying(2) });
+  await page.goto('/nexus');
+  const bar = page.getByRole('region', { name: 'Estado de Nexus' });
+  await expect(bar).toContainText('Ocupado · Desplegando v1.1.0');
+  await expect(bar).toContainText('Paso 3 de 5 · Quedan unos 2 min');
+  await expect(page).toHaveURL('/nexus');
+  await expect(page.getByRole('button', { name: 'Desplegar' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Volver a v0.9.0' })).toBeDisabled();
+  await nexus.expectAccessible();
+
+  api.answer('GET /activity', { deployment: null, ci: null });
+  api.answer('GET /deployments/9', deployment(5, { status: 'succeeded' }));
+  api.answer('GET /', { ...upToDate, official: true, version: 'v1.1.0' });
+  await page.clock.fastForward(3_000);
+  await expect(page.locator('nx-toast-view').getByText('v1.1.0 desplegada')).toBeVisible();
+  await expect(bar).toContainText('Libre');
+
+  api.answer('GET /activity', deploying(1, { version: 'v1.0.0', returning: true }));
+  await page.reload();
+  await expect(bar).toContainText('Volviendo a v1.0.0');
+  api.answer('GET /activity', { deployment: null, ci: null });
+  api.answer('GET /deployments/9', deployment(4, { status: 'failed' }));
+  await page.clock.fastForward(3_000);
+  await expect(page).toHaveURL('/nexus/deployments/9');
+  await expect(page.getByRole('alert')).toBeVisible();
 });
 
 test('follows the CI, cuts it and repeats it', async ({ nexus, page }) => {

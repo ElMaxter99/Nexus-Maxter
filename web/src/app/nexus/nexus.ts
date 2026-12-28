@@ -18,7 +18,6 @@ export type NexusStatus = {
   accessUrl?: string;
   definitive: boolean;
   installedAt: string | null;
-  running: string | null;
   available: Available | null;
   previous: { version: string; installedAt: string; notes: ReleaseNotes | null } | null;
   unreleased: ReleaseNotes | null;

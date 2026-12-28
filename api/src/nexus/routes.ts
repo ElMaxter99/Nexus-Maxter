@@ -5,6 +5,7 @@ import { Problem } from '../http/problem';
 import { readBody } from '../http/request';
 import { recordAction, type SessionVariables } from '../http/session';
 import type { Services } from '../services';
+import { describeActivity } from './activity';
 import { cancelCi, describeCi, retryCi, usualDurations } from './ci';
 import { createVersion, prepareVersion, versionRequest } from './creation';
 import { activityId, deployVersion, followDeployment, launchVersion } from './deployments';
@@ -35,6 +36,8 @@ export function nexusRoutes(services: Services) {
   };
 
   routes.get('/', async (context) => context.json(await describeNexus(services)));
+
+  routes.get('/activity', async (context) => context.json(await describeActivity(services)));
 
   routes.get('/new-version', async (context) =>
     context.json({ version: await findNewVersion(services) }),
