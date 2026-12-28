@@ -292,7 +292,7 @@ test('does not create a version that fails a check', async ({ nexus, page }) => 
 test('follows the CI, cuts it and repeats it', async ({ nexus, page }) => {
   test.slow();
   const waiting = { ...nextVersion, ci: 'running' };
-  const running = { current: { ...ciRun('1'), jobs: ciJobs }, others: [] };
+  const running = { current: { ...ciRun('1'), jobs: ciJobs() }, others: [] };
   const api = await NexusApi.start(page, {
     'GET /versions/next': waiting,
     'GET /ci': running,
@@ -345,7 +345,7 @@ test('follows the CI, cuts it and repeats it', async ({ nexus, page }) => {
 });
 
 test('cuts a CI that the version does not need', async ({ nexus, page }) => {
-  const current = { ...ciRun('1'), jobs: ciJobs };
+  const current = { ...ciRun('1'), jobs: ciJobs() };
   const other = ciRun('2', { title: 'Quitar el zoom', branch: 'fix/zoom' });
   const api = await NexusApi.start(page, {
     'GET /versions/next': { ...nextVersion, ci: 'running' },
