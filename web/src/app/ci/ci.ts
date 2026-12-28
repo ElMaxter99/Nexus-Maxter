@@ -12,23 +12,38 @@ export type CiRun = {
   finishedAt: string | null;
   url: string;
 };
-export type CiJob = {
+export type CiStep = {
   name: string;
   status: StageStatus;
+  isCut: boolean;
   startedAt: string | null;
   finishedAt: string | null;
 };
+export type CiJob = CiStep & {
+  id: string | null;
+  isRetryable: boolean;
+  steps: CiStep[];
+};
+/** A job or, when there are several workflows, one of them or a check of others. */
+export type CiPart = CiJob & { jobs?: CiJob[]; url?: string | null };
 export type CurrentCi = CiRun & {
-  jobs: CiJob[];
+  jobs: CiPart[];
   /** False when nothing in it can be cut or repeated from here. */
   isCuttable: boolean;
 };
 export type Ci = { current: CurrentCi | null; others: CiRun[] };
-export type UsualDurations = { total: number | null; jobs: Partial<Record<string, number>> };
+type Seconds = Partial<Record<string, number>>;
+export type UsualDurations = {
+  total: number | null;
+  jobs: Seconds;
+  steps: Partial<Record<string, Seconds>>;
+};
 
 export type CiState = CiRun['status'] | 'late';
 
 const LATE_AFTER = 1.2;
+const SLOW_AFTER = 2;
+const SLOW_BY = 30;
 const ALMOST = 96;
 const names: Partial<Record<string, string>> = { api: 'API', web: 'Web', safari: 'Safari' };
 
@@ -85,16 +100,73 @@ export function progressOf(
   };
 }
 
-export function describeJob(job: CiJob, run: CiRun, usual: number | undefined, now: number) {
+/** When only some jobs are repeated, the ones kept in green ended before this attempt. */
+export function expectedTime(run: CurrentCi, usual: UsualDurations) {
+  const repeated = run.jobs.filter(
+    ({ finishedAt }) => !finishedAt || Date.parse(finishedAt) > Date.parse(run.startedAt),
+  );
+  if (repeated.length === 0 || repeated.length === run.jobs.length) return usual.total;
+  return Math.max(...repeated.map(({ name }) => usual.jobs[name] ?? 0)) || null;
+}
+
+/** What did not pass goes first, and opens when there is something to look at in it. */
+export function describeParts(run: CurrentCi, usual: UsualDurations, now: number) {
+  const parts = run.jobs.toSorted((one, other) => rankOf(one) - rankOf(other));
+  const running = parts.filter(({ status }) => status === 'running');
+  const [open] = hasEnded(run) ? parts.filter(isUnfinished) : running.length === 1 ? running : [];
+  return parts.map((part) => ({
+    ...part,
+    ...describeJob(part, usual.jobs[part.name], now),
+    key: part.id ?? `${part.name} ${part.url ?? ''}`,
+    steps: describeSteps(part, usual.steps[part.name] ?? {}, now),
+    jobs: (part.jobs ?? [])
+      .toSorted((one, other) => rankOf(one) - rankOf(other))
+      .map((job) => ({ ...job, ...describeJob(job, undefined, now) })),
+    isOpen: part === open,
+  }));
+}
+
+export const retryableJobs = (run: CurrentCi) =>
+  run.jobs.flatMap((part) => [part, ...(part.jobs ?? [])]).filter((job) => job.isRetryable);
+
+const isUnfinished = ({ status, isCut }: CiStep) => status === 'failed' || isCut;
+
+function rankOf(step: CiStep) {
+  if (isUnfinished(step)) return 0;
+  return step.status === 'succeeded' ? 2 : 1;
+}
+
+/** GitHub adds its own steps to prepare and clean the machine. */
+const isHousekeeping = (name: string) =>
+  /^(Set up job|Complete job|Initialize containers|Stop containers|Post |Run actions\/)/.test(name);
+
+function describeSteps({ steps }: CiJob, usual: Seconds, now: number) {
+  return steps.flatMap((step) => {
+    const { name, status, startedAt, finishedAt } = step;
+    if (!startedAt || status === 'waiting' || (status === 'skipped' && !step.isCut)) return [];
+    const expected = usual[name];
+    const seconds = ((finishedAt ? Date.parse(finishedAt) : now) - Date.parse(startedAt)) / 1000;
+    const isSlow = !!expected && seconds > expected * SLOW_AFTER && seconds - expected > SLOW_BY;
+    if (isHousekeeping(name) && !isSlow && !isUnfinished(step)) return [];
+    return {
+      name: name.replace(/^Run /, ''),
+      dot: status === 'skipped' ? ('none' as const) : status,
+      time: status === 'failed' ? 'Falla' : longDuration(startedAt, finishedAt, now),
+      usual: isSlow ? `Suele ${approximately(expected)}` : '',
+    };
+  });
+}
+
+export function describeJob(job: CiStep, usual: number | undefined, now: number) {
   const { status, startedAt, finishedAt } = job;
   const name = jobName(job.name);
   const expected = usual ? minutes(usual) : '';
   if (status === 'waiting') return { name, dot: 'queued' as const, time: expected };
-  if (status === 'skipped') {
-    return { name, dot: 'none' as const, time: run.status === 'cancelled' ? 'Cortada' : '' };
-  }
-  if (status === 'failed') return { name, dot: status, time: 'Falla' };
-  const time = startedAt ? longDuration(startedAt, finishedAt, now) : '';
+  const time =
+    startedAt && startedAt !== finishedAt ? longDuration(startedAt, finishedAt, now) : '';
+  if (job.isCut) return { name, dot: 'none' as const, time: joined('Cortada', time) };
+  if (status === 'skipped') return { name, dot: 'none' as const, time: 'Sin hacer' };
+  if (status === 'failed') return { name, dot: status, time: joined('Falla', time) };
   if (status !== 'running' || !usual || !startedAt) return { name, dot: status, time };
   const seconds = (now - Date.parse(startedAt)) / 1000;
   if (seconds > usual * LATE_AFTER) return { name, dot: 'late' as const, time };
@@ -106,6 +178,11 @@ export function otherTime(run: CiRun, usual: number | null, now: number) {
   if (run.status === 'queued') return `${elapsed} en cola`;
   return usual ? `${elapsed} de ${minutes(usual)}` : elapsed;
 }
+
+const joined = (...texts: string[]) => texts.filter(Boolean).join(' · ');
+
+const approximately = (seconds: number) =>
+  seconds < 60 ? `${Math.max(1, Math.round(seconds))} s` : minutes(seconds);
 
 const minutes = (seconds: number) => `${Math.max(1, Math.round(seconds / 60))} min`;
 

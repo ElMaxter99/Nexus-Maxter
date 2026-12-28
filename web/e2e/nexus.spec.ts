@@ -1,5 +1,7 @@
 import { expect, PASSWORD, test } from './fixtures';
 import {
+  ago,
+  ciJob,
   ciJobs,
   ciOnly,
   ciRun,
@@ -398,8 +400,8 @@ test('follows the CI, cuts it and repeats it', async ({ nexus, page }) => {
   await expect(page.getByText('CI cortada')).toBeVisible();
   await nexus.expectAccessible();
 
-  await page.getByRole('button', { name: 'Repetir CI' }).click();
-  await expect(page.getByRole('button', { name: 'Repetir CI' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Repetir todo' }).click();
+  await expect(page.getByRole('button', { name: 'Repetir todo' })).toBeDisabled();
   api.answer('GET /ci', {
     current: { ...ciRun('1', { status: 'queued', startedAt: new Date().toISOString() }), jobs: [] },
     others: [],
@@ -412,6 +414,60 @@ test('follows the CI, cuts it and repeats it', async ({ nexus, page }) => {
   api.answer('GET /versions/next', nextVersion);
   await expect(page.getByText('CI en verde')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole('button', { name: 'Crear y desplegar' })).toBeEnabled();
+});
+
+test('repeats only the job that was cut', async ({ nexus, page }) => {
+  const cut = { isCut: true, isRetryable: true };
+  const safari = ciJob('Safari 2', 'skipped', 16, 1, {
+    ...cut,
+    id: '22',
+    steps: [
+      ciJob('Set up job', 'succeeded', 16, 16),
+      ciJob('Run npm ci', 'succeeded', 16, 15.8),
+      ciJob('Run npm run e2e:safari', 'skipped', 15.5, 1, cut),
+    ],
+  });
+  const green = [ciJob('api', 'succeeded', 16, 13), ciJob('Web 1', 'succeeded', 16, 10)];
+  const ended = { status: 'cancelled', startedAt: ago(16), finishedAt: ago(1) };
+  const api = await NexusApi.start(page, {
+    'GET /versions/next': { ...nextVersion, ci: 'failed' },
+    'GET /ci': { current: ciRun('1', { ...ended, jobs: [...green, safari] }), others: [] },
+    'GET /ci/usual': {
+      total: 420,
+      jobs: { api: 180, 'Web 1': 360, 'Safari 2': 280 },
+      steps: { 'Safari 2': { 'Run npm run e2e:safari': 240 } },
+    },
+    'POST /ci/1/jobs/22/retry': failure('providerRejected', {}, 502),
+  });
+  await page.goto('/nexus/new');
+  const jobs = page.getByRole('list', { name: 'Trabajos' }).locator('> li');
+  await expect(jobs).toHaveCount(3);
+  await expect(jobs.first()).toContainText('Cortada · 15 min 00 s');
+  const steps = page.getByRole('list', { name: 'Pasos de Safari 2' }).getByRole('listitem');
+  await expect(steps).toHaveCount(2);
+  await expect(steps.last()).toContainText('Suele 4 min');
+  await expect(page.getByRole('button', { name: /^Repetir/ })).toHaveCount(2);
+  await nexus.expectAccessible();
+  await jobs.first().locator('summary').click();
+  await expect(steps.first()).toBeHidden();
+
+  const repeat = page.getByRole('button', { name: 'Repetir Safari 2' });
+  await repeat.click();
+  await expect(page.getByText('GitHub no ha repetido Safari 2')).toBeVisible();
+  api.answer('POST /ci/1/jobs/22/retry', {});
+  await repeat.click();
+  await expect(repeat).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Repetir todo' })).toBeDisabled();
+  const again = ciJob('Safari 2', 'running', 0.5, undefined, { id: '32' });
+  api.answer('GET /ci', {
+    current: ciRun('1', { startedAt: ago(0.5), jobs: [...green, again] }),
+    others: [],
+  });
+  await expect(page.getByText('CI en curso')).toBeVisible();
+  await expect(page.getByText('Quedan unos 5 min')).toBeVisible();
+  await expect(jobs.filter({ hasText: 'Web 1' })).toContainText('6 min 00 s');
+  await expect(page.getByRole('button', { name: 'Cortar CI' })).toBeVisible();
+  await nexus.expectAccessible();
 });
 
 test('cuts a CI that the version does not need', async ({ nexus, page }) => {

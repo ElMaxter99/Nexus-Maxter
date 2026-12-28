@@ -14,10 +14,6 @@
   border-bottom: 0;
 }
 
-.checks.list .ci-jobs li {
-  min-height: 32px;
-}
-
 .ci-line {
   min-height: 44px;
   display: flex;
@@ -38,8 +34,7 @@
   gap: 12px;
 }
 
-.ci-heading .label-sub,
-.ci-jobs li {
+.ci-heading .label-sub {
   font-size: 14px;
 }
 
@@ -78,9 +73,155 @@
   color: var(--wait);
 }
 
-.ci-jobs li {
-  min-height: 32px;
+.checks .ci-jobs li {
+  min-height: 0;
+  padding: 0;
+  position: relative;
+  border: 0;
+  font-size: 14px;
+}
+
+.checks .ci-jobs > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.ci-jobs details {
+  min-width: 0;
+  flex: 1;
+}
+
+.ci-job,
+.ci-jobs summary {
+  min-width: 0;
+  min-height: 44px;
+  flex: 1;
+  display: flex;
+  align-items: center;
   gap: 10px;
+}
+
+.ci-job {
+  padding-right: 26px;
+}
+
+.ci-jobs summary {
+  border-radius: 8px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.ci-jobs summary::-webkit-details-marker {
+  display: none;
+}
+
+.ci-toggle {
+  display: inline-flex;
+  transform: rotate(90deg);
+  transition: transform var(--fast);
+}
+
+.ci-jobs details[open] .ci-toggle {
+  transform: rotate(-90deg);
+}
+
+.ci-took {
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.ci-took.failed {
+  color: var(--bad);
+}
+
+.ci-took.slow {
+  color: var(--wait);
+  font-weight: 600;
+}
+
+.ci-took > span {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.ci-jobs .actionable .ci-job,
+.ci-jobs .actionable summary {
+  min-height: 56px;
+}
+
+.ci-jobs > li:has(> .ci-action) :is(.ci-job, summary) {
+  padding-right: 118px;
+}
+
+.ci-jobs .actionable :is(.ci-job, summary) .lines {
+  font-weight: 600;
+}
+
+.ci-jobs .ci-action {
+  padding: 0 12px;
+  gap: 7px;
+  font-size: 14px;
+}
+
+.ci-jobs > li > .ci-action {
+  position: absolute;
+  top: 6px;
+  right: 0;
+}
+
+.ci-inside {
+  margin: 0 0 10px 10px;
+  padding: 2px 0 2px 20px;
+  border-left: 2px solid var(--border);
+}
+
+.checks .ci-inside li {
+  min-height: 34px;
+  gap: 10px;
+}
+
+.ci-inside .lines .ci-took {
+  display: block;
+  font-size: 13px;
+  text-align: left;
+}
+
+.checks .ci-steps li {
+  font-size: 13px;
+}
+
+.ci-steps .lines {
+  overflow-wrap: anywhere;
+}
+
+.ci-steps .ci-took {
+  flex: none;
+}
+
+@media (max-width: 767px) {
+  .ci-jobs .actionable .ci-job,
+  .ci-jobs .actionable summary {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 0 10px;
+    align-content: center;
+  }
+
+  .ci-jobs .actionable :is(.ci-job, summary) > :is(nx-dot, .ci-toggle) {
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+
+  .ci-jobs .actionable :is(.ci-job, summary) > .ci-took {
+    grid-column: 2;
+    grid-row: 2;
+    font-size: 13px;
+    text-align: left;
+  }
+
+  .ci-jobs .actionable :is(.ci-job, summary) > .ci-toggle {
+    grid-column: 3;
+  }
 }
 
 .ci-jobs .dot {
@@ -95,6 +236,7 @@
 
 .ci-actions {
   flex-wrap: wrap;
+  gap: 8px 2px;
 }
 
 .skeleton.ci-bar {
