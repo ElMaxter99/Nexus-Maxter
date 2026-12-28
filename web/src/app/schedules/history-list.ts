@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, inject, input } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { FilterSelect } from '../audit/filter-select';
 import { optionsOf, periodNames } from '../audit/filters';
@@ -17,11 +17,8 @@ const resultNames = {
   waiting: 'Te espera',
 };
 
-/** Only Nexus creates versions that others replace before being deployed. */
-const nexusResultNames = { ...resultNames, replaced: 'Sustituida' };
-
 export const knownResult = (result: string | undefined) =>
-  result && result in nexusResultNames ? result : undefined;
+  result && result in resultNames ? result : undefined;
 
 type Pages = {
   value: () => { entries: unknown[]; total: number; any: boolean } | undefined;
@@ -70,7 +67,7 @@ type Pages = {
         }
         <nx-filter-select
           label="Resultado"
-          [options]="results()"
+          [options]="results"
           [value]="result() ?? ''"
           (valueChange)="change({ result: $event })"
         />
@@ -102,10 +99,7 @@ type Pages = {
 })
 export class HistoryList {
   private readonly router = inject(Router);
-  protected readonly results = computed(() => [
-    { value: '', label: 'Resultado' },
-    ...optionsOf(this.components() ? resultNames : nexusResultNames),
-  ]);
+  protected readonly results = [{ value: '', label: 'Resultado' }, ...optionsOf(resultNames)];
   protected readonly periods = optionsOf(periodNames);
 
   readonly pages = input.required<Pages>();

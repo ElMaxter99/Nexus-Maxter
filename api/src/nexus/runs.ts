@@ -48,12 +48,12 @@ const phases = {
 
 export type Phase = { name: keyof typeof phases; status: StageStatus };
 
-export async function listDeployments({ token, repository }: Access) {
+export async function listDeployments({ token, repository }: Access, limit = 50) {
   const { workflow_runs } = await read(
     await request(
       token,
       'GET',
-      `/repos/${repository}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=50`,
+      `/repos/${repository}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=${limit}`,
     ),
     z.object({ workflow_runs: z.array(run) }),
   );

@@ -61,12 +61,6 @@ import { badgeOf, momentOf, type NexusSchedule } from './schedule';
               <nx-icon class="chevron" name="chevron" [size]="18" />
             </a>
           </li>
-          <li>
-            <a class="row" routerLink="/nexus/history">
-              <span class="lines label-main">Historial</span>
-              <nx-icon class="chevron" name="chevron" [size]="18" />
-            </a>
-          </li>
         </ul>
       } @else if (schedules.failure()) {
         <div class="row">

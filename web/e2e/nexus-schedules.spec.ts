@@ -90,17 +90,14 @@ test('lists what is planned for Nexus and turns it off', async ({ nexus, page })
     deployTime: null,
   });
   const api = await NexusApi.start(page, {
-    'GET /': {
-      ...official,
-      versions: official.versions.map((version, at) => ({ ...version, automatic: at === 1 })),
-    },
+    'GET /': official,
     'GET /schedules': [create, deploy],
     'POST /schedules/create/pause': { ...create, status: 'paused' },
   });
   await page.goto('/nexus');
   await expect(page.getByRole('link', { name: 'Crear versión' }).last()).toBeVisible();
   await expect(page.getByText('Lunes, 08:00', { exact: true }).first()).toBeVisible();
-  await expect(page.getByText('Automática')).toBeVisible();
+  await expect(page.getByText('Sin despliegues')).toBeVisible();
   await nexus.expectAccessible();
 
   api.answer('GET /schedules', [{ ...create, status: 'paused' }, deploy]);
@@ -461,34 +458,14 @@ test('tells when it cannot be read', async ({ nexus, page }) => {
   await nexus.expectAccessible();
 });
 
-test('keeps the history of what Nexus had planned', async ({ nexus, page }) => {
-  const entry = (one: object, endedAt: string) => ({ ...one, endedAt });
+test('shows a run that ended in no version', async ({ nexus, page }) => {
   const deployed = run({
     state: 'deployed',
     unfinished: false,
     deploymentId: '8',
-    deployedAt: at('09:03'),
     installed: true,
   });
-  const api = await NexusApi.start(page, {
-    'GET /': official,
-    'GET /schedules/runs': {
-      entries: [
-        entry(deployed, at('09:03')),
-        entry(past('same', '12-21', 'unchanged', { version: null }), '2026-12-21T07:00:00Z'),
-        entry(
-          past('silent', '12-18', 'failed', { action: 'deploy', returned: true }),
-          '2026-12-18T20:05:00Z',
-        ),
-        entry(past('old', '12-14', 'replaced'), '2026-12-14T07:01:00Z'),
-        entry(
-          past('created', '12-07', 'created', { action: 'create', version: 'v1.0.0' }),
-          '2026-12-07T07:01:00Z',
-        ),
-      ],
-      total: 5,
-      any: true,
-    },
+  await NexusApi.start(page, {
     'GET /schedules/runs/monday': { run: deployed, schedule: schedule(), current: true },
     'GET /schedules/runs/silent': {
       run: past('silent', '12-18', 'failed', { action: 'deploy', returned: true }),
@@ -496,24 +473,11 @@ test('keeps the history of what Nexus had planned', async ({ nexus, page }) => {
       current: false,
     },
   });
-  await page.goto('/nexus');
-  await page.getByRole('link', { name: 'Historial', exact: true }).click();
-  await expect(page).toHaveURL('/nexus/history');
-  const visible = (text: string) => page.getByText(text, { exact: true }).filter({ visible: true });
-  await expect(visible('Hoy, 09:03')).toBeVisible();
-  await expect(visible('No responde')).toBeVisible();
-  await expect(page.getByText('Sustituida').filter({ visible: true }).last()).toBeVisible();
-  await nexus.expectAccessible();
-
-  await page
-    .getByRole('link', { name: 'Crear y desplegar' })
-    .filter({ visible: true })
-    .first()
-    .click();
+  await page.goto('/nexus/history/monday');
   await expect(page.getByRole('link', { name: /Cada lunes, 08:00 y 09:00/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /Despliegue/ })).toHaveAttribute(
     'href',
-    '/nexus/deployments/8',
+    '/nexus/deployments/8?past=true',
   );
   await expect(button(page, 'Volver a v1.0.0')).toBeVisible();
   await nexus.expectAccessible();
@@ -521,9 +485,4 @@ test('keeps the history of what Nexus had planned', async ({ nexus, page }) => {
   await page.goto('/nexus/history/silent');
   await expect(page.getByText('Borrado')).toBeVisible();
   await expect(button(page, 'Reintentar')).toHaveCount(0);
-
-  api.answer('GET /schedules/runs', { entries: [], total: 0, any: false });
-  await page.goto('/nexus/history');
-  await expect(page.getByText('Nada ejecutado')).toBeVisible();
-  await nexus.expectAccessible();
 });

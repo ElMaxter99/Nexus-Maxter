@@ -107,6 +107,20 @@ export const ciJobs = () => [
 ];
 export const usualCi = { total: 1020, jobs: { api: 180, web: 960, safari: 720 } };
 
+export const step = (kind: string, at: string, changes: object = {}) => ({
+  kind,
+  at,
+  scheduled: false,
+  author: 'admin',
+  other: null,
+  deploymentId: null,
+  runId: null,
+  reason: null,
+  returned: false,
+  ...changes,
+});
+export const automatic = { scheduled: true, author: null };
+
 export const noRules = {
   avoidWeekends: false,
   avoidHours: false,
@@ -130,6 +144,7 @@ export class NexusApi {
     const api = new NexusApi({
       'GET /new-version': { version: null },
       'GET /schedules': [],
+      'GET /history': { official: true, entries: [] },
       'GET /rules': noRules,
       'POST /schedules/preview': moments,
       'GET /ci': { current: null, others: [] },

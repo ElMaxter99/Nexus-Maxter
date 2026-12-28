@@ -398,10 +398,6 @@ nx-past-runs {
     width: 10%;
   }
 
-  .table.history.of-nexus :is(th, td) {
-    width: 25%;
-  }
-
   .schedule-cards {
     display: none;
   }
