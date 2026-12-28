@@ -1,15 +1,14 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api, type Identity } from '../core/api';
-import { Confirmation, cancelled } from '../core/confirmation';
-import { Toasts } from '../core/toasts';
+import { Api } from '../core/api';
 import { Dot } from '../deploy/dot';
 import type { Action } from '../schedules/schedule';
 import { Badge } from '../ui/badge';
 import { Icon } from '../ui/icon';
 import { Note } from '../ui/note';
-import { ConfirmVersion, type VersionChange } from './confirm-version';
-import { type NexusStatus, nexusProblem } from './nexus';
+import { createLauncher } from './launcher';
+import { ReturnButton } from './return-button';
+import { RunDecisions } from './run-decisions';
 import {
   badgeOf,
   dayOf,
@@ -18,8 +17,6 @@ import {
   noteOf,
   stepsOf,
 } from './schedule';
-
-type Decision = 'deploy' | 'skip' | 'repeat';
 
 const onlyWhileCurrent: NexusRun['state'][] = [
   'waiting',
@@ -32,7 +29,7 @@ const onlyWhileCurrent: NexusRun['state'][] = [
 /** One time that a schedule of Nexus has run, with what can still be done about it. */
 @Component({
   selector: 'nx-nexus-run',
-  imports: [Badge, ConfirmVersion, Dot, Icon, Note, RouterLink],
+  imports: [Badge, Dot, Icon, Note, ReturnButton, RouterLink, RunDecisions],
   template: `
     @let shown = run();
     @if (note(); as note) {
@@ -68,15 +65,11 @@ const onlyWhileCurrent: NexusRun['state'][] = [
       @switch (actionable()) {
         @case ('waiting')
         @case ('approval') {
-          <div class="run-actions">
-            <button class="button primary" type="button" [disabled]="busy()" (click)="decide('deploy')">
-              <nx-icon [name]="busy() === 'deploy' ? 'spinner' : 'rocket'" [size]="18" />
-              Desplegar ahora
-            </button>
-            <button class="button" type="button" [disabled]="busy()" (click)="decide('skip')">
-              No desplegar
-            </button>
-          </div>
+          <nx-run-decisions
+            [path]="path() + '/runs/' + shown.id"
+            (changed)="changed.emit($event)"
+            (stale)="stale.emit()"
+          />
         }
         @case ('deploying') {
           <div class="run-actions">
@@ -85,12 +78,7 @@ const onlyWhileCurrent: NexusRun['state'][] = [
         }
         @case ('deployed') {
           @if (shown.previousVersion && shown.installed) {
-            <div class="run-actions">
-              <button class="button" type="button" [disabled]="busy()" (click)="askToReturn()">
-                <nx-icon [name]="busy() === 'return' ? 'spinner' : 'retry'" [size]="18" />
-                Volver a {{ shown.previousVersion }}
-              </button>
-            </div>
+            <nx-return-button [version]="shown.previousVersion" (stale)="stale.emit()" />
           }
         }
         @case ('retired') {
@@ -114,8 +102,8 @@ const onlyWhileCurrent: NexusRun['state'][] = [
         }
         @case ('failed') {
           <div class="run-actions">
-            <button class="button primary" type="button" [disabled]="busy()" (click)="decide('repeat')">
-              <nx-icon [name]="busy() === 'repeat' ? 'spinner' : 'reload'" [size]="18" />
+            <button class="button primary" type="button" [disabled]="busy()" (click)="repeat()">
+              <nx-icon [name]="busy() ? 'spinner' : 'reload'" [size]="18" />
               Reintentar
             </button>
             @if (shown.url; as url) {
@@ -128,22 +116,11 @@ const onlyWhileCurrent: NexusRun['state'][] = [
         }
       }
     </section>
-    @if (returning(); as back) {
-      <nx-confirm-version
-        [from]="back.from"
-        [change]="back.change"
-        [busy]="busy() === 'return'"
-        (confirmed)="goBack(back.change.version)"
-        (closed)="returning.set(undefined)"
-      />
-    }
   `,
 })
 export class NexusRunCard {
   private readonly api = inject(Api);
-  private readonly confirmation = inject(Confirmation);
   private readonly router = inject(Router);
-  private readonly toasts = inject(Toasts);
 
   readonly run = input.required<NexusRun>();
   readonly action = input.required<Action>();
@@ -154,10 +131,8 @@ export class NexusRunCard {
   readonly changed = output<NexusScheduleWithRuns>();
   readonly stale = output<void>();
 
-  protected readonly busy = signal<Decision | 'return' | false>(false);
-  protected readonly returning = signal<{ from: string; change: VersionChange } | undefined>(
-    undefined,
-  );
+  private readonly launcher = createLauncher<'repeat'>(() => this.stale.emit());
+  protected readonly busy = this.launcher.busy;
   protected readonly day = computed(() => dayOf(this.run()));
   protected readonly badge = computed(() => badgeOf(this.run()));
   protected readonly note = computed(() => noteOf(this.run(), { action: this.action() }));
@@ -168,60 +143,18 @@ export class NexusRunCard {
     return this.current() || !onlyWhileCurrent.includes(state) ? state : undefined;
   });
 
-  protected decide(decision: Decision) {
-    return this.act(decision, async (identity) => {
+  protected repeat() {
+    return this.launcher.launch('repeat', async (identity) => {
       const changed = await this.api.post<NexusScheduleWithRuns>(
-        `${this.path()}/runs/${this.run().id}/${decision}`,
+        `${this.path()}/runs/${this.run().id}/repeat`,
         undefined,
         { identity },
       );
       this.changed.emit(changed);
       const { state, deploymentId } = changed.run ?? {};
-      if (state === 'deploying' && deploymentId) await this.follow(deploymentId);
-    });
-  }
-
-  protected askToReturn() {
-    return this.act('return', async () => {
-      const { previous, version: from } = await this.api.get<NexusStatus>('/admin/nexus');
-      if (!previous) {
-        this.toasts.show('Esa versión ya no se puede instalar', 'bad');
-        return;
+      if (state === 'deploying' && deploymentId) {
+        await this.router.navigate(['/nexus/deployments', deploymentId]);
       }
-      const { version, notes: removed } = previous;
-      this.returning.set({
-        from,
-        change: { action: 'Volver', version, migrations: 0, reversible: true, removed },
-      });
     });
-  }
-
-  protected async goBack(version: string) {
-    await this.act('return', async (identity) => {
-      const { id } = await this.api.post<{ id: string }>(
-        '/admin/nexus/deployments',
-        { version },
-        { identity },
-      );
-      await this.follow(id);
-    });
-    this.returning.set(undefined);
-  }
-
-  private async act(busy: Decision | 'return', act: (identity?: Identity) => Promise<void>) {
-    if (this.busy()) return;
-    this.busy.set(busy);
-    try {
-      if ((await this.confirmation.launch(act)) === cancelled) return;
-    } catch (error) {
-      this.toasts.show(nexusProblem(error), 'bad');
-      this.stale.emit();
-    } finally {
-      this.busy.set(false);
-    }
-  }
-
-  private follow(deployment: string) {
-    return this.router.navigate(['/nexus/deployments', deployment]);
   }
 }

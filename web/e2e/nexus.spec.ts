@@ -368,24 +368,3 @@ test('cuts a CI that the version does not need', async ({ nexus, page }) => {
   api.answer('GET /ci', { current, others: [other] });
   await expect(page.getByRole('button', { name: 'Cortar la CI de Quitar el zoom' })).toBeEnabled();
 });
-
-test('lists the published versions with their changes', async ({ nexus, page }) => {
-  const api = await NexusApi.start(page, { 'GET /': created });
-  await page.goto('/nexus');
-  const list = page.locator('.version-list');
-  await expect(list.getByRole('listitem')).toHaveCount(3);
-  await expect(list.getByRole('listitem').first()).toContainText('Sin desplegar');
-  await expect(list.getByRole('listitem').nth(1)).toContainText('Instalada');
-
-  await page.getByRole('link', { name: 'Ver todas' }).click();
-  await expect(page).toHaveURL('/nexus/versions');
-  await expect(page.getByText('Entrar con QR desde el móvil').first()).toBeVisible();
-  await nexus.expectAccessible();
-
-  api.answer('GET /', { ...official, obstacle: 'unavailable', versions: [] });
-  await page.reload();
-  await expect(page.getByText('No se han podido cargar')).toBeVisible();
-  api.answer('GET /', created);
-  await page.getByRole('button', { name: 'Reintentar' }).click();
-  await expect(page.getByRole('listitem').filter({ hasText: 'v0.9.0' })).toBeVisible();
-});

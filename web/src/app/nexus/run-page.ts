@@ -69,6 +69,7 @@ export class NexusRunPage {
         label: 'Despliegue',
         value: run.version ?? 'Nexus',
         path: ['/nexus/deployments', run.deploymentId],
+        query: run.state === 'deploying' ? {} : { past: true },
       });
     }
     return links;

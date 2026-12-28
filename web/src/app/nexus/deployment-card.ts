@@ -29,12 +29,14 @@ const statusNames: Record<StageStatus, string> = {
         <h2 class="version-number">{{ from() ? from() + ' → ' + to() : to() }}</h2>
         @if (failed()) {
           <nx-badge kind="bad">Fallida</nx-badge>
+        } @else if (done()) {
+          <nx-badge kind="ok">Desplegada</nx-badge>
         } @else {
           <nx-badge kind="run">{{ label() }}</nx-badge>
         }
       </div>
       <ng-content select="dl" />
-      @if (!failed()) {
+      @if (!failed() && !done()) {
         <div class="stack tight">
           <div class="progress-status">
             <span role="status">Paso {{ current() }} de {{ phases().length }}</span>
@@ -81,6 +83,7 @@ export class DeploymentCard {
   readonly phases = input.required<Phase[]>();
   readonly elapsed = input('');
   readonly failed = input(false);
+  readonly done = input(false);
   readonly returnedTo = input<string | null>(null);
   protected readonly names = names;
   protected readonly statusNames = statusNames;

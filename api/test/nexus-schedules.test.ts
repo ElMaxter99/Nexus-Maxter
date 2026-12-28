@@ -677,10 +677,8 @@ describe('the rules of Nexus', () => {
       run: { state: 'waiting', version: 'v1.5.1' },
       runs: [{ state: 'unchanged' }, { state: 'replaced', version: 'v1.5.0' }],
     });
-    const history = '/admin/nexus/schedules/runs';
-    expect((await admin.get(`${history}?result=replaced`)).body).toMatchObject({ total: 1 });
     const { run } = await read(id);
-    expect((await admin.get(`${history}/${run.id}`)).body.current).toBe(true);
+    expect((await admin.get(`/admin/nexus/schedules/runs/${run.id}`)).body.current).toBe(true);
     await runFrom(MONDAY);
     expect(deployments).toHaveLength(2);
     expect(deployments[0]).toMatchObject({ version: 'v1.5.1' });
@@ -699,39 +697,186 @@ describe('the rules of Nexus', () => {
 });
 
 describe('the history of Nexus', () => {
-  const history = async (query = '') => {
+  const history = async (path = '') => {
     await signInAgain();
-    return (await admin.get(`/admin/nexus/schedules/runs${query}`)).body;
+    return (await admin.get(`/admin/nexus/history${path}`)).body;
   };
+  const byHand = (id: number, version: string, at: string, conclusion = 'success') =>
+    deployments.unshift({ id, version, conclusion, at });
 
-  it('starts with nothing, and only for the superadmin', async () => {
-    expect(await history()).toEqual({ entries: [], total: 0, any: false });
+  it('is only for the superadmin', async () => {
     const ana = await signIn(services, 'ana');
-    expect((await ana.get('/admin/nexus/schedules/runs')).status).toBe(403);
+    expect((await ana.get('/admin/nexus/history')).status).toBe(403);
+    expect((await ana.get('/admin/nexus/history/v1.4.0')).status).toBe(403);
+    expect((await admin.get('/admin/nexus/history/v9.9.9')).status).toBe(404);
   });
 
-  it('tells what ran, even without its schedule', async () => {
+  it('tells how each version was created and deployed', async () => {
     const id = await program();
     await runFrom(EIGHT);
+    expect((await history()).entries).toMatchObject([
+      {
+        version: 'v1.5.0',
+        state: 'pending',
+        created: { kind: 'created', scheduled: true },
+        deployed: null,
+        planned: { at: '2026-12-28T08:00:00.000Z', scheduled: true },
+      },
+      {
+        version: 'v1.4.0',
+        state: 'installed',
+        created: { scheduled: false },
+        deployed: { scheduled: false, deploymentId: '1' },
+      },
+    ]);
+    const { waiting } = await history('/v1.5.0');
+    expect(waiting).toMatchObject({ scheduleId: id });
+
     await runFrom(NINE);
+    expect((await history()).entries[0]).toMatchObject({ state: 'deploying' });
     await endDeployment('success');
     await runFrom('2026-12-28T08:05:00Z');
-    const { entries, total } = await history();
-    expect(total).toBe(1);
-    expect(entries).toMatchObject([{ action: 'both', state: 'deployed', version: 'v1.5.0' }]);
-    expect((await history('?result=succeeded')).total).toBe(1);
-    expect(await history('?result=failed')).toEqual({ entries: [], total: 0, any: true });
-    expect((await history('?since=2026-12-29T00:00:00.000Z')).total).toBe(0);
-    const path = `/${entries[0].id}`;
-    expect(await history(path)).toMatchObject({ schedule: { id }, current: true });
+    expect(await history('/v1.5.0')).toMatchObject({
+      state: 'installed',
+      steps: [
+        { kind: 'created', scheduled: true, author: null },
+        { kind: 'deployed', scheduled: true, author: null, deploymentId: '2' },
+      ],
+      schedule: { id },
+      waiting: null,
+      installable: false,
+      previous: 'v1.4.0',
+    });
 
+    const { entries } = await history();
+    const run = (await read(id)).run.id;
+    expect(entries.map(({ version }: { version: string }) => version)).toEqual([
+      'v1.5.0',
+      'v1.4.0',
+    ]);
     await admin.delete(`/admin/nexus/schedules/${id}`);
-    expect(await history(path)).toMatchObject({
+    expect(await history('/v1.5.0')).toMatchObject({
+      created: { scheduled: true },
+      schedule: null,
+    });
+    expect((await admin.get(`/admin/nexus/schedules/runs/${run}`)).body).toMatchObject({
       run: { action: 'both', state: 'deployed' },
       schedule: null,
       current: false,
     });
     expect((await admin.get('/admin/nexus/schedules/runs/other')).status).toBe(404);
+  });
+
+  it('says that a schedule was brought forward by somebody', async () => {
+    const id = await program();
+    await runFrom(EIGHT);
+    await decide(id, 'deploy');
+    expect((await history('/v1.5.0')).steps).toMatchObject([
+      { kind: 'created', scheduled: true, author: null },
+      { kind: 'deploying', scheduled: false, author: 'root' },
+    ]);
+  });
+
+  it('keeps the deployment that failed before repeating it', async () => {
+    releases.unshift({ version: 'v1.5.0', prerelease: true });
+    const id = await program(deployOnly);
+    expect((await history()).entries[0]).toMatchObject({
+      state: 'pending',
+      planned: { at: '2026-12-28T07:00:00.000Z', runId: null },
+    });
+    await runFrom(EIGHT);
+    await endDeployment('failure');
+    await runFrom('2026-12-28T07:05:00Z');
+    expect((await history()).entries[0]).toMatchObject({ state: 'failed', failure: {} });
+    await decide(id, 'repeat');
+    await endDeployment('success');
+    expect((await history('/v1.5.0')).steps).toMatchObject([
+      { kind: 'created', scheduled: false },
+      { kind: 'failed', scheduled: true, author: null },
+      { kind: 'deployed', scheduled: false, author: 'root' },
+    ]);
+  });
+
+  it('tells what was replaced and what was taken back', async () => {
+    releases = ['v1.7.0', 'v1.6.0', 'v1.5.0', 'v1.4.0'].map((version) => ({
+      version,
+      prerelease: true,
+    }));
+    byHand(2, 'v1.6.0', '2026-12-25T10:00:00Z');
+    byHand(3, 'v1.7.0', '2026-12-26T10:00:00Z');
+    byHand(4, 'v1.6.0', '2026-12-26T11:00:00Z');
+    services.release.version = 'v1.6.0';
+    expect((await history()).entries).toMatchObject([
+      { version: 'v1.7.0', state: 'retired' },
+      { version: 'v1.6.0', state: 'installed', deployed: { deploymentId: '2' } },
+      { version: 'v1.5.0', state: 'replaced', deployed: null },
+      { version: 'v1.4.0', state: 'deployed' },
+    ]);
+    expect((await history('/v1.7.0')).steps.at(-1)).toMatchObject({
+      kind: 'returned',
+      other: 'v1.6.0',
+    });
+    expect((await history('/v1.5.0')).steps.at(-1)).toMatchObject({
+      kind: 'replaced',
+      other: 'v1.6.0',
+    });
+    expect((await history('/v1.6.0')).steps).toHaveLength(3);
+  });
+
+  it('also tells what ended in no version', async () => {
+    ci = 'failure';
+    answer();
+    const id = await program();
+    await runFrom(EIGHT);
+    changes = [];
+    answer();
+    await runFrom('2027-01-04T07:00:00Z');
+    const { entries } = await history();
+    expect(entries).toMatchObject([
+      { version: null, action: 'both', state: 'unchanged', created: { scheduled: true } },
+      { version: null, state: 'failed', failure: { reason: 'ciFailed' }, deployed: null },
+      { version: 'v1.4.0' },
+    ]);
+    expect((await admin.get(`/admin/nexus/schedules/runs/${entries[0].id}`)).body).toMatchObject({
+      schedule: { id },
+      current: true,
+    });
+  });
+
+  it('knows who did what before it was kept, from the audit', async () => {
+    releases.unshift({ version: 'v1.5.0', prerelease: true });
+    await admin.post('/admin/nexus/deployments', { version: 'v1.5.0' });
+    await services.database.delete(nexusSteps);
+    expect((await history('/v1.5.0')).steps.at(-1)).toMatchObject({
+      kind: 'deploying',
+      scheduled: false,
+      author: 'root',
+    });
+  });
+
+  it('does not say who created the versions of others', async () => {
+    services.release.repository = 'lucia/nexus';
+    const copy = `${API}/repos/lucia/nexus`;
+    others = {
+      [`GET ${copy}/installation`]: { id: 5 },
+      [`GET ${copy}/actions/workflows/deploy.yml/runs`]: {
+        workflow_runs: deployments.map(workflowRun),
+      },
+    };
+    releases = [
+      { version: 'v1.6.0', prerelease: true },
+      { version: 'v1.5.0', prerelease: false },
+      { version: 'v1.4.0', prerelease: false },
+      { version: 'v1.3.0', prerelease: false },
+    ];
+    answer();
+    expect(await history()).toMatchObject({
+      official: false,
+      entries: [
+        { version: 'v1.5.0', created: { kind: 'published', scheduled: null } },
+        { version: 'v1.4.0' },
+      ],
+    });
   });
 
   it('keeps who scheduled it and who decided about it', async () => {
@@ -760,9 +905,9 @@ describe('the history of Nexus', () => {
     sql = 'DROP TABLE `users`;';
     const id = await program();
     await runFrom(EIGHT);
-    expect((await history('?result=waiting')).total).toBe(1);
+    expect((await history()).entries[0]).toMatchObject({ state: 'review' });
     await admin.delete(`/admin/nexus/schedules/${id}`);
-    expect((await history('?result=waiting')).total).toBe(0);
+    expect((await history()).entries[0].state).not.toBe('review');
   });
 
   it('lasts for a year, except for the versions that it created', async () => {

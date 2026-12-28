@@ -8,6 +8,7 @@ import type { Services } from '../services';
 import { cancelCi, describeCi, retryCi, usualDurations } from './ci';
 import { createVersion, prepareVersion, versionRequest } from './creation';
 import { activityId, deployVersion, followDeployment, launchVersion } from './deployments';
+import { describeNexusHistory, describeNexusVersion } from './history';
 import { getNexusRules, nexusRulesRequest, saveNexusRules } from './rules';
 import { nexusScheduleRoutes } from './schedule-routes';
 import { describeNexus, findNewVersion } from './status';
@@ -37,6 +38,12 @@ export function nexusRoutes(services: Services) {
 
   routes.get('/new-version', async (context) =>
     context.json({ version: await findNewVersion(services) }),
+  );
+
+  routes.get('/history', async (context) => context.json(await describeNexusHistory(services)));
+
+  routes.get('/history/:version', async (context) =>
+    context.json(await describeNexusVersion(services, context.req.param('version'))),
   );
 
   routes.get('/versions/next', async (context) => context.json(await prepareVersion(services)));

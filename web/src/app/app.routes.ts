@@ -301,19 +301,21 @@ export const routes: Routes = [
             loadComponent: () => import('./nexus/create-page').then((file) => file.CreatePage),
           },
           {
-            path: 'versions',
-            title: 'Versiones',
-            loadComponent: () => import('./nexus/versions-page').then((file) => file.VersionsPage),
+            path: 'versions/:version',
+            title: 'Versión',
+            loadComponent: () =>
+              import('./nexus/version-details').then((file) => file.NexusVersionPage),
           },
           {
             path: 'rules',
             title: 'Reglas',
             loadComponent: () => import('./nexus/rules-page').then((file) => file.NexusRulesPage),
           },
+          { path: 'versions', redirectTo: 'history' },
           {
             path: 'history',
             title: 'Historial',
-            loadComponent: () => import('./nexus/history').then((file) => file.NexusHistory),
+            loadComponent: () => import('./nexus/history').then((file) => file.NexusHistoryPage),
           },
           {
             path: 'history/:id',

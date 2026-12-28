@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Api } from '../core/api';
@@ -10,12 +9,10 @@ import { Page } from '../shell/page';
 import { Icon } from '../ui/icon';
 import { createLoader } from '../ui/loader';
 import { ConfirmVersion, type VersionChange } from './confirm-version';
-import { changesOf, type NexusStatus, nexusProblem, rowsOf } from './nexus';
+import { HistoryCard } from './history-card';
+import { changesOf, type NexusStatus, nexusProblem } from './nexus';
 import { NexusSchedules } from './schedule-list';
-import { VersionLine } from './version-line';
 import { VersionNotes } from './version-notes';
-
-const SHOWN = 4;
 
 const outcomes: Record<string, (version: string) => string> = {
   updated: (version) => `Nexus actualizado a ${version}`,
@@ -25,16 +22,7 @@ const outcomes: Record<string, (version: string) => string> = {
 };
 
 @Component({
-  imports: [
-    ConfirmVersion,
-    Icon,
-    NexusSchedules,
-    NgTemplateOutlet,
-    Page,
-    RouterLink,
-    VersionNotes,
-    VersionLine,
-  ],
+  imports: [ConfirmVersion, HistoryCard, Icon, NexusSchedules, Page, RouterLink, VersionNotes],
   template: `
     <nx-page heading="Nexus">
       @if (canSearch()) {
@@ -175,28 +163,13 @@ const outcomes: Record<string, (version: string) => string> = {
                 <nx-version-notes [notes]="changes.notes" />
               </section>
             } @else {
-              <ng-container [ngTemplateOutlet]="history" />
+              <nx-history-card />
             }
             <nx-nexus-schedules />
           </div>
           @if (news()) {
-            <ng-container [ngTemplateOutlet]="history" />
+            <nx-history-card />
           }
-          <ng-template #history>
-            @if (versions().length) {
-              <section class="card version-list">
-                <div class="column-head">
-                  <h2>Versiones</h2>
-                  <a class="button ghost" routerLink="/nexus/versions">Ver todas</a>
-                </div>
-                <ul class="rows">
-                  @for (row of versions(); track row.version) {
-                    <li class="row"><nx-version-line [row]="row" /></li>
-                  }
-                </ul>
-              </section>
-            }
-          </ng-template>
           @if (canSearch()) {
             <button class="button wide phone-only" type="button" (click)="search()">
               <nx-icon name="reload" [size]="18" />
@@ -245,10 +218,6 @@ export class VersionPage {
     const notes = official ? unreleased : available?.notes;
     const count = changesOf(notes ?? null).length;
     return notes && count ? { notes, count } : undefined;
-  });
-  protected readonly versions = computed(() => {
-    const status = this.status.value();
-    return status ? rowsOf(status).slice(0, SHOWN) : [];
   });
   protected readonly canSearch = computed(() => {
     const status = this.status.value();

@@ -99,7 +99,7 @@ const ownReasons: Record<Exclude<Reason, Blocker>, string> = {
   token: 'El token de Cloudflare ha caducado',
 };
 
-const reasonName = (reason: Reason) =>
+export const reasonName = (reason: Reason) =>
   reason in ownReasons
     ? ownReasons[reason as keyof typeof ownReasons]
     : blockerNames[reason as Blocker];
@@ -120,7 +120,7 @@ export const alwaysFor = (action: Action, rules?: NexusRules) => [
   ...(action === 'create' ? [] : ['Con vuelta atrás', ...(rules ? allowedTimes(rules) : [])]),
 ];
 
-export function momentOf(schedule: NexusSchedule) {
+export function momentOf(schedule: Omit<NexusSchedule, 'run'>) {
   const { repeat, nextRunAt, time, deployTime, deployDay } = schedule;
   const day =
     repeat === 'once'

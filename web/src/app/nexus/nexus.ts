@@ -1,7 +1,6 @@
 import { ApiProblem, type ProblemCode } from '../core/api';
 import { problemText } from '../core/text';
 import type { ReleaseNotes, StageStatus } from '../deploy/deployment';
-import type { IconName } from '../ui/icons';
 
 export type Available = {
   version: string;
@@ -81,26 +80,6 @@ export function changesOf(notes: ReleaseNotes | null) {
 
 export const isOlder = (version: string, than: string) =>
   version.localeCompare(than, 'en', { numeric: true }) < 0;
-
-export type VersionRow = PublishedVersion & {
-  changes: number;
-  badge?: { kind: 'ok' | 'new' | 'off'; icon?: IconName; text: string };
-};
-
-export function rowsOf({ versions, version: installed, official }: NexusStatus): VersionRow[] {
-  const badgeOf = ({ version, automatic }: PublishedVersion): VersionRow['badge'] => {
-    if (version === installed) return { kind: 'ok', text: 'Instalada' };
-    if (isOlder(installed, version)) {
-      return { kind: 'new', text: official ? 'Sin desplegar' : 'Nueva' };
-    }
-    return automatic ? { kind: 'off', icon: 'clock', text: 'Automática' } : undefined;
-  };
-  return versions.map((published) => ({
-    ...published,
-    changes: changesOf(published.notes).length,
-    badge: badgeOf(published),
-  }));
-}
 
 export const nexusProblem = (error: unknown) => {
   const code = error instanceof ApiProblem ? error.code : undefined;

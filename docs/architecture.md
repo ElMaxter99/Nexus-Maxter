@@ -204,6 +204,7 @@ El superadmin instala las versiones de Nexus desde Nexus (`api/src/nexus/`). No 
 - **Estado:** Nexus no guarda nada. Lee las ejecuciones de «Desplegar Nexus», cuyo título lleva la versión, y agrupa sus pasos por el principio del nombre. Si cambias esos nombres en `deploy.yml`, cambia también `api/src/nexus/runs.ts`.
 - **CI:** «Crear versión» muestra la CI del último commit de `master`, la única que bloquea la versión, y las demás ejecuciones de `ci.yml` en marcha. El tiempo normal es la mediana de las tres últimas en verde. Cortar o repetir una pide Actions, escritura, y solo vale para `ci.yml` (`api/src/nexus/ci.ts`).
 - **CI de los proyectos:** «Crear versión» muestra todos los workflows del commit salvo los de despliegue, y las comprobaciones de fuera de GitHub Actions, que no se pueden cortar. Los despliegues de cualquier componente del mismo repositorio, y lo lanzado a mano o por fecha, ni se listan ni se cortan (`api/src/versions/ci.ts`).
+- **Historial:** junta las releases, los despliegues de GitHub y lo programado, y cuenta cómo se creó y se desplegó cada versión (`api/src/domain/nexus-journey.ts`). Los pasos a mano guardan quién los hizo en `nexus_steps`; de los anteriores, el nombre sale de la auditoría, que dura un año.
 - **Compatibilidad:** entre versiones con el mismo número mayor, las migraciones solo añaden. Se comprueba al crear la versión, y por eso se puede volver atrás sin tocar la base.
 
 ## Plantillas

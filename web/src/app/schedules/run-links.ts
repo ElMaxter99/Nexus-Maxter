@@ -1,8 +1,8 @@
 import { Component, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { type Params, RouterLink } from '@angular/router';
 import { Icon } from '../ui/icon';
 
-export type RunLink = { label: string; value: string; path: string[] | null };
+export type RunLink = { label: string; value: string; path: string[] | null; query?: Params };
 
 /** Where a run comes from and what it launched. */
 @Component({
@@ -13,7 +13,7 @@ export type RunLink = { label: string; value: string; path: string[] | null };
       @for (link of links(); track link.label) {
         <li>
           @if (link.path; as path) {
-            <a class="row" [routerLink]="path">
+            <a class="row" [routerLink]="path" [queryParams]="link.query">
               <span class="lines">
                 <span class="label-sub">{{ link.label }}</span>
                 <span class="label-main">{{ link.value }}</span>

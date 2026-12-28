@@ -15,22 +15,19 @@ const results = {
   succeeded: ['created', 'deployed', 'retired'],
   failed: ['failed'],
   unchanged: ['unchanged', 'skipped'],
-  replaced: ['replaced'],
   waiting: ['approval', 'waiting', 'pending', 'review'],
 } as const;
 const resultNames = Object.keys(results) as (keyof typeof results)[];
 
-export const runsQuery = periodAndPage
-  .omit({ userId: true })
-  .extend({ result: z.enum(resultNames).optional() });
-export const historyQuery = runsQuery.extend({
+export const historyQuery = periodAndPage.omit({ userId: true }).extend({
+  result: z.enum(resultNames).optional(),
   component: z.string().min(1).max(100).optional(),
 });
 
 /** How a run ended may change after it, so it is only known once it has been read. */
-export function pageOf<Run extends { id: string; state: string }>(
+function pageOf<Run extends { id: string; state: string }>(
   runs: Run[],
-  { result, before, limit = PAGE_SIZE }: Omit<z.infer<typeof runsQuery>, 'since'>,
+  { result, before, limit = PAGE_SIZE }: Omit<z.infer<typeof historyQuery>, 'since' | 'component'>,
 ) {
   const states: readonly string[] | undefined = result && results[result];
   const found = states ? runs.filter(({ state }) => states.includes(state)) : runs;

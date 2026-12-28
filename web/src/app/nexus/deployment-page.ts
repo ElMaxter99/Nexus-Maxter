@@ -30,6 +30,7 @@ const FOLLOW_EVERY = 3_000;
             [phases]="phases()"
             [elapsed]="elapsed()"
             [failed]="failed()"
+            [done]="done()"
             [returnedTo]="current.returned ? current.from : null"
           >
             @if (failed()) {
@@ -104,6 +105,8 @@ export class DeploymentPage {
   readonly id = input.required<string>();
   /** The version was made just before, so its creation is the first step. */
   readonly created = input<string>();
+  /** It is only being looked at, long after it ended. */
+  readonly past = input<string>();
 
   protected readonly deployment = signal<NexusDeployment | undefined>(undefined);
   protected readonly unreachable = signal(false);
@@ -111,6 +114,7 @@ export class DeploymentPage {
   protected readonly failed = computed(() =>
     ['failed', 'cancelled'].includes(this.deployment()?.status ?? ''),
   );
+  protected readonly done = computed(() => this.deployment()?.status === 'succeeded');
   protected readonly phases = computed<Phase[]>(() => {
     const phases = this.deployment()?.phases ?? [];
     return this.created() ? [{ name: 'create', status: 'succeeded' }, ...phases] : phases;
@@ -142,7 +146,8 @@ export class DeploymentPage {
     try {
       const current = await this.api.get<NexusDeployment>(`/admin/nexus/deployments/${this.id()}`);
       this.deployment.set(current);
-      if (current.status === 'succeeded') void this.leaveFor(this.destination(current));
+      if (!this.past() && current.status === 'succeeded')
+        void this.leaveFor(this.destination(current));
     } catch (error) {
       if (error instanceof ApiProblem && error.code === 'signedOut') await this.session.forget();
       else if (!this.deployment()) this.unreachable.set(true);
