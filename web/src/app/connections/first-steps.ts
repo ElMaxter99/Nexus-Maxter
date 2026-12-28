@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
+import { groupPage } from '../settings/groups';
 import type { Repository } from '../setup/setup';
 import type { BackLink } from '../shell/page';
 
@@ -43,6 +44,6 @@ export class FirstSteps {
     }
     return sessionStorage.getItem(KEY)
       ? { path: '/connections', label: 'Conexiones' }
-      : { path: '/settings', label: 'Ajustes' };
+      : groupPage('connections');
   }
 }

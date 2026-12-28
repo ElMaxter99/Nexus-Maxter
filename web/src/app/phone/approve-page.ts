@@ -35,7 +35,7 @@ const outcomes: Record<Outcome, { icon: IconName; tone: 'ok' | 'bad' | 'plain' }
   imports: [Badge, Icon, LoadError, Note, Page, RouterLink, SubmitButton],
   template: `
     <form (submit)="$event.preventDefault(); approve()">
-      <nx-page heading="Entrar en un ordenador" close="/account" [form]="true" [task]="true">
+      <nx-page heading="Entrar en un ordenador" close="/settings/account" [form]="true" [task]="true">
         @if (outcome(); as outcome) {
           <div
             class="empty approval-result"
@@ -116,7 +116,7 @@ const outcomes: Record<Outcome, { icon: IconName; tone: 'ok' | 'bad' | 'plain' }
               </a>
             }
             @if (outcome === 'approved') {
-              <a class="button ghost wide" routerLink="/account">Ver sesiones</a>
+              <a class="button ghost wide" routerLink="/settings/account">Ver sesiones</a>
             }
           </div>
         } @else if (computer.value(); as computer) {

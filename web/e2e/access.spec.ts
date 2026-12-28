@@ -94,7 +94,7 @@ test('signs in with a mailed code, and a recovery code as second factor', async 
   await page.getByLabel('Código').fill(account.recoveryCodes[0] ?? '');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page).toHaveURL(/\/projects$/);
-  await page.goto('/account');
+  await page.goto('/settings/security');
   await expect(page.getByText('Quedan 7')).toBeVisible();
 });
 

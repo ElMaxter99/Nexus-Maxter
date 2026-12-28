@@ -5,7 +5,7 @@ test('chooses the alerts that arrive by email', async ({ nexus, page }) => {
   await nexus.signIn(
     await nexus.account({ username: 'marta', password: PASSWORD, secondFactor: 'app' }),
   );
-  await page.goto('/settings');
+  await page.goto('/settings/alerts');
   const success = page.getByRole('switch', { name: 'Despliegue correcto' });
   await expect(success).not.toBeChecked();
   await nexus.expectAccessible();
@@ -26,8 +26,11 @@ test('changes the password and leaves', async ({ nexus, page }) => {
   });
   await nexus.signIn(account);
   await page.goto('/account');
-  await expect(page.getByText('Cambiada hoy')).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/account$/);
   await expect(page.getByText('Málaga · ahora')).toBeVisible();
+  await nexus.expectAccessible();
+  await page.goto('/settings/security');
+  await expect(page.getByText('Cambiada hoy')).toBeVisible();
   await nexus.expectAccessible();
 
   await page.getByRole('link', { name: /Contraseña/ }).click();
@@ -42,8 +45,9 @@ test('changes the password and leaves', async ({ nexus, page }) => {
   await page.getByLabel('Contraseña actual', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('Contraseña cambiada')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Tu cuenta' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Seguridad' })).toBeVisible();
   await nexus.expectAccessible();
+  await page.goto('/settings/account');
 
   await page.getByRole('button', { name: 'Salir' }).click();
   await expect(page).toHaveURL(/\/login$/);
@@ -123,7 +127,7 @@ test('renews the recovery codes after confirming who you are', async ({ nexus, p
     secondFactor: 'app',
   });
   await nexus.signIn(account);
-  await page.goto('/account');
+  await page.goto('/settings/security');
   await page.route(
     '**/api/account/recovery-codes',
     (route) => route.fulfill({ status: 403, json: { code: 'confirmationRequired' } }),
@@ -162,5 +166,78 @@ test('offers to retry when the account does not load', async ({ nexus, page }) =
   await expect(page.getByRole('heading', { name: 'No se ha podido cargar' })).toBeVisible();
   await nexus.expectAccessible();
   await page.getByRole('button', { name: 'Reintentar' }).click();
-  await expect(page.getByText('Seguridad')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sesiones' })).toBeVisible();
+});
+
+test('finds each group of the settings', async ({ nexus, page }) => {
+  await nexus.signIn(
+    await nexus.account({ username: 'maxter', password: PASSWORD, secondFactor: 'app' }),
+  );
+  await page.goto('/settings');
+  const menu = page.getByRole('navigation', { name: 'Ajustes' });
+  await expect(menu.getByRole('link')).toContainText([
+    /Cuenta.*Maxter.* · 1 sesión/s,
+    /Seguridad.*Sin passkeys · App activada/s,
+    /Avisos.*Correo/s,
+    /App.*Tema del sistema/s,
+    /Conexiones.*Sin conectar/s,
+  ]);
+  await nexus.expectAccessible();
+  for (const [group, content] of [
+    ['Cuenta', 'Sesiones'],
+    ['Seguridad', 'Contraseña'],
+    ['Avisos', 'Canales'],
+    ['App', 'Tema'],
+    ['Conexiones', 'GitHub'],
+  ] as const) {
+    await page.goto('/settings');
+    await menu.getByRole('link', { name: new RegExp(`^${group}`) }).click();
+    await expect(page.getByRole('heading', { name: group, exact: true }).first()).toBeFocused();
+    await expect(page.getByRole('main').getByText(content, { exact: true }).first()).toBeVisible();
+    await expect(page.locator('.skeleton')).toHaveCount(0);
+    await nexus.expectAccessible();
+  }
+});
+
+test('marks an expired connection without opening its group', async ({ nexus, page }) => {
+  await nexus.signIn(
+    await nexus.account({ username: 'maxter', password: PASSWORD, secondFactor: 'app' }),
+  );
+  await page.route('**/api/connections', (route) =>
+    route.fulfill({
+      json: [
+        { provider: 'github', account: 'tienda', accounts: 1, integrationConfigured: true },
+        { provider: 'vercel', account: 'tienda', expiresAt: '2020-01-01T00:00:00Z' },
+      ],
+    }),
+  );
+  await page.goto('/settings');
+  const group = page.getByRole('link', { name: /Conexiones/ });
+  await expect(group).toContainText('1 de 3');
+  await expect(group).toHaveAccessibleName(/1 caducada/);
+  await nexus.expectAccessible();
+  await group.click();
+  await expect(page.getByRole('link', { name: /Vercel/ })).toContainText('Caducada');
+  await nexus.expectAccessible();
+});
+
+test('does not count a connection that lost its access', async ({ nexus, page }) => {
+  await nexus.signIn(
+    await nexus.account({ username: 'maxter', password: PASSWORD, secondFactor: 'app' }),
+  );
+  await page.route('**/api/connections', (route) =>
+    route.fulfill({
+      json: [
+        { provider: 'github', account: 'tienda', accounts: 1, integrationConfigured: true },
+        { provider: 'vercel', account: 'tienda', lostAccess: true },
+      ],
+    }),
+  );
+  await page.goto('/settings');
+  const group = page.getByRole('link', { name: /Conexiones/ });
+  await expect(group).toContainText('1 de 3');
+  await expect(group).toHaveAccessibleName(/Sin acceso/);
+  await group.click();
+  await expect(page.getByRole('link', { name: /Vercel/ })).toContainText('Sin acceso');
+  await nexus.expectAccessible();
 });

@@ -7,11 +7,11 @@ import { type Cancelled, Confirmation, cancelled } from '../core/confirmation';
 import { Passwords } from '../core/password';
 import { SessionStore } from '../core/session';
 import { Toasts } from '../core/toasts';
+import { groupPage } from '../settings/groups';
 import { Page } from '../shell/page';
 import { Field } from '../ui/field';
 import { Note } from '../ui/note';
 import { SubmitButton } from '../ui/submit-button';
-import { accountPage } from './account-page';
 
 @Component({
   imports: [Field, Note, Page, PasswordFields, SubmitButton],
@@ -55,7 +55,7 @@ export class ChangePassword {
   private readonly confirmation = inject(Confirmation);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
-  protected readonly back = accountPage();
+  protected readonly back = groupPage('security');
   protected readonly username = inject(SessionStore).current()?.user.username ?? '';
   protected readonly fields = viewChild.required(PasswordFields);
   protected readonly current = signal('');
@@ -83,7 +83,7 @@ export class ChangePassword {
       }
     });
     if (!finished || result === cancelled) return;
-    await this.router.navigateByUrl('/account');
+    await this.router.navigateByUrl(this.back.path);
     this.toasts.show('Contraseña cambiada');
   }
 }

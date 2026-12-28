@@ -11,7 +11,7 @@ import { readCamera } from './camera';
   template: `
     <nx-page
       heading="Entrar en un ordenador"
-      close="/account"
+      close="/settings/account"
       [class.camera-page]="state() !== 'denied' && state() !== 'failed'"
       [task]="true"
     >

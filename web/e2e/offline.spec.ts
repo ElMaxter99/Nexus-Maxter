@@ -12,7 +12,7 @@ const test = base.extend<{ relay: Awaited<ReturnType<typeof openRelay>> }>({
 test.use({ serviceWorkers: 'allow' });
 
 const title = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 });
-const appSection = (page: Page) => page.locator('nx-app-settings');
+const appSection = (page: Page) => page.getByRole('main');
 
 async function openShop(nexus: Nexus, page: Page) {
   const account = await nexus.account({ username: 'ana', password: PASSWORD, secondFactor: 'app' });
@@ -90,7 +90,7 @@ test('opens without connection and shows what was last seen', async ({ nexus, pa
 
 test('chooses what stays on the device', async ({ nexus, page, relay }) => {
   await seeShop(page, await openShop(nexus, page), relay.origin);
-  await page.goto(`${relay.origin}/settings`);
+  await page.goto(`${relay.origin}/settings/app`);
   await expect(appSection(page).getByText(/^Hoy, .* kB$/)).toBeVisible();
   await nexus.expectAccessible();
   await appSection(page).getByRole('button', { name: 'Borrar copia guardada' }).click();
@@ -106,7 +106,7 @@ test('chooses what stays on the device', async ({ nexus, page, relay }) => {
 
 test('erases the copy at sign-out', async ({ nexus, page }) => {
   await seeShop(page, await openShop(nexus, page));
-  await page.goto('/account');
+  await page.goto('/settings/account');
   await page.getByRole('button', { name: 'Salir' }).click();
   await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible();
   const copies = await page.evaluate(() =>
@@ -129,7 +129,7 @@ test('says that Nexus does not answer and tries again', async ({ nexus, page, re
 
 test('explains how to install it on an iPhone', async ({ nexus, page }) => {
   await openShop(nexus, page);
-  await page.goto('/settings');
+  await page.goto('/settings/app');
   const isPhone = await page.evaluate(() => navigator.userAgent.includes('iPhone'));
   test.skip(!isPhone, 'Only Safari on iOS needs it');
   await appSection(page).getByRole('button', { name: 'Instalar' }).click();

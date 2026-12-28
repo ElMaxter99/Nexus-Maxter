@@ -182,13 +182,13 @@ test('connects a provider and keeps the ones in use', async ({ nexus, page }) =>
   await key.fill('rnd_buena');
   await button(page, 'Conectar').click();
   await expect(page.getByText('Render conectado')).toBeVisible();
-  await expect(title(page, 'Ajustes')).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/connections$/);
   await page.goto('/connections/render');
   await expect(page.getByRole('button', { name: 'Desconectar' })).toBeVisible();
   await nexus.expectAccessible();
   await page.getByRole('button', { name: 'Desconectar' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Desconectar' }).click();
-  await expect(title(page, 'Ajustes')).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/connections$/);
 });
 
 test('changes the Vercel token before and after it expires', async ({ nexus, page }) => {
@@ -206,8 +206,10 @@ test('changes the Vercel token before and after it expires', async ({ nexus, pag
       JSON.stringify({ token }),
     );
   expect(await connect('vcp_3')).toBe(200);
-  await page.goto('/settings');
+  await page.goto('/settings/connections');
   await expect(page.getByRole('link', { name: /Vercel/ })).toContainText('Quedan 3 días');
+  await nexus.expectAccessible();
+  await page.goto('/settings/alerts');
   await expect(page.getByRole('switch', { name: 'Tokens y conexiones' })).toBeChecked();
   await nexus.expectAccessible();
   await page.goto('/projects');
@@ -250,7 +252,7 @@ test('changes the Vercel token before and after it expires', async ({ nexus, pag
 
 test('does not disconnect what a component uses', async ({ nexus, page }) => {
   await openShop(nexus, page);
-  await page.goto('/settings');
+  await page.goto('/settings/alerts');
   await expect(page.getByRole('switch', { name: 'Fallos en PRO' })).toBeChecked();
   await expect(page.locator('.skeleton')).toHaveCount(0);
   await nexus.expectAccessible();

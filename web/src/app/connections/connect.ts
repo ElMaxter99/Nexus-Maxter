@@ -146,7 +146,7 @@ export class Connect {
   protected readonly configured = createLoader(async () => {
     const all = await this.api.get<Connection[]>('/connections');
     const found = all.find(({ provider }) => provider === this.provider());
-    if (!found) await this.router.navigateByUrl('/settings', { replaceUrl: true });
+    if (!found) await this.router.navigateByUrl('/settings/connections', { replaceUrl: true });
     return found?.integrationConfigured ?? true;
   });
   protected readonly outcomeText = computed(() => {

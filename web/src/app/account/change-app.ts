@@ -6,12 +6,12 @@ import { RecoveryCodes } from '../access/recovery-codes';
 import { Api } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { focusPage } from '../core/focus';
+import { groupPage } from '../settings/groups';
 import { Page } from '../shell/page';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { Note } from '../ui/note';
 import { SubmitButton } from '../ui/submit-button';
-import { accountPage } from './account-page';
 
 @Component({
   imports: [Authenticator, LoadError, Note, Page, RecoveryCodes, SubmitButton],
@@ -56,7 +56,7 @@ export class ChangeApp {
   private readonly api = inject(Api);
   private readonly confirmation = inject(Confirmation);
   private readonly router = inject(Router);
-  protected readonly back = accountPage();
+  protected readonly back = groupPage('security');
   protected readonly code = signal('');
   protected readonly attempt = new Attempt();
   protected readonly recoveryCodes = signal<string[] | undefined>(undefined);
@@ -65,7 +65,7 @@ export class ChangeApp {
       this.api.post<AppSecret>('/account/second-factor/app'),
     );
     if (secret !== cancelled) return secret;
-    await this.router.navigateByUrl('/account');
+    await this.router.navigateByUrl(this.back.path);
     return undefined;
   });
 
@@ -83,6 +83,6 @@ export class ChangeApp {
   }
 
   protected finish() {
-    return this.router.navigateByUrl('/account');
+    return this.router.navigateByUrl(this.back.path);
   }
 }

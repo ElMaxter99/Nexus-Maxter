@@ -4,6 +4,7 @@ import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { plural, problemText } from '../core/text';
 import { Toasts } from '../core/toasts';
+import { groupPage } from '../settings/groups';
 import { Page } from '../shell/page';
 import { Badge } from '../ui/badge';
 import { Dialog } from '../ui/dialog';
@@ -157,7 +158,7 @@ export class NpmConnection {
   private readonly router = inject(Router);
   private readonly confirmation = inject(Confirmation);
   private readonly toasts = inject(Toasts);
-  protected readonly back = { path: '/settings', label: 'Ajustes' };
+  protected readonly back = groupPage('connections');
   protected readonly plural = plural;
   protected readonly retrying = signal(false);
   protected readonly removing = signal(false);
@@ -205,7 +206,7 @@ export class NpmConnection {
       if (outcome === cancelled) return;
       if (!account) {
         this.toasts.show('npm desconectado');
-        await this.router.navigateByUrl('/settings');
+        await this.router.navigateByUrl(this.back.path);
         return;
       }
       this.asking.set(undefined);

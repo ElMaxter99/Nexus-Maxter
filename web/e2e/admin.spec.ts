@@ -95,7 +95,8 @@ test('configures the mail', async ({ nexus, page }) => {
 });
 
 test('remembers the theme', async ({ page }) => {
-  await page.getByRole('link', { name: 'Cuenta', exact: true }).click();
+  await page.getByRole('link', { name: 'Ajustes', exact: true }).click();
+  await page.getByRole('link', { name: /^App/ }).click();
   await page.getByText('Oscuro').click();
   await page.reload();
   await expect(page.getByRole('radio', { name: 'Oscuro' })).toBeChecked();

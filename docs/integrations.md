@@ -53,7 +53,7 @@ Es opcional: sin bot, los avisos llegan solo por correo y nadie ve Telegram en s
 
 Al guardar, Nexus le dice a Telegram que escriba a `https://nexus.example.com/api/telegram/webhook`. Esa dirección tiene que ser pública y con HTTPS, así que no funciona en un `localhost`. Un bot solo admite un webhook: no sirve el de otra aplicación.
 
-Después, cada usuario conecta su cuenta en *Ajustes → Telegram*. Cambiar el token por otro del mismo bot no afecta a nadie. Con un bot distinto, cada usuario tiene que volver a conectar y Nexus se lo dice por correo.
+Después, cada usuario conecta su cuenta en *Ajustes → Conexiones → Telegram*. Cambiar el token por otro del mismo bot no afecta a nadie. Con un bot distinto, cada usuario tiene que volver a conectar y Nexus se lo dice por correo.
 
 El resto se lleva también desde *Integraciones → Telegram*: foto, nombre y descripciones, mensajes y respuestas a comandos, personas y límites contra el abuso. En @BotFather solo quedan crear o borrar el bot, su `@usuario` y renovar el token.
 

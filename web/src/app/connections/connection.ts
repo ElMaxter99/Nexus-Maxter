@@ -4,6 +4,7 @@ import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { fullDay, plural, problemText } from '../core/text';
 import { Toasts } from '../core/toasts';
+import { groupPage } from '../settings/groups';
 import { Page } from '../shell/page';
 import { Badge } from '../ui/badge';
 import { Dialog } from '../ui/dialog';
@@ -174,7 +175,7 @@ export class ConnectionPage {
   private readonly confirmation = inject(Confirmation);
   private readonly toasts = inject(Toasts);
   readonly provider = input.required<string>();
-  protected readonly back = { path: '/settings', label: 'Ajustes' };
+  protected readonly back = groupPage('connections');
   protected readonly plural = plural;
   protected readonly info = computed(() => {
     const provider = this.provider();
@@ -237,7 +238,7 @@ export class ConnectionPage {
       );
       if (outcome === cancelled) return;
       this.toasts.show(`${this.info().name} desconectado`);
-      await this.router.navigateByUrl('/settings');
+      await this.router.navigateByUrl(this.back.path);
     } catch (error) {
       if (error instanceof ApiProblem && error.code === 'connectionInUse') {
         await this.details.load();
