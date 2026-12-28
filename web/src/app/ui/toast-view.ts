@@ -29,6 +29,6 @@ import { Icon } from './icon';
   `,
 })
 export class ToastView {
-  protected readonly icons = { ok: 'check', bad: 'warning', update: 'save' } as const;
+  protected readonly icons = { ok: 'check', bad: 'warning' } as const;
   protected readonly toasts = inject(Toasts);
 }

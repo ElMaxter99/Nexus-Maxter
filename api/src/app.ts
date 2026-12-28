@@ -49,6 +49,7 @@ export function createApp(services: Services) {
     }
     await next();
     context.header('Cache-Control', 'no-store');
+    context.header('X-Nexus-Version', services.release.version);
   });
   const limitBody = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: rejectBody });
   const limitPhoto = bodyLimit({ maxSize: MAX_PHOTO_BYTES, onError: rejectBody });

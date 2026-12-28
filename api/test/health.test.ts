@@ -40,3 +40,13 @@ it('hands over the whole request, so that it ends although nobody waits for it',
 
   expect(await services.database.select().from(projects)).toHaveLength(1);
 });
+
+it('says its version in every answer, so that old pages know they are old', async () => {
+  const { services } = await createTestServices(await createTestDatabase());
+  const app = createApp(services);
+
+  for (const path of ['/api/auth/session', '/api/projects']) {
+    const { headers } = await app.request(path);
+    expect(headers.get('X-Nexus-Version')).toBe(services.release.version);
+  }
+});

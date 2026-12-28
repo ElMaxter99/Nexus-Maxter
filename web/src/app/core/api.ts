@@ -1,6 +1,7 @@
-import { Injectable, InjectionToken, inject } from '@angular/core';
+import { computed, Injectable, InjectionToken, inject, signal } from '@angular/core';
 import { Connection } from './connection';
 import { Copies, isCopied } from './copies';
+import { version } from './version';
 
 export type ProblemCode =
   | 'accessRequestExpired'
@@ -59,6 +60,11 @@ export class Api {
   private readonly timeout = inject(REQUEST_TIMEOUT);
   private readonly connection = inject(Connection);
   private readonly copies = inject(Copies);
+  private readonly writes = signal(0);
+  private readonly answeredBy = signal({ version });
+  /** The version of Nexus behind the latest answer. */
+  readonly server = this.answeredBy.asReadonly();
+  readonly writing = computed(() => this.writes() > 0);
 
   async get<Result>(path: string): Promise<Result> {
     const owner = this.copies.owner();
@@ -83,15 +89,24 @@ export class Api {
   }
 
   post<Result = void>(path: string, body?: unknown, options?: Options) {
-    return this.send<Result>('POST', path, body, options);
+    return this.write<Result>('POST', path, body, options);
   }
 
   put<Result = void>(path: string, body: unknown) {
-    return this.send<Result>('PUT', path, body);
+    return this.write<Result>('PUT', path, body);
   }
 
   delete(path: string, options?: Options) {
-    return this.send<void>('DELETE', path, undefined, options);
+    return this.write<void>('DELETE', path, undefined, options);
+  }
+
+  private async write<Result>(method: string, path: string, body?: unknown, options?: Options) {
+    this.writes.update((count) => count + 1);
+    try {
+      return await this.send<Result>(method, path, body, options);
+    } finally {
+      this.writes.update((count) => count - 1);
+    }
   }
 
   private async send<Result>(
@@ -128,6 +143,8 @@ export class Api {
       throw new ApiProblem('offline');
     }
     this.connection.answered();
+    const answeredBy = response.headers.get('X-Nexus-Version');
+    if (answeredBy) this.answeredBy.set({ version: answeredBy });
     if (response.ok) return result as Result;
     throw new ApiProblem(code ?? 'unexpected', details);
   }
