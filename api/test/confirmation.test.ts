@@ -59,6 +59,41 @@ describe('an old session', () => {
     expect((await ana.send(method, path, {})).body?.code).not.toBe('confirmationRequired');
   });
 
+  describe('that sends who it is with the action', () => {
+    const remove = (identity: object) =>
+      ana.send('DELETE', '/projects/shop', undefined, { 'x-identity': JSON.stringify(identity) });
+
+    it('needs nothing else', async () => {
+      await ana.post('/account/confirmation/email');
+      const code = outbox.at(-1)?.code;
+      expect(await remove({ method: 'email', code })).toMatchObject({
+        status: 404,
+        body: { code: 'notFound' },
+      });
+      expect((await ana.delete('/projects/shop')).body.code).toBe('notFound');
+    });
+
+    it('does nothing with a wrong answer, however recent the last one is', async () => {
+      const wrong = { status: 401, body: { code: 'invalidCode', reason: 'identity' } };
+      await ana.post('/account/confirmation/email');
+      const code = outbox.at(-1)?.code;
+      const other = code === '000000' ? '000001' : '000000';
+      expect(await remove({ method: 'email', code: other })).toMatchObject(wrong);
+      expect((await ana.delete('/projects/shop')).body.code).toBe('confirmationRequired');
+      expect((await remove({ method: 'email', code })).body.code).toBe('notFound');
+      expect(await remove({ method: 'email', code })).toMatchObject(wrong);
+      expect((await remove({ method: 'other' })).body).toEqual({
+        code: 'invalidRequest',
+        reason: 'identity',
+      });
+    });
+
+    it('needs a session', async () => {
+      ana.useToken('unknown');
+      expect((await remove({ method: 'email', code: '000000' })).body.code).toBe('signedOut');
+    });
+  });
+
   it('still reads and organizes projects', async () => {
     expect((await ana.get('/projects')).status).toBe(200);
     expect((await ana.get('/connections')).status).toBe(200);

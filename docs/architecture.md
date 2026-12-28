@@ -122,6 +122,7 @@ Lo que se pierde al salir es la recuperación de la base a cualquier momento de 
 - **Cuentas de GitHub:** Nexus solo acepta la cuenta propia y las organizaciones que administra quien conecta. Así nadie despliega en repos ajenos por tener acceso de lectura.
 - **Tokens:** se piden para cada operación y caducan en una hora.
 - **Confirmación de PRO:** la comprueba el servidor, no solo la pantalla.
+- **Cerrar la app al desplegar:** el código o la passkey viajan en la misma petición que lanza el despliegue (cabecera `X-Identity`), y «Crear y desplegar» de Nexus es también una sola. En cuanto llega, el servidor la termina aunque se cierre la app. En Cloudflare tiene hasta 30 segundos desde ese momento, porque la mantiene `waitUntil`. Después sigue GitHub, Vercel o Render, y la tarea de cada minuto lo vigila.
 
 ## Secretos
 

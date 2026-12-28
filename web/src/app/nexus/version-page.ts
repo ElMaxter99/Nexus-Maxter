@@ -303,8 +303,8 @@ export class VersionPage {
     if (this.launching()) return;
     this.launching.set(true);
     try {
-      const started = await this.confirmation.guard(() =>
-        this.api.post<{ id: string }>('/admin/nexus/deployments', { version }),
+      const started = await this.confirmation.launch((identity) =>
+        this.api.post<{ id: string }>('/admin/nexus/deployments', { version }, { identity }),
       );
       if (started !== cancelled) await this.follow(started.id);
     } catch (error) {

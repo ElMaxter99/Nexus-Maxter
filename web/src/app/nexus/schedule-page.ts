@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api } from '../core/api';
+import { Api, type Identity } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { Toasts } from '../core/toasts';
 import { PastRuns } from '../schedules/past-runs';
@@ -212,33 +212,39 @@ export class NexusSchedulePage {
   }
 
   protected pause() {
-    return this.act('pause', async () => {
-      this.schedule.set(await this.api.post<NexusScheduleWithRuns>(`${this.path()}/pause`));
+    return this.act('pause', async (identity) => {
+      this.schedule.set(
+        await this.api.post<NexusScheduleWithRuns>(`${this.path()}/pause`, undefined, { identity }),
+      );
       this.toasts.show('En pausa');
     });
   }
 
   protected resume() {
-    return this.act('resume', async () => {
-      this.schedule.set(await this.api.post<NexusScheduleWithRuns>(`${this.path()}/resume`));
+    return this.act('resume', async (identity) => {
+      this.schedule.set(
+        await this.api.post<NexusScheduleWithRuns>(`${this.path()}/resume`, undefined, {
+          identity,
+        }),
+      );
       this.toasts.show('Reanudado');
     });
   }
 
   protected async remove() {
-    await this.act('remove', async () => {
-      await this.api.delete(this.path());
+    await this.act('remove', async (identity) => {
+      await this.api.delete(this.path(), { identity });
       await this.router.navigateByUrl('/nexus');
       this.toasts.show('Programado borrado');
     });
     this.asking.set(false);
   }
 
-  private async act(busy: Busy, act: () => Promise<void>) {
+  private async act(busy: Busy, act: (identity?: Identity) => Promise<void>) {
     if (this.busy()) return;
     this.busy.set(busy);
     try {
-      if ((await this.confirmation.guard(act)) === cancelled) return;
+      if ((await this.confirmation.launch(act)) === cancelled) return;
     } catch (error) {
       this.toasts.show(nexusProblem(error), 'bad');
       void this.schedule.load();

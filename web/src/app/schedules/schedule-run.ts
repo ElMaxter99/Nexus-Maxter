@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api } from '../core/api';
+import { Api, type Identity } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { Toasts } from '../core/toasts';
 import type { ComponentDetails } from '../deploy/deployment';
@@ -215,18 +215,24 @@ export class ScheduleRun {
 
   protected decide(decision: 'deploy' | 'skip' | 'repeat') {
     const { id } = this.schedule();
-    return this.act(decision, async () =>
+    return this.act(decision, async (identity) =>
       this.changed.emit(
         await this.api.post<ScheduleWithRuns>(
           `/schedules/${encodeURIComponent(id)}/runs/${this.run().id}/${decision}`,
+          undefined,
+          { identity },
         ),
       ),
     );
   }
 
   protected retry(operationId: string) {
-    return this.act('retry', async () => {
-      await this.api.post(`/operations/${operationId}/retry`, { confirmation: 'PRO' });
+    return this.act('retry', async (identity) => {
+      await this.api.post(
+        `/operations/${operationId}/retry`,
+        { confirmation: 'PRO' },
+        { identity },
+      );
       this.stale.emit();
     });
   }
@@ -261,11 +267,11 @@ export class ScheduleRun {
     });
   }
 
-  private async act(busy: Busy, act: () => Promise<void>) {
+  private async act(busy: Busy, act: (identity?: Identity) => Promise<void>) {
     if (this.busy()) return;
     this.busy.set(busy);
     try {
-      if ((await this.confirmation.guard(act)) === cancelled) return;
+      if ((await this.confirmation.launch(act)) === cancelled) return;
     } catch (error) {
       this.toasts.show(deploymentProblem(error, 'GitHub'), 'bad');
       this.stale.emit();

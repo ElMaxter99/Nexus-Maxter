@@ -354,8 +354,12 @@ export class VersionProgress {
     if (this.busy()) return;
     this.busy.set(true);
     try {
-      const retried = await this.confirmation.guard(() =>
-        this.api.post(`/operations/${this.operation()?.id}/retry`, { confirmation: 'PRO' }),
+      const retried = await this.confirmation.launch((identity) =>
+        this.api.post(
+          `/operations/${this.operation()?.id}/retry`,
+          { confirmation: 'PRO' },
+          { identity },
+        ),
       );
       if (retried !== cancelled) this.picked.set(undefined);
     } catch (error) {

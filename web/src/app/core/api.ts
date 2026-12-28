@@ -45,7 +45,14 @@ export class ApiProblem extends Error {
   }
 }
 
+export type Identity =
+  { method: 'app' | 'email' | 'recovery'; code: string } | { method: 'passkey'; answer: object };
+type Options = { identity?: Identity | undefined; timeout?: number };
+
 export const REQUEST_TIMEOUT = new InjectionToken('REQUEST_TIMEOUT', { factory: () => 20_000 });
+
+/** Browsers refuse to finish by themselves, once the page is closed, anything over 64 KB. */
+const LONGEST_KEPT = 32_000;
 
 @Injectable({ providedIn: 'root' })
 export class Api {
@@ -72,27 +79,28 @@ export class Api {
 
   /** Asks Nexus even when it did not answer before. */
   probe<Result>(path: string, timeout = this.timeout) {
-    return this.send<Result>('GET', path, undefined, timeout);
+    return this.send<Result>('GET', path, undefined, { timeout });
   }
 
-  post<Result = void>(path: string, body?: unknown) {
-    return this.send<Result>('POST', path, body);
+  post<Result = void>(path: string, body?: unknown, options?: Options) {
+    return this.send<Result>('POST', path, body, options);
   }
 
   put<Result = void>(path: string, body: unknown) {
     return this.send<Result>('PUT', path, body);
   }
 
-  delete(path: string) {
-    return this.send<void>('DELETE', path);
+  delete(path: string, options?: Options) {
+    return this.send<void>('DELETE', path, undefined, options);
   }
 
   private async send<Result>(
     method: string,
     path: string,
     body?: unknown,
-    timeout = this.timeout,
+    { identity, timeout = this.timeout }: Options = {},
   ): Promise<Result> {
+    const content = body === undefined ? null : JSON.stringify(body);
     let response: Response;
     let text: string;
     try {
@@ -101,8 +109,10 @@ export class Api {
         headers: {
           'ngsw-bypass': 'true',
           ...(body !== undefined && { 'Content-Type': 'application/json' }),
+          ...(identity && { 'X-Identity': JSON.stringify(identity) }),
         },
-        body: body === undefined ? null : JSON.stringify(body),
+        body: content,
+        keepalive: method !== 'GET' && (content?.length ?? 0) < LONGEST_KEPT,
         signal: AbortSignal.timeout(timeout),
       });
       text = await response.text();

@@ -1,5 +1,10 @@
 import { and, eq } from 'drizzle-orm';
-import { renderAccess, repositoryToken, vercelAccess } from '../connections/access';
+import {
+  listRepositories,
+  renderAccess,
+  repositoryToken,
+  vercelAccess,
+} from '../connections/access';
 import { findComponent } from '../db/projects';
 import { components, environments } from '../db/schema';
 import { Problem } from '../http/problem';
@@ -135,16 +140,21 @@ async function compareLibrary(
   published: Awaited<ReturnType<typeof readLatest>>,
 ) {
   const { userId, id: componentId } = component;
-  const repository = published.repository ?? component.repository;
-  if (!repository) throw new Problem('providerRejected', { reason: 'repository' });
-  if (!component.repository) {
-    await services.database
+  const remember = (repository: string) =>
+    services.database
       .update(components)
       .set({ repository })
       .where(and(eq(components.userId, userId), eq(components.id, componentId)));
-  }
-  const token = await repositoryToken(services, userId, repository, { contents: 'read' });
-  const { defaultBranch } = await readRepository(token, repository);
+  const declared = published.repository ?? component.repository;
+  if (!declared) throw new Problem('providerRejected', { reason: 'repository' });
+  if (!component.repository) await remember(declared);
+  const { token, repository, defaultBranch } = await openRepository(
+    services,
+    component,
+    published,
+    declared,
+  );
+  if (repository !== (component.repository ?? declared)) await remember(repository);
   const [head, file, tags] = await Promise.all([
     branchHead(token, repository, defaultBranch),
     readPackage(token, repository, published.directory, defaultBranch),
@@ -168,6 +178,39 @@ async function compareLibrary(
     },
   );
 }
+
+/** What npm says can be out of date, so a repository with almost the same name also counts. */
+async function openRepository(
+  services: Services,
+  { userId, externalId, repository: known }: Component,
+  { directory }: Awaited<ReturnType<typeof readLatest>>,
+  declared: string,
+) {
+  const open = async (repository: string) => {
+    const token = await repositoryToken(services, userId, repository, { contents: 'read' });
+    const { defaultBranch } = await readRepository(token, repository);
+    return { token, repository, defaultBranch };
+  };
+  try {
+    return await open(known && isNamesake(known, declared) ? known : declared);
+  } catch (error) {
+    const { reason } = error instanceof Problem ? error.details : {};
+    if (reason !== 'permissions' && reason !== 'missing') throw error;
+    const repositories = await listRepositories(services, userId);
+    for (const { name } of repositories.filter(({ name }) => isNamesake(name, declared))) {
+      const found = await open(name);
+      const file = await readPackage(found.token, name, directory, found.defaultBranch);
+      if (file?.name === externalId) return found;
+    }
+    throw error;
+  }
+}
+
+const isNamesake = (one: string, other: string) => plainName(one) === plainName(other);
+const plainName = (repository: string) => {
+  const [owner = '', name = ''] = repository.toLowerCase().split('/');
+  return `${owner}/${name.replace(/[-_.]/g, '')}`;
+};
 
 async function save(
   { database, now }: Services,
