@@ -68,6 +68,21 @@ it('refuses changes from a page older than itself, but still lets it read', asyn
   }
 });
 
+it.each([
+  '/auth/password/challenge',
+  '/account/confirmation',
+  '/schedules/preview',
+  '/components/other/refresh',
+  '/components/other/deployments/plan',
+  '/versions/other/advance',
+])('lets an old page go on with %s', async (path) => {
+  const { services } = await createTestServices(await createTestDatabase());
+  services.release = { ...services.release, version: 'v1.9.2' };
+  const ana = await signIn(services, 'ana');
+  const { body } = await ana.send('POST', path, {}, { 'x-nexus-app': 'v1.9.1' });
+  expect(body?.code).not.toBe('appOutdated');
+});
+
 it('says its version when it refuses an old page', async () => {
   const { services } = await createTestServices(await createTestDatabase());
   services.release = { ...services.release, version: 'v1.9.2' };

@@ -3,16 +3,19 @@ import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { distinctUntilChanged, filter, map, skip } from 'rxjs';
 import { focusPage } from './core/focus';
 import { Updates } from './core/updates';
+import { UpdateRequest } from './shell/update-request';
 import { UpdateView } from './shell/update-view';
 import { ToastView } from './ui/toast-view';
 
 @Component({
   selector: 'nx-root',
-  imports: [RouterOutlet, ToastView, UpdateView],
+  imports: [RouterOutlet, ToastView, UpdateRequest, UpdateView],
   template: `
     <router-outlet />
     <nx-toast-view />
-    @if (updates.status() !== 'idle') {
+    @if (updates.status() === 'asking') {
+      <nx-update-request />
+    } @else if (updates.status() !== 'idle') {
       <nx-update-view />
     }
   `,

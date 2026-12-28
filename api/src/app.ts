@@ -21,6 +21,10 @@ import { componentVersionRoutes, projectVersionRoutes, versionRoutes } from './v
 const MAX_BODY_BYTES = 32_000;
 const MAX_PHOTO_BYTES = 1_000_000;
 
+/** Getting in, looking things up and going on with what has already started. */
+const OPEN_TO_OLD_PAGES =
+  /^\/api\/(auth|account\/confirmation|setup\/inspection)(\/|$)|\/(preview|plan|refresh|advance)$/;
+
 export function createApp(services: Services) {
   const app = new Hono();
 
@@ -53,9 +57,10 @@ export function createApp(services: Services) {
     context.header('X-Nexus-Version', services.release.version);
   });
   app.use('/api/*', async (context, next) => {
+    const { method, path } = context.req;
     const page = context.req.header('X-Nexus-App') ?? '';
-    const writing = !['GET', 'HEAD'].includes(context.req.method);
-    if (writing && VERSION.test(page) && isNewer(services.release.version, page)) {
+    const changes = !['GET', 'HEAD'].includes(method) && !OPEN_TO_OLD_PAGES.test(path);
+    if (changes && VERSION.test(page) && isNewer(services.release.version, page)) {
       throw new Problem('appOutdated');
     }
     await next();
