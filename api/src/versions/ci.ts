@@ -115,6 +115,32 @@ export async function describeProjectCi(
   };
 }
 
+/** Only how the CI of a commit is and what failed, or null when it has none. */
+export async function summarizeCi(
+  token: string,
+  repository: string,
+  commit: string,
+  deploying: string[],
+) {
+  const [found, external] = await Promise.all([
+    readRuns(token, repository, ofCommit(commit)),
+    readExternal(token, repository, commit),
+  ]);
+  const runs = latestRuns(found, deploying);
+  const summary = joinParts(commit, repository, runs, external, [], []);
+  if (!summary) return null;
+  const { status, branch, startedAt, finishedAt } = summary;
+  const [only] = runs;
+  const parts =
+    status !== 'failed'
+      ? []
+      : only && runs.length === 1 && external.length === 0
+        ? (await readJobs(token, repository, only.id)).map((job) => describeJob(job, false))
+        : [...runs.map((run) => describeWorkflow(run, [])), ...external];
+  const failed = parts.filter((part) => part.status === 'failed').map(({ name }) => name);
+  return { commit, status, branch, startedAt, finishedAt, failed };
+}
+
 /** How many seconds the last ones in green of the same workflows took. */
 export async function usualProjectDurations(
   services: Services,

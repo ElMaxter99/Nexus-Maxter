@@ -1,9 +1,9 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../core/api';
 import { displayName, plural, problemText, relativeTime, since } from '../core/text';
 import { AutoDeployPause } from '../deploy/auto-deploy-pause';
-import type { Activity, EnvironmentName, Version } from '../deploy/deployment';
+import { type Activity, type EnvironmentName, isOpen, type Version } from '../deploy/deployment';
 import { Dot } from '../deploy/dot';
 import { type Release, ReleaseSheet } from '../deploy/release-sheet';
 import { Page } from '../shell/page';
@@ -34,7 +34,9 @@ import {
   versionLabel,
 } from './project-details';
 import { isStale, Refresher } from './refresher';
-import { isOpen, RunningOperation } from './running-operation';
+import { waitsForCi } from './status';
+import { StatusBar } from './status-bar';
+import { StatusWatch } from './status-watch';
 
 @Component({
   imports: [
@@ -42,7 +44,6 @@ import { isOpen, RunningOperation } from './running-operation';
     AutoDeployPause,
     Executions,
     ReleaseSheet,
-    RunningOperation,
     Badge,
     CheckFailure,
     Commits,
@@ -54,7 +55,9 @@ import { isOpen, RunningOperation } from './running-operation';
     Note,
     Page,
     RouterLink,
+    StatusBar,
   ],
+  providers: [StatusWatch],
   template: `
     <nx-page [heading]="component.value()?.name ?? 'Componente'" [back]="back()">
       @if (component.value()) {
@@ -68,7 +71,7 @@ import { isOpen, RunningOperation } from './running-operation';
           </a>
           @if (usesWorkflows()) {
             @if (creatable()) {
-              <a nxNeedsConnection class="button primary wide-only" routerLink="versions/new">
+              <a nxNeedsConnection class="button wide-only" [class.primary]="!waitsForCi()" routerLink="versions/new">
                 <nx-icon name="tag" [size]="18" />
                 {{ createLabel() }}
               </a>
@@ -92,13 +95,7 @@ import { isOpen, RunningOperation } from './running-operation';
                 [busy]="checking()"
                 (retry)="refresh()"
               />
-            } @else if (next.value(); as version) {
-              @if (version.tag && creatable()) {
-                <nx-note kind="wait" icon="warning">
-                  {{ version.tag }} está lista en {{ version.source }}
-                </nx-note>
-              }
-            } @else if (ahead() && !listsBelow()) {
+            } @else if (!next.value() && ahead() && !listsBelow()) {
               <nx-note kind="wait" icon="warning">{{ ahead() }}</nx-note>
             }
             @if (activity.value()?.autoDeployPaused) {
@@ -108,13 +105,7 @@ import { isOpen, RunningOperation } from './running-operation';
                 (resumed)="activity.load()"
               />
             }
-            @if (running(); as operation) {
-              <nx-running-operation
-                [operation]="operation"
-                [target]="current.target"
-                (finished)="settle()"
-              />
-            }
+            <nx-status-bar [of]="current.name" [components]="[current]" [ready]="next.value()?.tag" />
             <div class="environments">
               @for (environment of environments(); track environment.name) {
                 <section class="card" [attr.aria-label]="environment.name.toUpperCase()">
@@ -243,7 +234,7 @@ import { isOpen, RunningOperation } from './running-operation';
       @if (component.value() && usesWorkflows()) {
         <ng-container foot>
           @if (creatable()) {
-            <a nxNeedsConnection class="button primary phone-only" routerLink="versions/new">
+            <a nxNeedsConnection class="button fills phone-only" [class.primary]="!waitsForCi()" routerLink="versions/new">
               <nx-icon name="tag" [size]="18" />
               {{ createLabel() }}
             </a>
@@ -270,6 +261,7 @@ export class ComponentPage {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   private readonly refresher = new Refresher();
+  private readonly watch = inject(StatusWatch);
   readonly id = input.required<string>();
 
   protected readonly component = createLoader(async () => {
@@ -375,6 +367,14 @@ export class ComponentPage {
     plural(this.pending.value()?.length ?? 0, 'cambio sin desplegar', 'cambios sin desplegar'),
   );
 
+  protected readonly waitsForCi = computed(() => waitsForCi(this.watch.ci()));
+
+  constructor() {
+    effect(() => {
+      this.watch.follow(this.path(), () => this.catchUp());
+    });
+  }
+
   protected goBack(version: Version) {
     this.release.set({
       name: versionLabel(version, 'pro'),
@@ -386,12 +386,17 @@ export class ComponentPage {
   /** What was launched may have ended before anything could show it running. */
   protected async leave(operationId: string | undefined) {
     this.release.set(undefined);
+    void this.watch.refresh();
     await this.activity.load();
     if (operationId && !this.running()) void this.refresh();
   }
 
   protected settle() {
     this.release.set(undefined);
+    this.catchUp();
+  }
+
+  private catchUp() {
     void this.activity.load();
     void this.refresh();
   }

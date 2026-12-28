@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { labelOf } from '../alerts/describe';
+import { getComponentTree, getProjectTree } from '../db/projects';
 import { levels } from '../domain/version-plan';
 import { Problem } from '../http/problem';
 import { readBody } from '../http/request';
@@ -24,6 +25,7 @@ import {
 } from './ci';
 import { advanceVersion, createVersion, describeVersion } from './creation';
 import { describeNext, listPrepared, startRehearsal } from './rehearsal';
+import { describeRequiredCi } from './required-ci';
 import { describeSettings, findSettings, saveSettings, settingsChanges } from './settings';
 
 const rehearsal = z.object({ level: z.enum(levels).default('minor') });
@@ -43,6 +45,12 @@ function requireCommit(commit: string | undefined) {
 export function componentVersionRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
   routes.use(requireStage(services, 'active'), requireRole('user'));
+
+  routes.get('/:id/ci', async (context) => {
+    const { userId } = context.get('session');
+    const component = await getComponentTree(services.database, userId, context.req.param('id'));
+    return context.json(await describeRequiredCi(services, [component]));
+  });
 
   routes.get('/:id/version', async (context) => {
     const { userId } = context.get('session');
@@ -136,6 +144,12 @@ export function projectVersionRoutes(services: Services) {
   routes.get('/:id/versions', async (context) => {
     const { userId } = context.get('session');
     return context.json(await listPrepared(services, userId, context.req.param('id')));
+  });
+
+  routes.get('/:id/ci', async (context) => {
+    const { userId } = context.get('session');
+    const project = await getProjectTree(services.database, userId, context.req.param('id'));
+    return context.json(await describeRequiredCi(services, project.components));
   });
 
   return routes;

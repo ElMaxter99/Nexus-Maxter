@@ -174,6 +174,8 @@ async function answer({ page }: Nexus, changes: Answers = {}) {
     'GET /components/api': component,
     'GET /components/api/pending': [],
     'GET /components/api/operations': { operations: [execution], autoDeployPaused: false },
+    'GET /components/api/activity': [],
+    'GET /components/api/ci': [],
     'GET /components/api/version': next(),
     'GET /components/api/version/summary': settings.settings,
     'GET /components/api/version/settings': settings,
@@ -219,7 +221,8 @@ test('rehearses a version, creates it and follows it until PRO', async ({ nexus,
     'GET /versions/next': () => current,
   });
   await page.goto('/components/api');
-  await expect(page.getByText('v1.3.0 está lista en develop')).toBeVisible();
+  await expect(page.getByText('Libre', { exact: true })).toBeVisible();
+  await expect(page.getByText('v1.3.0 lista')).toBeVisible();
   await expect(page.getByRole('heading', { name: '2 cambios sin versión' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Desplegar' })).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'Historial' })).toHaveCount(2);
