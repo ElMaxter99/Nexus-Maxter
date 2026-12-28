@@ -94,6 +94,17 @@ test('configures the mail', async ({ nexus, page }) => {
   await nexus.expectAccessible();
 });
 
+test('marks only the section on screen', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'With a mouse, the section under it is highlighted too');
+  const nav = page.getByRole('navigation', { name: 'Principal' });
+  const colorOf = (name: string) =>
+    nav.getByRole('link', { name }).evaluate((link) => getComputedStyle(link).color);
+  await nav.getByRole('link', { name: 'Ajustes' }).hover();
+  await page.waitForTimeout(300);
+  expect(await colorOf('Ajustes')).toBe(await colorOf('Auditoría'));
+  expect(await colorOf('Usuarios')).not.toBe(await colorOf('Auditoría'));
+});
+
 test('remembers the theme', async ({ page }) => {
   await page.getByRole('link', { name: 'Ajustes', exact: true }).click();
   await page.getByRole('link', { name: /^App/ }).click();
