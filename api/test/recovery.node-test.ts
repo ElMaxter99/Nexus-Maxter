@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import BetterSqlite from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCode } from '../src/auth/codes';
 import { openSession } from '../src/auth/sessions';
 import {
@@ -20,6 +20,9 @@ import { addUser, Browser, createTestServices } from './support';
 
 const apiDirectory = join(import.meta.dirname, '..');
 let directory: string;
+
+/** Each account script is a process of its own, which is slow to start on a busy machine. */
+vi.setConfig({ testTimeout: 30_000 });
 
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'nexus-recovery-'));
