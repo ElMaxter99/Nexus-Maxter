@@ -38,8 +38,14 @@ jobs:
       - run: npm run build
 
   web:
+    name: Web ${{ matrix.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -48,12 +54,17 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build -w web
-      - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
+      - run: npm run e2e -- -- --shard=${{ matrix.part }}/${{ strategy.job-total }}
 
   safari:
+    name: Safari ${{ matrix.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -62,5 +73,4 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build -w web
-      - run: npx playwright install --with-deps webkit
-      - run: npm run e2e:safari
+      - run: npm run e2e:safari -- -- --shard=${{ matrix.part }}/${{ strategy.job-total }}
