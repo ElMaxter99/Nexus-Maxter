@@ -7,6 +7,7 @@ import { adminRoutes } from './admin/routes';
 import { alertRoutes } from './alerts/routes';
 import { authRoutes } from './auth/routes';
 import { connectionRoutes } from './connections/routes';
+import { isNewer, VERSION } from './domain/nexus-versions';
 import { Problem } from './http/problem';
 import { deploymentRoutes, operationRoutes } from './operations/routes';
 import { componentRoutes, libraryRoutes, projectRoutes } from './projects/routes';
@@ -50,6 +51,14 @@ export function createApp(services: Services) {
     await next();
     context.header('Cache-Control', 'no-store');
     context.header('X-Nexus-Version', services.release.version);
+  });
+  app.use('/api/*', async (context, next) => {
+    const page = context.req.header('X-Nexus-App') ?? '';
+    const writing = !['GET', 'HEAD'].includes(context.req.method);
+    if (writing && VERSION.test(page) && isNewer(services.release.version, page)) {
+      throw new Problem('appOutdated');
+    }
+    await next();
   });
   const limitBody = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: rejectBody });
   const limitPhoto = bodyLimit({ maxSize: MAX_PHOTO_BYTES, onError: rejectBody });

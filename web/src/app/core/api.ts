@@ -7,6 +7,7 @@ export type ProblemCode =
   | 'accessRequestExpired'
   | 'accountSuspended'
   | 'alreadyDone'
+  | 'appOutdated'
   | 'authorizationExpired'
   | 'checksFailed'
   | 'confirmationRequired'
@@ -123,6 +124,7 @@ export class Api {
         method,
         headers: {
           'ngsw-bypass': 'true',
+          ...(method !== 'GET' && { 'X-Nexus-App': version }),
           ...(body !== undefined && { 'Content-Type': 'application/json' }),
           ...(identity && { 'X-Identity': JSON.stringify(identity) }),
         },
