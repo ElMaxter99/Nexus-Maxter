@@ -156,13 +156,15 @@ app.post('/test/projects/:userId', async (context) => {
   return context.body(null, 204);
 });
 app.patch('/test/schedules/:userId', async (context) => {
-  const { lastRunAt, ...changes } = await context.req.json<{ lastRunAt?: string }>();
+  const changes = Object.entries(await context.req.json<Record<string, unknown>>());
+  const isMoment = (name: string) => name.endsWith('At') || name === 'movedTo';
   await services.database
     .update(schedules)
-    .set({
-      ...changes,
-      ...(lastRunAt && { lastRunAt: new Date(lastRunAt) }),
-    })
+    .set(
+      Object.fromEntries(
+        changes.map(([name, value]) => [name, isMoment(name) ? new Date(String(value)) : value]),
+      ),
+    )
     .where(eq(schedules.userId, context.req.param('userId')));
   return context.body(null, 204);
 });

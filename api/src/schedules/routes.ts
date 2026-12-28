@@ -20,6 +20,7 @@ import {
   getSchedule,
   listSchedules,
   pauseSchedule,
+  previewSchedule,
   resumeSchedule,
   type Schedule,
   scheduleRequest,
@@ -33,6 +34,7 @@ const ruleNames: Record<RuleKind, string> = {
   ciPassed: 'CI en verde',
   proAfterPre: 'PRO solo tras PRE',
   noProOnWeekends: 'Sin PRO en fin de semana',
+  noProInHours: 'Sin PRO a partir de una hora',
 };
 
 export function scheduleRoutes(services: Services) {
@@ -106,6 +108,11 @@ export function scheduleRoutes(services: Services) {
       await describeSchedule(services, context.get('session').userId, context.req.param('id')),
     ),
   );
+
+  routes.post('/preview', async (context) => {
+    const request = await readBody(context, scheduleRequest);
+    return context.json(await previewSchedule(services, context.get('session').userId, request));
+  });
 
   routes.post('/', async (context) => {
     const session = context.get('session');

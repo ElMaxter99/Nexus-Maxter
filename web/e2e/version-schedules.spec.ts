@@ -28,6 +28,8 @@ const run = (changes: object = {}) => ({
   taggedAt: at('08:01'),
   tag: 'v2.11.0',
   previousTag: 'v2.10.2',
+  movedFrom: null,
+  movedBy: null,
   reason: null,
   branches: null,
   staging: step('succeeded', '08:05'),
@@ -259,6 +261,47 @@ test('waits for its time, unless someone decides otherwise', async ({ nexus, pag
   await button(page, 'Desplegar ahora').click();
   await showing(page, 'Desplegando');
   await expect(page.getByRole('link', { name: 'Ver en GitHub' })).toBeVisible();
+  await nexus.expectAccessible();
+});
+
+test('waits until PRO opens, telling what the rules have moved', async ({ nexus, page }) => {
+  const tomorrow = '2026-12-29T07:00:00Z';
+  await answer(nexus, {
+    'GET /schedules': [schedule()],
+    'GET /schedules/targets': [target()],
+    'GET /schedules/targets/api/pro': [{ commit: COMMIT, version: 'v2.10.2' }],
+    'POST /schedules/preview': {
+      createAt: at('18:00'),
+      deployAt: tomorrow,
+      movedFrom: at('21:00'),
+      movedBy: 'hours',
+    },
+    'GET /schedules/weekly': schedule({
+      time: '18:00',
+      deployTime: '21:00',
+      run: run({
+        plannedAt: at('18:00'),
+        taggedAt: at('18:01'),
+        deployAt: tomorrow,
+        movedFrom: at('21:00'),
+        movedBy: 'hours',
+        staging: step('succeeded', '18:05'),
+      }),
+      runs: [past('replaced', '12-21', 'replaced'), ...runs.slice(1)],
+    }),
+  });
+  await page.goto('/schedules/new');
+  await expect(page.getByText('Martes, 29 dic, 08:00')).toBeVisible();
+  await expect(page.getByText('Fuera de horario')).toBeVisible();
+  await nexus.expectAccessible();
+  await page.goto('/schedules/weekly');
+  await showing(page, 'Desplegará mañana');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Lunes, 21:00' })).toContainText(
+    'Fuera de horario',
+  );
+  await showing(page, 'Martes, 08:00');
+  await expect(button(page, 'Desplegar ahora')).toBeVisible();
+  await expect(page.getByText('Sustituida')).toHaveCount(1);
   await nexus.expectAccessible();
 });
 

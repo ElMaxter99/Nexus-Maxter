@@ -16,6 +16,7 @@ import { Segments } from '../ui/segments';
 import { type Option, SelectField } from '../ui/select-field';
 import { Toggle } from '../ui/toggle';
 import { ConfirmSchedule } from './confirm-schedule';
+import { createPreview, NextTime } from './next-time';
 import {
   type Action,
   actionNames,
@@ -51,6 +52,7 @@ const DAY = 86_400_000;
     Field,
     Icon,
     LoadError,
+    NextTime,
     NgTemplateOutlet,
     Note,
     Page,
@@ -182,6 +184,14 @@ const DAY = 86_400_000;
                 </ng-template>
               </div>
               <section class="column">
+                @if (timely()) {
+                  <h2>Próxima vez</h2>
+                  <nx-next-time
+                    [moments]="moments()"
+                    [creates]="creates()"
+                    [deploys]="action() !== 'create'"
+                  />
+                }
                 <h2>Solo si</h2>
                 <ul class="list conditions">
                   @if (creates()) {
@@ -427,15 +437,24 @@ export class ScheduleForm {
       this.environment() === 'pro' &&
       !!this.target()?.environments.some(({ name }) => name === 'pre'),
   );
-  protected readonly ready = computed(
+  protected readonly timely = computed(
     () =>
-      !this.attempt.busy() &&
-      !this.attempt.locked() &&
-      (this.creates() || (!!this.versions() && !!this.release())) &&
+      (this.creates() || !this.versions() || !!this.release()) &&
       !this.tooEarly() &&
       (!this.apart() || !!this.deployTime()) &&
       !!this.date() &&
       !!this.time(),
+  );
+  protected readonly ready = computed(
+    () =>
+      !this.attempt.busy() &&
+      !this.attempt.locked() &&
+      this.timely() &&
+      (this.creates() || !!this.versions()),
+  );
+  protected readonly moments = createPreview(
+    '/schedules/preview',
+    () => this.timely() && (this.creates() || !!this.release()) && this.request(),
   );
 
   constructor() {

@@ -7,12 +7,16 @@ import type { Operation } from '../operations/drivers/driver';
 import { withNumbers } from '../operations/numbers';
 import { followOperation } from '../operations/operations';
 import type { Services } from '../services';
+import { plannedFor } from './closed-times';
 
 export type Run = typeof scheduleRuns.$inferSelect;
 type Schedule = typeof schedules.$inferSelect;
 
 const SHOWN_RUNS = 5;
 const waitingStatuses: Run['status'][] = ['creating', 'approval', 'staging', 'waiting'];
+
+/** It may still wait for its day after others have ended without anything new. */
+export const isWaiting = ({ status }: Pick<Run, 'status'>) => waitingStatuses.includes(status);
 
 export type RunState =
   | Exclude<Run['status'], 'launched'>
@@ -53,7 +57,10 @@ export async function currentRuns(services: Services, userId: string) {
     .where(and(eq(scheduleRuns.userId, userId), isVersion))
     .orderBy(desc(scheduleRuns.plannedAt));
   const latest = new Map<string, Run>();
-  for (const run of runs) if (!latest.has(run.scheduleId)) latest.set(run.scheduleId, run);
+  for (const run of runs) {
+    const known = latest.get(run.scheduleId);
+    if (!known || (isWaiting(run) && !isWaiting(known))) latest.set(run.scheduleId, run);
+  }
   const launched = await readLaunched(services, userId, [...latest.values()]);
   return new Map(
     [...latest].map(([scheduleId, run]) => {
@@ -155,12 +162,12 @@ export async function describeRun(services: Services, schedule: Schedule) {
     .where(and(eq(scheduleRuns.userId, userId), eq(scheduleRuns.scheduleId, scheduleId)))
     .orderBy(desc(scheduleRuns.plannedAt))
     .limit(SHOWN_RUNS + 1);
-  const [run] = runs;
+  const run = runs.find(isWaiting) ?? runs[0];
   if (!run) return { run: null, runs: [] };
 
   const shown = run.action !== 'deploy';
   const details = shown ? await detailsOfRun(services, run, { last: true }) : null;
-  const past = shown ? runs.slice(1) : runs.slice(0, SHOWN_RUNS);
+  const past = shown ? runs.filter((one) => one !== run) : runs.slice(0, SHOWN_RUNS);
   const launched = await readLaunched(services, userId, past);
   return {
     run: details,
@@ -200,7 +207,8 @@ export async function detailsOfRun(services: Services, run: Run, { last }: { las
         ).find(({ commit, returnMethod }) => returnMethod && commit === deployment.replacedCommit)
       : undefined;
   const [numbered] = deployment ? await withNumbers(services, component, [deployment]) : [];
-  const { id, action, plannedAt, deployAt, taggedAt, previousTag, reason, branches } = run;
+  const { id, action, plannedAt, deployAt, movedFrom, movedBy } = run;
+  const { taggedAt, previousTag, reason, branches } = run;
   const before = last ? (place?.deployedVersion ?? previousTag) : previousTag;
   return {
     id,
@@ -210,6 +218,8 @@ export async function detailsOfRun(services: Services, run: Run, { last }: { las
     unfinished: isUnfinished(state),
     plannedAt,
     deployAt,
+    movedFrom,
+    movedBy,
     tag: run.tag ?? run.content ?? deployment?.version ?? null,
     previousTag: numbered ? (numbered.replacedVersion ?? previousTag) : before,
     reason,
@@ -253,10 +263,11 @@ async function followRunning(services: Services, { userId, componentId, tag, ope
 
 /** A version that is already created keeps up with the new time of its schedule. */
 export async function retimeRun(
-  { database }: Services,
+  services: Services,
   { userId, id }: Pick<Schedule, 'userId' | 'id'>,
   changes: Pick<Schedule, 'action' | 'deployTime' | 'componentId'>,
 ) {
+  const { database } = services;
   const waiting = and(
     eq(scheduleRuns.userId, userId),
     eq(scheduleRuns.scheduleId, id),
@@ -265,16 +276,25 @@ export async function retimeRun(
   );
   const [run] = await database.select().from(scheduleRuns).where(waiting);
   if (!run) return;
-  const { deployTime, componentId } = changes;
-  const deployAt =
-    deployTime && componentId === run.componentId ? laterThatDay(run.plannedAt, deployTime) : null;
+  const { action, deployTime, componentId } = changes;
+  const isSame = componentId === run.componentId;
+  /** Its tag deploys, and that still waits for the rules. */
+  if (isSame && !run.taggedAt && run.status === 'waiting' && action === 'both' && !deployTime)
+    return;
+  const planned =
+    deployTime && isSame
+      ? await plannedFor(services, run, laterThatDay(run.plannedAt, deployTime))
+      : null;
   await database
     .update(scheduleRuns)
     .set(
-      deployAt
+      planned
         ? {
-            deployAt,
-            ...(run.status === 'waiting' && { startedAt: deployAt, attemptAt: deployAt }),
+            ...planned,
+            ...(run.status === 'waiting' && {
+              startedAt: planned.deployAt,
+              attemptAt: planned.deployAt,
+            }),
           }
         : { status: run.taggedAt ? 'created' : 'skipped', attemptAt: null },
     )

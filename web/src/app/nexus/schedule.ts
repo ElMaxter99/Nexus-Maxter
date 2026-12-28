@@ -12,13 +12,17 @@ import {
   type Level,
   levelNames,
   localDay,
+  momentFrom,
   type Repetition,
+  type RuleBreak,
   repetitionName,
   summary,
+  untilWhen,
   waits,
+  weekdayAt,
   weekdayNames,
 } from '../schedules/schedule';
-import { allowedTimes, breakNames, type NexusRules, type RuleBreak } from './rules';
+import { allowedTimes, type NexusRules } from './rules';
 
 type Reason = Blocker | 'taken' | 'irreversible' | 'token';
 type RunState =
@@ -165,7 +169,7 @@ export function badgeOf(run: NexusRun, now = Date.now()): BadgeText {
   switch (run.state) {
     case 'waiting':
       return isAhead(run, now)
-        ? { kind: 'wait', label: `Desplegará ${untilWhen(run.deployAt ?? '', now)}` }
+        ? { kind: 'wait', label: `Desplegará ${untilWhen(run.deployAt ?? '', new Date(now))}` }
         : { kind: 'run', label: 'En curso' };
     case 'approval':
     case 'review':
@@ -187,12 +191,6 @@ export function badgeOf(run: NexusRun, now = Date.now()): BadgeText {
     default:
       return { kind: 'run', label: 'En curso' };
   }
-}
-
-function untilWhen(moment: string, now: number) {
-  const day = dayName(moment, new Date(now), true);
-  if (day === 'hoy') return `a las ${clockTime(moment)}`;
-  return day === 'mañana' ? day : `el ${day}`;
 }
 
 /** In a list of what has happened, the reason says more than the failure. */
@@ -254,9 +252,9 @@ export function stepsOf(
     ...(movedFrom && movedBy
       ? [
           {
-            name: `${weekdayOf(movedFrom)}, ${clockTime(movedFrom)}`,
+            name: `${weekdayAt(movedFrom)}, ${clockTime(movedFrom)}`,
             status: 'waiting' as const,
-            detail: breakNames[movedBy],
+            detail: blockerNames[movedBy],
           },
         ]
       : []),
@@ -265,14 +263,6 @@ export function stepsOf(
       : [{ name: 'Desplegar', ...deployment(run, action === 'deploy', now) }]),
   ];
 }
-
-const weekdayOf = (moment: string) => fullDay(localDay(new Date(moment))).split(',')[0] ?? '';
-
-/** The day is only told when it is not the one of the run. */
-const momentIn = ({ plannedAt }: NexusRun, moment: string) =>
-  localDay(new Date(moment)) === localDay(new Date(plannedAt))
-    ? clockTime(moment)
-    : `${weekdayOf(moment)}, ${clockTime(moment)}`;
 
 const waitingFor = ({ reason }: NexusRun, otherwise: string) => {
   const awaited = reason && waits[reason as Blocker];
@@ -291,7 +281,7 @@ function creation(run: NexusRun): Progress {
 
 function deployment(run: NexusRun, alone: boolean, now: number): Progress {
   const { state, deployAt, deployedAt, createdVersionAt, plannedAt, reason } = run;
-  const planned = momentIn(run, deployAt ?? plannedAt);
+  const planned = momentFrom(plannedAt, deployAt ?? plannedAt);
   switch (state) {
     case 'creating':
       return { status: 'waiting', detail: planned };
@@ -307,10 +297,10 @@ function deployment(run: NexusRun, alone: boolean, now: number): Progress {
       return reason === 'irreversible' ? { status: 'approval', detail: 'Sin desplegar' } : NOT_DONE;
     case 'deployed':
     case 'retired':
-      return { status: 'succeeded', detail: momentIn(run, deployedAt ?? plannedAt) };
+      return { status: 'succeeded', detail: momentFrom(plannedAt, deployedAt ?? plannedAt) };
     case 'failed':
       return alone || createdVersionAt
-        ? { status: 'failed', detail: deployedAt ? momentIn(run, deployedAt) : planned }
+        ? { status: 'failed', detail: deployedAt ? momentFrom(plannedAt, deployedAt) : planned }
         : NOT_DONE;
     default:
       return NOT_DONE;

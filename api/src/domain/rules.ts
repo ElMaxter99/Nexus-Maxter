@@ -1,7 +1,6 @@
 import type { environmentNames } from '../db/schema';
-import { isWeekend } from './calendar';
 
-export const ruleKinds = ['ciPassed', 'proAfterPre', 'noProOnWeekends'] as const;
+export const ruleKinds = ['ciPassed', 'proAfterPre', 'noProOnWeekends', 'noProInHours'] as const;
 export const blockers = [
   'ciFailed',
   'ciRunning',
@@ -11,6 +10,7 @@ export const blockers = [
   'serverOffline',
   'notSupported',
   'weekend',
+  'hours',
   'missed',
   'unavailable',
   'retired',
@@ -33,7 +33,6 @@ export type Conditions = {
   requireCi: boolean;
   requirePre: boolean;
   requireIdle: boolean;
-  avoidWeekends: boolean;
 };
 
 export type DeploymentFacts = {
@@ -57,16 +56,12 @@ const temporary = new Set<Blocker>([
   'unavailable',
 ]);
 
-export function withRules(
-  conditions: Omit<Conditions, 'avoidWeekends'>,
-  kinds: Iterable<RuleKind>,
-): Conditions {
+export function withRules(conditions: Conditions, kinds: Iterable<RuleKind>): Conditions {
   const active = new Set(kinds);
   return {
     requireCi: conditions.requireCi || active.has('ciPassed'),
     requirePre: conditions.requirePre || active.has('proAfterPre'),
     requireIdle: conditions.requireIdle,
-    avoidWeekends: active.has('noProOnWeekends'),
   };
 }
 
@@ -74,7 +69,6 @@ export function evaluate(
   environment: EnvironmentName,
   conditions: Conditions,
   facts: DeploymentFacts,
-  moment: Date,
 ): Verdict {
   const found: Blocker[] = [];
   if (conditions.requireCi) {
@@ -82,9 +76,8 @@ export function evaluate(
     if (facts.ci === 'running') found.push('ciRunning');
     if (facts.ci === 'unknown') found.push('unavailable');
   }
-  if (environment === 'pro') {
-    if (conditions.requirePre && !facts.workedInPre) found.push('preNotDeployed');
-    if (conditions.avoidWeekends && isWeekend(moment)) found.push('weekend');
+  if (environment === 'pro' && conditions.requirePre && !facts.workedInPre) {
+    found.push('preNotDeployed');
   }
   if (facts.version === 'missing') found.push('versionUnavailable');
   if (facts.version === 'unknown') found.push('unavailable');

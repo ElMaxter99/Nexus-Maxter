@@ -376,6 +376,8 @@ describe('rules', () => {
       id: body.id,
       kind: 'proAfterPre',
       enabled: true,
+      closesAt: null,
+      opensAt: null,
       components: [{ id: 'api', name: 'Tienda · API' }],
     });
     expect((await ana.delete(`/rules/${body.id}`)).status).toBe(204);
@@ -391,5 +393,94 @@ describe('rules', () => {
     const ana = await signIn('ana');
     const rule = { kind: 'ciPassed', enabled: true, componentIds: ['other'] };
     expect((await ana.post('/rules', rule)).status).toBe(404);
+  });
+
+  const night = { kind: 'noProInHours', enabled: true, closesAt: '20:00', opensAt: '08:00' };
+  const nightly = { ...request, time: '21:00', repeat: 'daily' };
+
+  it('need two different hours to close', async () => {
+    const ana = await signIn('ana');
+    for (const hours of [{ opensAt: '20:00' }, { opensAt: undefined }, { closesAt: '25:00' }]) {
+      const refused = await ana.post('/rules', { ...night, componentIds: null, ...hours });
+      expect(refused.status).toBe(400);
+    }
+  });
+
+  it('move a deployment to when PRO opens', async () => {
+    const ana = await signIn('ana');
+    await ana.post('/rules', { ...night, componentIds: ['api'] });
+    const { body } = await ana.post('/schedules', nightly);
+    await runAt('2026-12-24T20:00:00Z');
+    expect(started).toEqual([]);
+    expect((await ana.get(`/schedules/${body.id}`)).body).toMatchObject({
+      status: 'active',
+      blockedBy: ['hours'],
+      waitingUntil: '2026-12-25T07:00:00.000Z',
+    });
+    await runAt('2026-12-25T06:59:00Z');
+    expect(started).toEqual([]);
+    facts.ci = 'running';
+    await runAt('2026-12-25T07:00:00Z');
+    expect((await stored()).blockedBy).toEqual(['ciRunning']);
+    facts.ci = 'passed';
+    await runAt('2026-12-25T07:20:00Z');
+    expect(started).toHaveLength(1);
+    expect(await stored()).toMatchObject({
+      nextRunAt: new Date('2026-12-25T20:00:00Z'),
+      movedTo: null,
+      blockedBy: [],
+    });
+  });
+
+  it('move a deployment from the weekend to Monday, once', async () => {
+    const ana = await signIn('ana');
+    await ana.post('/rules', { kind: 'noProOnWeekends', enabled: true, componentIds: null });
+    await ana.post('/schedules', { ...nightly, date: '2026-12-26' });
+    await runAt('2026-12-26T20:00:00Z');
+    await runAt('2026-12-27T20:00:00Z');
+    expect(started).toEqual([]);
+    await runAt('2026-12-28T20:00:00Z');
+    expect(started).toHaveLength(1);
+    expect((await stored()).nextRunAt).toEqual(new Date('2026-12-29T20:00:00Z'));
+  });
+
+  it('leave PRE alone', async () => {
+    const ana = await signIn('ana');
+    await ana.post('/rules', { ...night, componentIds: null });
+    await ana.post('/schedules', { ...nightly, environment: 'pre' });
+    await runAt('2026-12-24T20:00:00Z');
+    expect(started).toHaveLength(1);
+  });
+
+  it('tell when they never let it be deployed', async () => {
+    const ana = await signIn('ana');
+    await ana.post('/rules', { ...night, componentIds: null });
+    await ana.post('/rules', { ...night, closesAt: '08:00', opensAt: '20:00', componentIds: null });
+    await ana.post('/schedules', { ...nightly, repeat: 'once' });
+    await runAt('2026-12-24T20:00:00Z');
+    expect(await stored()).toMatchObject({ status: 'blocked', blockedBy: ['hours'] });
+  });
+
+  it('are counted before scheduling', async () => {
+    const ana = await signIn('ana');
+    await ana.post('/rules', { ...night, componentIds: null });
+    const preview = async (changes: object) =>
+      (await ana.post('/schedules/preview', { ...nightly, ...changes })).body;
+    expect(await preview({})).toEqual({
+      createAt: null,
+      deployAt: '2026-12-25T07:00:00.000Z',
+      movedFrom: '2026-12-24T20:00:00.000Z',
+      movedBy: 'hours',
+    });
+    const both = { action: 'both', level: 'recommended', time: '18:00', deployTime: '21:00' };
+    expect(await preview(both)).toMatchObject({
+      createAt: '2026-12-24T17:00:00.000Z',
+      deployAt: '2026-12-25T07:00:00.000Z',
+    });
+    expect(await preview({ ...both, time: '21:00', deployTime: null })).toMatchObject({
+      createAt: '2026-12-25T07:00:00.000Z',
+      deployAt: '2026-12-25T07:00:00.000Z',
+    });
+    expect(await preview({ environment: 'pre' })).toMatchObject({ movedBy: null });
   });
 });

@@ -2,6 +2,7 @@ import { Component, computed, inject, input, linkedSignal, output } from '@angul
 import { Attempt } from '../access/attempt';
 import { Api } from '../core/api';
 import { Dialog } from '../ui/dialog';
+import { Field } from '../ui/field';
 import { Icon } from '../ui/icon';
 import { createLoader } from '../ui/loader';
 import { Note } from '../ui/note';
@@ -13,7 +14,7 @@ import type { ScheduleTarget } from './schedule';
 
 @Component({
   selector: 'nx-rule-dialog',
-  imports: [Dialog, Icon, Note, Segments, SelectField, SubmitButton],
+  imports: [Dialog, Field, Icon, Note, Segments, SelectField, SubmitButton],
   template: `
     <nx-dialog [label]="title()" (closed)="closed.emit()">
       <h2>{{ title() }}</h2>
@@ -27,6 +28,18 @@ import type { ScheduleTarget } from './schedule';
           [(value)]="kind"
           [disabled]="attempt.busy()"
         />
+        @if (hasHours()) {
+          <div class="halves">
+            <nx-field label="Desde" kind="time" [(value)]="closesAt" [disabled]="attempt.busy()" />
+            <nx-field
+              label="Hasta"
+              kind="time"
+              [(value)]="opensAt"
+              [error]="isSame() ? 'Distinta de las ' + closesAt() : undefined"
+              [disabled]="attempt.busy()"
+            />
+          </div>
+        }
         <nx-segments
           label="Proyectos"
           [options]="scopes"
@@ -108,6 +121,12 @@ export class RuleDialog {
   ] as const;
   protected readonly attempt = new Attempt();
   protected readonly kind = linkedSignal<RuleKind>(() => this.rule()?.kind ?? 'ciPassed');
+  protected readonly hasHours = computed(() => this.kind() === 'noProInHours');
+  protected readonly closesAt = linkedSignal(() => this.rule()?.closesAt ?? '20:00');
+  protected readonly opensAt = linkedSignal(() => this.rule()?.opensAt ?? '08:00');
+  protected readonly isSame = computed(
+    () => !!this.closesAt() && this.closesAt() === this.opensAt(),
+  );
   protected readonly scope = linkedSignal<'all' | 'some'>(() =>
     this.rule()?.components ? 'some' : 'all',
   );
@@ -124,7 +143,11 @@ export class RuleDialog {
     const known = new Set(targets.map(({ id }) => id));
     return [...targets, ...own.filter(({ id }) => !known.has(id))];
   });
-  protected readonly valid = computed(() => this.scope() === 'all' || this.chosen().size > 0);
+  protected readonly valid = computed(
+    () =>
+      (this.scope() === 'all' || this.chosen().size > 0) &&
+      (!this.hasHours() || (!!this.closesAt() && !!this.opensAt() && !this.isSame())),
+  );
 
   protected toggle(id: string) {
     const chosen = new Set(this.chosen());
@@ -138,6 +161,7 @@ export class RuleDialog {
     const request = {
       kind: this.kind(),
       enabled: rule?.enabled ?? true,
+      ...(this.hasHours() && { closesAt: this.closesAt(), opensAt: this.opensAt() }),
       componentIds: this.scope() === 'all' ? null : [...this.chosen()],
     };
     const saved = await this.attempt.run(() =>

@@ -125,6 +125,52 @@ test('tells what a schedule waits for and why it was not deployed', async ({ nex
   await expect(page.getByLabel('Versión')).toHaveValue(/^e81b4d0/);
 });
 
+test('waits for the next hour that the rules allow', async ({ nexus, page }) => {
+  await page.goto('/schedules/rules');
+  await page.getByRole('button', { name: 'Añadir regla' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Regla').selectOption('Sin PRO a partir de una hora');
+  await dialog.getByLabel('Hasta').fill('20:00');
+  await expect(dialog.getByText('Distinta de las 20:00')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Añadir' })).toBeDisabled();
+  await nexus.expectAccessible();
+  await dialog.getByLabel('Hasta').fill('08:00');
+  await dialog.getByRole('button', { name: 'Añadir' }).click();
+  const rule = page.getByRole('switch', { name: 'Sin PRO a partir de las 20:00' });
+  await expect(rule).toBeChecked();
+  await expect(page.getByText('Hasta las 08:00 · Todos los proyectos')).toBeVisible();
+  const saved = page.waitForResponse((response) => response.request().method() === 'PUT');
+  await rule.click();
+  expect((await saved).ok()).toBe(true);
+  await rule.click();
+  await nexus.expectAccessible();
+
+  await programFromEmpty(page);
+  await expect(page.getByRole('heading', { name: 'Próxima vez' })).toBeVisible();
+  await expect(page.getByText(/, 08:00$/)).toBeVisible();
+  await expect(page.getByText('Fuera de horario')).toBeVisible();
+  await nexus.expectAccessible();
+  await page.getByLabel('Hora').fill('10:00');
+  await expect(page.getByText('Fuera de horario')).toHaveCount(0);
+  await page.getByLabel('Hora').fill('03:00');
+  await submit(page).click();
+  await dialog.getByLabel('Escribe PRO').fill('PRO');
+  await dialog.getByRole('button', { name: 'Programar' }).click();
+  await expect(schedule(page)).toBeVisible();
+
+  const opening = new Date(Date.now() + 86_400_000);
+  opening.setUTCHours(7, 0, 0, 0);
+  await change(page, {
+    blockedBy: ['hours'],
+    nextRunAt: new Date(Date.now() - 60_000),
+    attemptAt: opening,
+    movedTo: opening,
+  });
+  await schedule(page).click();
+  await expect(page.getByText('Fuera de horario')).toBeVisible();
+  await nexus.expectAccessible();
+});
+
 test('says when the schedules cannot be loaded', async ({ nexus, page }) => {
   await page.route('**/api/schedules', (route) => route.fulfill({ status: 500 }), { times: 1 });
   await page.goto('/schedules');

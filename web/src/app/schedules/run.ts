@@ -7,8 +7,12 @@ import {
   blockerNames,
   clockTime,
   type EnvironmentName,
+  momentFrom,
+  type RuleBreak,
   type Schedule,
+  untilWhen,
   waits,
+  weekdayAt,
 } from './schedule';
 
 export type RunReason = Blocker | 'conflict' | 'taken' | 'protected' | 'tagWorkflow' | 'preFailed';
@@ -22,6 +26,7 @@ export type RunState =
   | 'unchanged'
   | 'review'
   | 'failed'
+  | 'replaced'
   | 'skipped'
   | 'deploying'
   | 'pending'
@@ -53,6 +58,8 @@ export type Run = RunSummary & {
   action: Action | null;
   environment: EnvironmentName;
   previousTag: string | null;
+  movedFrom: string | null;
+  movedBy: RuleBreak | null;
   staging: LaunchedStep | null;
   deployment: LaunchedStep | null;
   rollback: (LaunchedStep & { version: string | null }) | null;
@@ -98,7 +105,7 @@ export function badgeOfRun({
     case 'waiting':
       return {
         kind: 'wait',
-        label: deployAt ? `Desplegará a las ${clockTime(deployAt)}` : 'Te espera',
+        label: deployAt ? `Desplegará ${untilWhen(deployAt)}` : 'Te espera',
       };
     case 'approval':
     case 'pending':
@@ -114,6 +121,8 @@ export function badgeOfRun({
       return { kind: 'off', icon: 'minus', label: 'Retirada' };
     case 'unchanged':
       return { kind: 'off', icon: 'minus', label: 'Sin cambios' };
+    case 'replaced':
+      return { kind: 'off', icon: 'minus', label: 'Sustituida' };
     case 'skipped':
       return { kind: 'off', icon: 'minus', label: 'Sin desplegar' };
     default:
@@ -150,7 +159,12 @@ export function stepsOf(run: Run, schedule: Pick<Schedule, 'action' | 'requirePr
   if (run.state === 'unchanged') return [];
   const { rollback } = run;
   const back = rollback
-    ? [{ name: `Volver a ${rollback.version ?? run.previousTag ?? ''}`, ...launched(rollback) }]
+    ? [
+        {
+          name: `Volver a ${rollback.version ?? run.previousTag ?? ''}`,
+          ...launched(rollback),
+        },
+      ]
     : [];
   if (run.action === 'deploy') {
     return [{ name: `Desplegar en ${run.environment.toUpperCase()}`, ...deployment(run) }, ...back];
@@ -160,6 +174,7 @@ export function stepsOf(run: Run, schedule: Pick<Schedule, 'action' | 'requirePr
     ...(run.staging || (schedule.requirePre && run.deployAt)
       ? [{ name: 'Desplegar en PRE', ...staging(run) }]
       : []),
+    ...moved(run),
     ...((run.action ?? schedule.action) === 'both' || run.deployment
       ? [{ name: 'Desplegar en PRO', ...deployment(run) }]
       : []),
@@ -167,27 +182,43 @@ export function stepsOf(run: Run, schedule: Pick<Schedule, 'action' | 'requirePr
   ];
 }
 
-function creation({ state, taggedAt, plannedAt, reason }: Run): Omit<RunStep, 'name'> {
+/** When it would have been deployed without the rules. */
+const moved = ({ movedFrom, movedBy }: Run): RunStep[] =>
+  movedFrom && movedBy
+    ? [
+        {
+          name: `${weekdayAt(movedFrom)}, ${clockTime(movedFrom)}`,
+          status: 'waiting',
+          detail: blockerNames[movedBy],
+        },
+      ]
+    : [];
+
+function creation(run: Run): Omit<RunStep, 'name'> {
+  const { state, taggedAt, plannedAt, deployAt, reason } = run;
   if (taggedAt) return { status: 'succeeded', detail: clockTime(taggedAt) };
   if (state === 'failed') return { status: 'failed', detail: clockTime(plannedAt) };
   if (state === 'review' || state === 'approval') {
     return { status: 'approval', detail: 'Sin crear' };
+  }
+  if (state === 'waiting' && deployAt) {
+    return { status: 'waiting', detail: momentFrom(plannedAt, deployAt) };
   }
   if (state !== 'creating') return NOT_DONE;
   const awaited = reason && waits[reason as Blocker];
   return { status: 'running', detail: awaited ? `Esperando ${awaited}` : 'Creando' };
 }
 
-function staging({ state, staging: step }: Run): Omit<RunStep, 'name'> {
-  if (step) return launched(step);
+function staging({ state, staging: step, plannedAt }: Run): Omit<RunStep, 'name'> {
+  if (step) return launched(step, plannedAt);
   if (state === 'staging') return { status: 'running', detail: 'Desplegando' };
   return state === 'creating' ? { status: 'waiting', detail: '' } : NOT_DONE;
 }
 
 function deployment(run: Run): Omit<RunStep, 'name'> {
   const { action, state, deployment: step, deployAt, taggedAt, plannedAt, reason } = run;
-  const planned = deployAt ? clockTime(deployAt) : '';
-  if (step) return launched(step);
+  const planned = deployAt ? momentFrom(plannedAt, deployAt) : '';
+  if (step) return launched(step, plannedAt);
   if (state === 'waiting') return { status: 'approval', detail: planned };
   if (state === 'creating' || state === 'staging') return { status: 'waiting', detail: planned };
   if (state === 'failed' && action === 'deploy') {
@@ -199,8 +230,11 @@ function deployment(run: Run): Omit<RunStep, 'name'> {
   return NOT_DONE;
 }
 
-function launched({ status, createdAt, finishedAt }: LaunchedStep): Omit<RunStep, 'name'> {
-  const at = clockTime(finishedAt ?? createdAt);
+function launched(
+  { status, createdAt, finishedAt }: LaunchedStep,
+  plannedAt = finishedAt ?? createdAt,
+): Omit<RunStep, 'name'> {
+  const at = momentFrom(plannedAt, finishedAt ?? createdAt);
   if (status === 'succeeded') return { status: 'succeeded', detail: at };
   if (status === 'running') return { status: 'running', detail: 'Desplegando' };
   if (status === 'waiting') return { status: 'approval', detail: 'Sin aprobar' };

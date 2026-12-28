@@ -5,6 +5,8 @@ import { badgeOfRun, type RunSummary } from './run';
 
 export type EnvironmentName = 'pre' | 'pro';
 export type Repetition = 'once' | 'daily' | 'weekdays' | 'weekly';
+/** What moves a deployment to later, instead of stopping it. */
+export type RuleBreak = 'weekend' | 'hours';
 export type Blocker =
   | 'ciFailed'
   | 'ciRunning'
@@ -13,7 +15,7 @@ export type Blocker =
   | 'versionUnavailable'
   | 'serverOffline'
   | 'notSupported'
-  | 'weekend'
+  | RuleBreak
   | 'missed'
   | 'unavailable'
   | 'retired';
@@ -117,6 +119,7 @@ export const blockerNames: Record<Blocker, string> = {
   serverOffline: 'Servidor sin conexión',
   notSupported: 'Despliegue no disponible',
   weekend: 'Fin de semana',
+  hours: 'Fuera de horario',
   missed: 'Nexus no estaba activo',
   unavailable: 'Proveedor sin respuesta',
   retired: 'Versión retirada',
@@ -153,6 +156,20 @@ export function dayName(moment: string | Date, now = new Date(), withWeekday = f
 
 export const dayAndTime = (moment: string, now = new Date(), withWeekday = false) =>
   `${capitalize(dayName(moment, now, withWeekday))}, ${clockTime(moment)}`;
+
+export const weekdayAt = (moment: string) => capitalize(weekday.format(new Date(moment)));
+
+/** The day is only told when it is not the one it started. */
+export const momentFrom = (start: string, moment: string) =>
+  localDay(new Date(moment)) === localDay(new Date(start))
+    ? clockTime(moment)
+    : `${weekdayAt(moment)}, ${clockTime(moment)}`;
+
+export function untilWhen(moment: string, now = new Date()) {
+  if (localDay(new Date(moment)) <= localDay(now)) return `a las ${clockTime(moment)}`;
+  const day = dayName(moment, now, true);
+  return day === 'mañana' ? day : `el ${day}`;
+}
 
 /** A moment that has passed, with its weekday while there is only one like it. */
 export function pastMoment(moment: string, now = new Date()) {

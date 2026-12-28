@@ -10,7 +10,7 @@ import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { NeedsConnection } from '../ui/needs-connection';
 import { Toggle } from '../ui/toggle';
-import { type Rule, type RuleChange, ruleNames, scopeOf } from './rule';
+import { type Rule, type RuleChange, scopeOf, titleOf } from './rule';
 import { RuleDialog } from './rule-dialog';
 import { ScheduleTabs } from './schedule-tabs';
 
@@ -41,7 +41,7 @@ import { ScheduleTabs } from './schedule-tabs';
               <li class="card rule">
                 <nx-toggle
                   [disabled]="connection.limited()"
-                  [label]="names[rule.kind]"
+                  [label]="titleOf(rule)"
                   [checked]="rule.enabled"
                   (checkedChange)="enable(rule, $event)"
                 />
@@ -49,7 +49,7 @@ import { ScheduleTabs } from './schedule-tabs';
                   <span class="muted">{{ scopeOf(rule) }}</span>
                   <button nxNeedsConnection class="button ghost" type="button" (click)="editing.set(rule)">
                     <span
-                      >Editar<span class="visually-hidden"> {{ names[rule.kind] }}</span></span
+                      >Editar<span class="visually-hidden"> {{ titleOf(rule) }}</span></span
                     >
                   </button>
                 </div>
@@ -85,7 +85,7 @@ export class Rules {
   protected readonly connection = inject(Connection);
   private readonly session = inject(SessionStore);
   private readonly toasts = inject(Toasts);
-  protected readonly names = ruleNames;
+  protected readonly titleOf = titleOf;
   protected readonly scopeOf = scopeOf;
   protected readonly editing = signal<Rule | 'new' | undefined>(undefined);
   protected readonly rules = createLoader(() => this.api.get<Rule[]>('/rules'));
@@ -97,6 +97,7 @@ export class Rules {
       await this.api.put(`/rules/${rule.id}`, {
         kind: rule.kind,
         enabled,
+        ...(rule.closesAt && { closesAt: rule.closesAt, opensAt: rule.opensAt }),
         componentIds: rule.components?.map(({ id }) => id) ?? null,
       });
     } catch (error) {

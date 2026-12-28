@@ -2,7 +2,7 @@ import { and, asc, eq, lte, ne } from 'drizzle-orm';
 import { describeNotDeployed } from '../alerts/describe';
 import { sendAlert } from '../alerts/outbox';
 import { scheduleRuns, schedules, users } from '../db/schema';
-import { nextRun } from '../domain/calendar';
+import { nextRun, type RuleBreak } from '../domain/calendar';
 import {
   type Blocker,
   type DeploymentFacts,
@@ -13,6 +13,7 @@ import {
 } from '../domain/rules';
 import { getEnvironment } from '../operations/components';
 import type { Services } from '../services';
+import { openingFor } from './closed-times';
 import { rulesFor } from './rules';
 import { advanceRun, openRun } from './runs';
 import { graceEnd, type Schedule } from './schedules';
@@ -29,7 +30,8 @@ export type DeploymentRequest = {
 };
 export type Outcome =
   Exclude<Verdict, { kind: 'allowed' }> | { kind: 'started'; deploymentId: string };
-type Ending = Outcome | { kind: 'unchanged' };
+type Moved = { kind: 'moved'; at: Date; movedBy: RuleBreak };
+type Ending = Outcome | { kind: 'unchanged' } | Moved;
 
 export type DeploymentGateway = {
   findStarted: (services: Services, userId: string, key: string) => Promise<string | null>;
@@ -69,7 +71,8 @@ export async function runDueSchedules(services: Services, gateway: DeploymentGat
       await record(services, claimed, await attempt(services, gateway, claimed));
     } else {
       const run = await openRun(services, claimed);
-      if (run) await advanceRun(services, gateway, claimed, run);
+      if (run?.attemptAt && run.attemptAt <= now())
+        await advanceRun(services, gateway, claimed, run);
     }
   }
 }
@@ -119,9 +122,16 @@ async function attempt(
     if (started) return { kind: 'started', deploymentId: started };
     if (services.now() > graceEnd(schedule)) return blocked('missed');
 
+    const { at, movedBy } = await openingFor(services, schedule, services.now());
+    if (movedBy) return at ? { kind: 'moved', at, movedBy } : blocked(movedBy);
+
     const latest = schedule.latest ? await findUndeployed(services, schedule) : null;
     if (schedule.latest && !latest) return { kind: 'unchanged' };
-    const conditions = withRules(schedule, await rulesFor(services, userId, componentId));
+    const rules = await rulesFor(services, userId, componentId);
+    const conditions = withRules(
+      schedule,
+      rules.map(({ kind }) => kind),
+    );
     return await gateway.start(
       services,
       {
@@ -133,7 +143,7 @@ async function attempt(
         requiresApproval: schedule.requireApproval,
         idempotencyKey,
       },
-      (facts) => evaluate(environment, conditions, facts, services.now()),
+      (facts) => evaluate(environment, conditions, facts),
     );
   } catch (error) {
     console.error('Scheduled deployment could not start', error);
@@ -144,6 +154,13 @@ async function attempt(
 async function record(services: Services, schedule: Schedule, outcome: Ending) {
   const { database, now } = services;
   const time = now();
+  if (outcome.kind === 'moved') {
+    await database
+      .update(schedules)
+      .set({ attemptAt: outcome.at, movedTo: outcome.at, blockedBy: [outcome.movedBy] })
+      .where(unchanged(schedule));
+    return;
+  }
   const retryAt = new Date(time.getTime() + MINUTE);
   if (outcome.kind === 'waiting' && retryAt <= graceEnd(schedule)) {
     await database
@@ -160,6 +177,7 @@ async function record(services: Services, schedule: Schedule, outcome: Ending) {
     .update(schedules)
     .set({
       blockedBy: blockers,
+      movedTo: null,
       lastRunAt: started ? time : schedule.nextRunAt,
       lastDeploymentId: started ? outcome.deploymentId : null,
       ...(next
@@ -183,7 +201,11 @@ const statuses = {
 } as const;
 
 /** Leaves in the history how a deployment went. */
-async function keep({ database, now }: Services, schedule: Schedule, outcome: Ending) {
+async function keep(
+  { database, now }: Services,
+  schedule: Schedule,
+  outcome: Exclude<Ending, Moved>,
+) {
   const { userId, id: scheduleId, componentId, environment, branch, version, commit } = schedule;
   await database
     .insert(scheduleRuns)

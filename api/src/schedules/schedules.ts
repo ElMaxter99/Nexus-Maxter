@@ -10,12 +10,13 @@ import {
   scheduleRuns,
   schedules,
 } from '../db/schema';
-import { nextRun, repetitions, type Timetable } from '../domain/calendar';
+import { laterThatDay, nextRun, repetitions, type Timetable } from '../domain/calendar';
 import { componentLabel } from '../domain/names';
 import { Problem } from '../http/problem';
 import { readNumbers } from '../operations/numbers';
 import type { Services } from '../services';
 import { deploysWithTag, findSettings } from '../versions/settings';
+import { openingFor } from './closed-times';
 import { currentRuns, describeRun, retimeRun } from './run-description';
 
 export const GRACE_MINUTES = 30;
@@ -136,6 +137,7 @@ async function describe(
   const {
     userId: _,
     attemptAt,
+    movedTo,
     branch,
     commit,
     version,
@@ -153,7 +155,11 @@ async function describe(
     component: componentLabel(project, component),
     target,
     release: await releaseOf(services, target, schedule),
-    waitingUntil: waiting ? graceEnd(schedule) : null,
+    waitingUntil: waiting
+      ? movedTo && movedTo > services.now()
+        ? movedTo
+        : graceEnd(schedule)
+      : null,
     lastRun: lastRunAt && {
       at: lastRunAt,
       outcome: lastDeploymentId ? outcome : lastOutcome,
@@ -195,8 +201,30 @@ function checksUrl(repository: string, { commit, branch }: Schedule) {
   return `${base}/actions?query=${encodeURIComponent(`branch:${branch}`)}`;
 }
 
-export function graceEnd({ nextRunAt }: Pick<Schedule, 'nextRunAt'>) {
-  return new Date(nextRunAt.getTime() + GRACE_MINUTES * 60_000);
+export function graceEnd({ nextRunAt, movedTo }: Pick<Schedule, 'nextRunAt' | 'movedTo'>) {
+  return new Date((movedTo ?? nextRunAt).getTime() + GRACE_MINUTES * 60_000);
+}
+
+/** What a schedule would do the first time, before saving it. */
+export async function previewSchedule(
+  services: Services,
+  userId: string,
+  request: ScheduleRequest,
+) {
+  const { nextRunAt } = activation(request, services.now());
+  if (request.action === 'create') {
+    return { createAt: nextRunAt, deployAt: null, movedFrom: null, movedBy: null };
+  }
+  const deployTime = request.action === 'both' ? request.deployTime : null;
+  const wanted = deployTime ? laterThatDay(nextRunAt, deployTime) : nextRunAt;
+  const { at, movedBy } = await openingFor(services, { ...request, userId }, wanted);
+  const createAt = deployTime ? nextRunAt : at;
+  return {
+    createAt: request.action === 'both' ? createAt : null,
+    deployAt: at,
+    movedFrom: movedBy && wanted,
+    movedBy,
+  };
 }
 
 export async function createSchedule(services: Services, userId: string, request: ScheduleRequest) {
@@ -327,5 +355,11 @@ export function matchesTag(
 function activation(timetable: Timetable, now: Date) {
   const next = nextRun(timetable, now);
   if (!next) throw new Problem('invalidRequest', { reason: 'past' });
-  return { status: 'active' as const, nextRunAt: next, attemptAt: next, blockedBy: [] };
+  return {
+    status: 'active' as const,
+    nextRunAt: next,
+    attemptAt: next,
+    movedTo: null,
+    blockedBy: [],
+  };
 }
