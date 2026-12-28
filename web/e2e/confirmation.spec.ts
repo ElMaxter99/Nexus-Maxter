@@ -41,7 +41,6 @@ async function confirm(nexus: Nexus, username: string) {
   await dialog.getByRole('button', { name: 'Recibir código por correo' }).click();
   await expect(dialog.getByRole('button', { name: /Reenviar en/ })).toBeVisible();
   await dialog.getByLabel('Código').fill(await nexus.mailed(username));
-  await dialog.getByRole('button', { name: 'Confirmar' }).click();
   await expect(dialog).toBeHidden();
 }
 
@@ -208,6 +207,5 @@ test('mails a code when the account has lost its second factor', async ({ nexus,
   await expect(page.getByRole('button', { name: /Reenviar en/ })).toBeDisabled();
   await nexus.expectAccessible();
   await page.getByLabel('Código').fill(await nexus.mailed(username));
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page).toHaveURL(/setup/);
 });

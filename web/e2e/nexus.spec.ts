@@ -249,11 +249,9 @@ test('sends the code with the deployment', async ({ nexus, page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Crear y desplegar' }).click();
   const dialog = page.getByRole('dialog', { name: 'Confirma que eres tú' });
   await dialog.getByLabel('Código').fill('111111');
-  await dialog.getByRole('button', { name: 'Confirmar' }).click();
   await expect(dialog).toContainText('Código incorrecto. Quedan 4 intentos');
   await nexus.expectAccessible();
   await dialog.getByLabel('Código').fill('222222');
-  await dialog.getByRole('button', { name: 'Confirmar' }).click();
   await expect(page).toHaveURL('/nexus/deployments/9?created=true');
   await expect(dialog).toBeHidden();
   expect(launches).toEqual([

@@ -127,7 +127,6 @@ test('plans to create and deploy Nexus, saying who it is', async ({ nexus, page 
   await nexus.expectAccessible();
   expect(api.requests.some(({ route }) => route === 'POST /schedules')).toBe(false);
   await dialog.getByLabel('Código').fill('123456');
-  await dialog.getByRole('button', { name: 'Programar' }).click();
   await expect(page).toHaveURL('/nexus');
   await expect(page.getByText('Programado para el 4 ene, 08:00')).toBeVisible();
   expect(api.requests).toContainEqual({
@@ -194,7 +193,6 @@ test('shows what is planned, changes it and removes it', async ({ nexus, page })
   await button(page, 'Programar').click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Código').fill('123456');
-  await dialog.getByRole('button', { name: 'Programar' }).click();
   await expect(page).toHaveURL('/nexus');
   expect(api.requests.find(({ route }) => route.startsWith('PUT'))?.body).toMatchObject({
     level: 'patch',

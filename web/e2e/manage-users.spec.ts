@@ -162,7 +162,6 @@ test('mails a code to change the password', async ({ nexus, page, browser }) => 
   const other = await elsewhere(browser);
   await other.goto(`/recover/code?user=${username}`);
   await other.getByLabel('Código').fill(await nexus.mailed(username));
-  await other.getByRole('button', { name: 'Continuar' }).click();
   await expect(other.getByRole('heading', { name: 'Contraseña nueva' })).toBeVisible();
   await other.context().close();
 });

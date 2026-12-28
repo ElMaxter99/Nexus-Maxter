@@ -59,7 +59,6 @@ async function openElsewhere(browser: Browser, nexus: Nexus, username: string) {
   await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await page.getByLabel('Código').fill(await nexus.mailed(username, previous));
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('navigation', { name: 'Principal' })).toBeAttached();
   return page;
 }
@@ -145,7 +144,6 @@ test('renews the recovery codes after confirming who you are', async ({ nexus, p
   await confirming.getByRole('button', { name: 'Recibir código por correo' }).click();
   await expect(confirming.getByRole('button', { name: /Reenviar en/ })).toBeVisible();
   await confirming.getByLabel('Código').fill(await nexus.mailed(account.username));
-  await confirming.getByRole('button', { name: 'Confirmar' }).click();
   await expect(page.getByRole('list', { name: 'Códigos de recuperación' })).toBeVisible();
   await expect(page.getByText(account.recoveryCodes[0] ?? '')).toHaveCount(0);
   await page.getByRole('button', { name: 'Los he guardado' }).click();
