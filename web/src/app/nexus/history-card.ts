@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { Api } from '../core/api';
 import { createLoader } from '../ui/loader';
 import { HistoryRows } from './history-rows';
-import { isThisWeek, type NexusHistory, summaryOfWeek } from './journey';
+import { isFromThisWeek, type NexusHistory, summaryOfWeek } from './journey';
 
 const SHOWN = 4;
 
@@ -49,6 +49,6 @@ export class HistoryCard {
   );
   protected readonly latest = computed(() => this.entries().slice(0, SHOWN));
   protected readonly thisWeek = computed(() =>
-    summaryOfWeek(this.entries().filter((entry) => isThisWeek(entry))),
+    summaryOfWeek(this.entries().filter(isFromThisWeek)),
   );
 }

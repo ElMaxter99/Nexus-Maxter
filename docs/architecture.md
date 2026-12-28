@@ -159,6 +159,8 @@ Cada paso queda en la tabla `operations`, y la base de datos impide dos desplieg
 
 Ningún rollback deshace cambios en la base de datos.
 
+El historial de un proyecto junta las versiones creadas en Nexus, sus despliegues, los que llegan al proveedor sin pasar por Nexus y lo programado, y cuenta quién llevó cada versión a cada entorno (`api/src/domain/version-journey.ts`). Una misma versión puede conocerse por su tag o por su commit. Buscar por una función compara versiones en GitHub, unas pocas en cada petición; lo leído se guarda.
+
 ## Crear versiones
 
 Sirve para componentes de servidor y de móvil cuyo workflow de PRO se lanza al crear un tag. Cada componente dice de qué rama sale la versión, en cuál se publica y cuáles se alinean después.

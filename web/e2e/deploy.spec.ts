@@ -117,17 +117,24 @@ const waiting = (changes: object = {}) =>
   });
 
 const version = (number: number, changes: object = {}) => ({
-  externalId: `d${number}`,
-  number,
-  version: `v1.${number}.0`,
-  commit: String(number).padEnd(40, '0'),
-  title: '',
-  url: null,
-  createdAt: minutesAgo((9 - number) * 1440 + 5),
-  active: number === 8,
-  expired: false,
-  returnMethod: number === 8 ? null : 'workflow',
+  name: `v1.${number}.0`,
+  state: 'previous',
+  goal: 'pro',
+  at: minutesAgo(1440),
+  created: null,
+  places: { pre: null, pro: null },
+  planned: null,
+  steps: [],
+  component: { id: 'api', name: 'Tienda API', target: 'server', projectId: 'shop' },
   notes,
+  notesFailure: null,
+  changesUrl: 'https://github.com/demo/tienda/compare/a...b',
+  url: null,
+  returnTo: { externalId: `d${number}`, method: 'workflow' },
+  previous: null,
+  deployable: null,
+  schedule: null,
+  waiting: null,
   ...changes,
 });
 
@@ -370,25 +377,11 @@ test('shows the log of what failed and repeats it', async ({ nexus, page }) => {
   await nexus.expectAccessible();
 });
 
-test('finds a feature in the history and goes back to its version', async ({ nexus, page }) => {
+test('goes back to a version from its page', async ({ nexus, page }) => {
   let done = false;
   await answer(nexus, {
     ...component,
-    'GET /components/api/history': (request: { url(): string }) => {
-      const search = new URL(request.url()).searchParams.get('search');
-      const found = [version(8), version(7), version(6, { notes: null })];
-      return {
-        versions: search === 'gestion' ? found.slice(1, 2) : search ? [] : found,
-        next: null,
-        incomplete: false,
-        failure: null,
-      };
-    },
-    'GET /components/api/history/pro/7': {
-      ...version(7),
-      failure: null,
-      changesUrl: 'https://github.com/demo/tienda/compare/a...b',
-    },
+    'GET /components/api/history/v1.7.0': version(7),
     'POST /components/api/deployments/plan': plan({
       kind: 'rollback',
       candidate: { commit: OLD, version: 'v1.7.0', title: '' },
@@ -399,20 +392,7 @@ test('finds a feature in the history and goes back to its version', async ({ nex
     'GET /operations/run': () =>
       operation({ environment: 'pro', kind: 'rollback', status: done ? 'succeeded' : 'running' }),
   });
-  await page.goto('/components/api/history?environment=pro');
-  await expect(page.getByRole('link', { name: 'v1.8.0' }).last()).toBeVisible();
-  await nexus.expectAccessible();
-  await page.getByLabel('Buscar').fill('nada');
-  await expect(page.getByRole('heading', { name: 'Sin resultados' })).toBeVisible();
-  await nexus.expectAccessible();
-  await page.getByRole('button', { name: 'Borrar búsqueda' }).click();
-  await page.getByLabel('Buscar').fill('gestion');
-  await expect(page.locator('mark:visible')).toHaveText('Gestión');
-  await expect(page.getByRole('link', { name: 'v1.8.0' })).toHaveCount(0);
-
-  await page.getByRole('link', { name: 'v1.7.0' }).click();
-  await expect(page.getByRole('heading', { name: 'Arreglos' })).toBeVisible();
-  await nexus.expectAccessible();
+  await page.goto('/components/api/history/v1.7.0');
   await page.getByRole('button', { name: 'Volver a esta versión' }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByText('Se quita')).toBeVisible();
@@ -435,12 +415,7 @@ test('does not deploy from a sheet left open when the connection goes', async ({
   const sent: unknown[] = [];
   await answer(nexus, {
     ...component,
-    'GET /components/api/history': {
-      versions: [version(8), version(7)],
-      next: null,
-      incomplete: false,
-      failure: null,
-    },
+    'GET /components/api/history/v1.7.0': version(7),
     'POST /components/api/deployments/plan': plan({ kind: 'rollback' }),
     'POST /components/api/deployments': (request: { postDataJSON(): unknown }) => {
       sent.push(request.postDataJSON());
@@ -448,7 +423,7 @@ test('does not deploy from a sheet left open when the connection goes', async ({
     },
   });
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/components/api/history?environment=pro');
+  await page.goto('/components/api/history/v1.7.0');
   await page.getByRole('button', { name: 'Volver a esta versión' }).click();
   const sheet = page.getByRole('dialog');
   const launch = sheet.getByRole('button', { name: 'Volver a esta versión' });
@@ -463,29 +438,23 @@ test('does not deploy from a sheet left open when the connection goes', async ({
   expect(sent).toEqual([]);
 });
 
-test('refreshes the history when a return ends before its sheet is closed', async ({
+test('refreshes the version when a return ends before its sheet is closed', async ({
   nexus,
   page,
 }) => {
   let reads = 0;
   await answer(nexus, {
     ...component,
-    'GET /components/api': () => {
+    'GET /components/api/history/v1.7.0': () => {
       reads++;
-      return api;
-    },
-    'GET /components/api/history': {
-      versions: [version(8), version(7)],
-      next: null,
-      incomplete: false,
-      failure: null,
+      return version(7);
     },
     'POST /components/api/deployments/plan': plan({ kind: 'rollback' }),
     'POST /components/api/deployments': { operationId: 'run' },
     'GET /operations/run': operation({ environment: 'pro', kind: 'rollback' }),
   });
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/components/api/history?environment=pro');
+  await page.goto('/components/api/history/v1.7.0');
   await page.getByRole('button', { name: 'Volver a esta versión' }).click();
   const sheet = page.getByRole('dialog');
   await sheet.getByLabel('Escribe PRO').fill('PRO');
@@ -501,11 +470,11 @@ test('compiles when Vercel refuses the instant return', async ({ nexus, page }) 
   const sent: object[] = [];
   await answer(nexus, {
     ...component,
-    'GET /components/web/history/pro/47': {
-      ...version(47, { version: null, returnMethod: 'instant' }),
-      failure: null,
-      changesUrl: 'https://github.com/demo/tienda/compare/a...b',
-    },
+    [`GET /components/web/history/${OLD}`]: version(47, {
+      name: 'N.º 47',
+      component: { id: 'web', name: 'Tienda web', target: 'vercel', projectId: 'shop' },
+      returnTo: { externalId: 'd47', method: 'instant' },
+    }),
     'POST /components/web/deployments/plan': plan({ checks: [] }),
     'POST /components/web/deployments': (request: { postDataJSON(): object }) => {
       sent.push(request.postDataJSON());
@@ -519,8 +488,8 @@ test('compiles when Vercel refuses the instant return', async ({ nexus, page }) 
       stages: [stage('build', 'build', 'failed')],
     }),
   });
-  await page.goto('/components/web/history/pro/47');
-  await expect(page.getByRole('heading', { name: 'Tienda web · N.º 47' })).toBeVisible();
+  await page.goto(`/components/web/history/${OLD}`);
+  await expect(page.getByRole('heading', { name: 'N.º 47' })).toBeVisible();
   await page.getByRole('button', { name: 'Volver a esta versión' }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByRole('heading', { name: 'Volver a la n.º 47' })).toBeVisible();
@@ -534,19 +503,4 @@ test('compiles when Vercel refuses the instant return', async ({ nexus, page }) 
   await expect(sheet.getByText('N.º 47 no compila')).toBeVisible();
   await nexus.expectAccessible();
   expect(sent[1]).toMatchObject({ returnTo: 'd47', rebuild: true, confirmation: 'PRO' });
-});
-
-test('keeps searching until every version is read', async ({ nexus, page }) => {
-  let rounds = 0;
-  await answer(nexus, {
-    ...component,
-    'GET /components/api/history': () => {
-      rounds++;
-      const incomplete = rounds < 20;
-      return { versions: incomplete ? [] : [version(7)], next: null, incomplete, failure: null };
-    },
-  });
-  await page.goto('/components/api/history?environment=pro');
-  await expect(page.getByRole('link', { name: 'v1.7.0' })).toBeVisible();
-  expect(rounds).toBe(20);
 });

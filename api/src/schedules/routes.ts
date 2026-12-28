@@ -5,12 +5,12 @@ import type { Session } from '../auth/sessions';
 import { environmentNames } from '../db/schema';
 import type { RuleKind } from '../domain/rules';
 import { Problem } from '../http/problem';
-import { readBody, readQuery } from '../http/request';
+import { readBody } from '../http/request';
 import { recordAction, requireRole, requireStage, type SessionVariables } from '../http/session';
 import { requireProConfirmation } from '../operations/routes';
 import type { Services } from '../services';
 import { deploymentGateway } from './gateway';
-import { describePastRun, historyQuery, listRuns } from './history';
+import { describePastRun } from './history';
 import { createRule, deleteRule, listRules, ruleRequest, updateRule } from './rules';
 import { deployRunNow, repeatRun, skipRun } from './runs';
 import {
@@ -90,11 +90,6 @@ export function scheduleRoutes(services: Services) {
     return context.json(
       await listDeployableVersions(services, userId, context.req.param('id'), environment.data),
     );
-  });
-
-  routes.get('/runs', async (context) => {
-    const query = readQuery(context, historyQuery);
-    return context.json(await listRuns(services, context.get('session').userId, query));
   });
 
   routes.get('/runs/:run', async (context) =>

@@ -13,7 +13,7 @@ type Row = { id: string; day: string; version: string | null; outcome: BadgeText
   template: `
     <div class="column-head">
       <h2>Últimas veces</h2>
-      <a class="button ghost" [routerLink]="path()" [queryParams]="query()">Ver todas</a>
+      <a class="button ghost" [routerLink]="historyPath()" [queryParams]="query()">Ver todas</a>
     </div>
     <ul class="list past-runs">
       @for (run of runs(); track run.id) {
@@ -33,7 +33,8 @@ type Row = { id: string; day: string; version: string | null; outcome: BadgeText
 })
 export class PastRuns {
   readonly runs = input.required<Row[]>();
-  /** Where the whole history is. */
+  /** Where each one is told. */
   readonly path = input.required<string>();
+  readonly historyPath = input.required<string>();
   readonly query = input.required<Record<string, string>>();
 }

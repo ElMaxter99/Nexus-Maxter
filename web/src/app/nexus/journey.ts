@@ -1,7 +1,8 @@
 import { startOf } from '../audit/filters';
 import { displayName, relativeTime } from '../core/text';
+import { groupByWeek, isThisWeek } from '../core/weeks';
 import type { DotStatus } from '../deploy/dot';
-import { type Action, type BadgeText, localDay } from '../schedules/schedule';
+import type { Action, BadgeText } from '../schedules/schedule';
 import { type NexusRun, reasonName } from './schedule';
 
 export type JourneyStep = {
@@ -110,48 +111,14 @@ export function filterHistory(
   );
 }
 
-const DAY = 86_400_000;
-const WEEK = 7 * DAY;
-const dayAndMonth = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short' });
-const withYear = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short', year: 'numeric' });
-
-/** The days are counted at midnight in Greenwich, where they all last the same. */
-const mondayOf = (moment: Date) => {
-  const day = Date.parse(localDay(moment));
-  return day - ((new Date(day).getUTCDay() + 6) % 7) * DAY;
-};
-
-function weekName(monday: number, now: Date) {
-  const weeksAgo = (mondayOf(now) - monday) / WEEK;
-  if (weeksAgo === 0) return 'Esta semana';
-  if (weeksAgo === 1) return 'Semana pasada';
-  const localDate = (day: number) => {
-    const date = new Date(day);
-    return new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
-  };
-  const [first, last] = [localDate(monday), localDate(monday + WEEK - DAY)];
-  const end = (last.getFullYear() === now.getFullYear() ? dayAndMonth : withYear).format(last);
-  return first.getMonth() === last.getMonth()
-    ? `${first.getDate()} – ${end}`
-    : `${dayAndMonth.format(first)} – ${end}`;
-}
-
 export type Week = { name: string; summary: string; entries: HistoryEntry[] };
 
-export function weeksOf(entries: HistoryEntry[], now = new Date()): Week[] {
-  const weeks = new Map<number, HistoryEntry[]>();
-  for (const entry of entries) {
-    const monday = mondayOf(new Date(dateOf(entry)));
-    weeks.set(monday, [...(weeks.get(monday) ?? []), entry]);
-  }
-  return [...weeks]
-    .sort(([one], [other]) => other - one)
-    .map(([monday, entries]) => ({
-      name: weekName(monday, now),
-      summary: summaryOfWeek(entries),
-      entries,
-    }));
-}
+export const weeksOf = (entries: HistoryEntry[], now = new Date()): Week[] =>
+  groupByWeek(entries, dateOf, now).map(({ name, items }) => ({
+    name,
+    summary: summaryOfWeek(items),
+    entries: items,
+  }));
 
 export function summaryOfWeek(entries: HistoryEntry[]) {
   const deployed = entries.filter(({ state }) => statesOf.deployed.includes(state));
@@ -167,8 +134,7 @@ export function summaryOfWeek(entries: HistoryEntry[]) {
     : `${text} · ${programmed}`;
 }
 
-export const isThisWeek = (entry: HistoryEntry, now = new Date()) =>
-  mondayOf(new Date(dateOf(entry))) === mondayOf(now);
+export const isFromThisWeek = (entry: HistoryEntry) => isThisWeek(dateOf(entry));
 
 export function badgeOfJourney({ state, failure }: Journey, official: boolean): BadgeText {
   switch (state) {

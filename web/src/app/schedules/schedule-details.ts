@@ -104,7 +104,8 @@ const DAY = 86_400_000;
                   <nx-past-runs
                     [runs]="schedule.past"
                     path="/schedules/history"
-                    [query]="{ component: schedule.componentId, period: 'year' }"
+                    [historyPath]="'/components/' + schedule.componentId + '/history'"
+                    [query]="{ period: 'year' }"
                   />
                 </section>
               }

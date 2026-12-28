@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mentions, releaseNotes, type SourceCommit } from '../src/domain/release-notes';
+import { findNote, releaseNotes, type SourceCommit } from '../src/domain/release-notes';
 import { listVersions, type Release } from '../src/domain/versions';
 
 const commit = (sha: string, message: string, ...parents: string[]): SourceCommit => ({
@@ -56,9 +56,8 @@ describe('release notes', () => {
   it('are found without accents or capitals', () => {
     const notes = releaseNotes([commit('a', 'feat: histórico de pedidos (#1)', 'base')]);
 
-    expect(mentions(notes, 'v1.0.0', 'HISTORICO')).toBe(true);
-    expect(mentions(notes, 'v1.0.0', 'v1.0')).toBe(true);
-    expect(mentions(null, 'v1.0.0', 'mapa')).toBe(false);
+    expect(findNote(notes, 'HISTORICO')).toMatch(/histórico/i);
+    expect(findNote(null, 'mapa')).toBeNull();
   });
 });
 

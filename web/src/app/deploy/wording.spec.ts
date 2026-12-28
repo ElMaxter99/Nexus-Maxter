@@ -1,5 +1,4 @@
 import { ApiProblem } from '../core/api';
-import { split } from './highlight';
 import { deploymentProblem, duration, inSentence, longDuration, versionName } from './wording';
 
 describe('wording', () => {
@@ -31,14 +30,5 @@ describe('wording', () => {
       'Ya hay otro despliegue en curso',
     );
     expect(deploymentProblem(new ApiProblem('offline'), 'Render')).toBe('Sin conexión con Nexus');
-  });
-
-  it('highlights a search as it is written, without minding accents', () => {
-    expect(split('Más gestión rápida', 'gestion')).toEqual({
-      before: 'Más ',
-      match: 'gestión',
-      after: ' rápida',
-    });
-    expect(split('Trayectos', 'mapa')).toEqual({ before: 'Trayectos', match: '', after: '' });
   });
 });

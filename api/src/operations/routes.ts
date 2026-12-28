@@ -20,7 +20,7 @@ import type { Services } from '../services';
 import { findPause, resumeAutoDeploy } from './auto-deploy';
 import { listCandidates } from './candidates';
 import { type EnvironmentName, getComponent } from './components';
-import { type HistoryQuery, readHistory, readVersion } from './history';
+import { listDeployed } from './history';
 import { describeOperation, visible } from './journey';
 import { withNumbers } from './numbers';
 import {
@@ -45,11 +45,6 @@ const target = z
   })
   .refine(({ ref, returnTo }) => !(ref && returnTo));
 const confirmation = z.object({ confirmation: z.string().max(100).optional() });
-const historyQuery = z.object({
-  environment,
-  search: z.string().trim().max(100).optional(),
-  before: z.coerce.number().int().positive().optional(),
-});
 
 export function requireProConfirmation(
   services: Services,
@@ -152,18 +147,9 @@ export function deploymentRoutes(services: Services) {
 
   routes.get('/:id/history', async (context) => {
     const { userId, componentId } = read(context);
-    const query = historyQuery.safeParse(context.req.query());
-    if (!query.success) throw new Problem('invalidRequest');
-    const asked: HistoryQuery = query.data;
-    return context.json(await readHistory(services, userId, componentId, asked));
-  });
-
-  routes.get('/:id/history/:environment/:number', async (context) => {
-    const { userId, componentId } = read(context);
-    const name = environment.safeParse(context.req.param('environment'));
-    const number = Number(context.req.param('number'));
-    if (!name.success || !Number.isInteger(number)) throw new Problem('notFound');
-    return context.json(await readVersion(services, userId, componentId, name.data, number));
+    const name = environment.safeParse(context.req.query('environment'));
+    if (!name.success) throw new Problem('invalidRequest');
+    return context.json({ versions: await listDeployed(services, userId, componentId, name.data) });
   });
 
   return routes;

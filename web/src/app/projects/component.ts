@@ -152,11 +152,7 @@ import { isOpen, RunningOperation } from './running-operation';
                             Desplegar
                           </a>
                         }
-                        <a
-                          class="button ghost"
-                          routerLink="history"
-                          [queryParams]="{ environment: environment.name }"
-                        >
+                        <a class="button ghost" routerLink="history">
                           <nx-icon name="retry" [size]="18" />
                           Historial
                         </a>

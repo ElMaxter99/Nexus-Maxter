@@ -249,46 +249,6 @@ nx-dot {
   flex-wrap: wrap;
 }
 
-.filters {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.versions {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.version-card {
-  gap: 10px;
-  color: var(--text);
-  text-decoration: none;
-  transition: border-color var(--fast);
-}
-
-.version-card:hover {
-  border-color: var(--accent);
-}
-
-.version-name {
-  display: block;
-  font-size: 17px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-mark {
-  border-radius: 3px;
-  background: var(--wait-soft);
-  color: inherit;
-}
-
-.more {
-  padding: 16px;
-}
-
 .foot > .grow {
   flex: 1;
 }
@@ -467,12 +427,11 @@ mark {
     display: none;
   }
 
-  .page:has(.pipeline, .version-page) {
+  .page:has(.pipeline) {
     position: relative;
   }
 
-  .page:has(.pipeline) .foot,
-  .page:has(.version-page) .foot {
+  .page:has(.pipeline) .foot {
     padding: 0;
     position: absolute;
     top: 48px;
@@ -482,7 +441,7 @@ mark {
     background: none;
   }
 
-  .page:has(.pipeline, .version-page) .page-title {
+  .page:has(.pipeline) .page-title {
     padding-right: 320px;
   }
 
@@ -519,21 +478,6 @@ mark {
     grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr);
     align-items: start;
     gap: 20px;
-  }
-
-  .filters {
-    flex-direction: row;
-    align-items: flex-end;
-    gap: 16px;
-  }
-
-  .filters nx-segments {
-    width: 280px;
-  }
-
-  .filters nx-field {
-    width: 420px;
-    max-width: 100%;
   }
 
   .table .col-version {

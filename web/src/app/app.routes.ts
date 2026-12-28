@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { Router, type Routes, type UrlSegment } from '@angular/router';
 import { isProvider } from './connections/providers';
 import { goHome, inStage, signedInFirst, signedOut } from './core/guards';
+import { toProjectHistory } from './projects/to-project-history';
 
 const knownProvider = (_: unknown, [, provider]: UrlSegment[]) => isProvider(provider?.path ?? '');
 
@@ -173,11 +174,7 @@ export const routes: Routes = [
             title: 'Programados',
             loadComponent: () => import('./schedules/schedules').then((file) => file.Schedules),
           },
-          {
-            path: 'history',
-            title: 'Historial',
-            loadComponent: () => import('./schedules/history').then((file) => file.ScheduleHistory),
-          },
+          { path: 'history', pathMatch: 'full', redirectTo: '/schedules' },
           {
             path: 'history/:id',
             title: 'Ejecución',
@@ -248,13 +245,19 @@ export const routes: Routes = [
           },
           {
             path: 'history',
-            title: 'Historial',
-            loadComponent: () => import('./deploy/history-page').then((file) => file.HistoryPage),
+            pathMatch: 'full',
+            canActivate: [toProjectHistory],
+            children: [],
+          },
+          {
+            path: 'history/:version',
+            title: 'Versión',
+            loadComponent: () => import('./projects/version-page').then((file) => file.VersionPage),
           },
           {
             path: 'history/:environment/:number',
-            title: 'Versión',
-            loadComponent: () => import('./deploy/version-page').then((file) => file.VersionPage),
+            canActivate: [toProjectHistory],
+            children: [],
           },
         ],
       },
@@ -522,6 +525,11 @@ export const routes: Routes = [
             path: 'projects/:projectId',
             title: 'Proyecto',
             loadComponent: () => import('./projects/project').then((file) => file.ProjectPage),
+          },
+          {
+            path: 'projects/:projectId/history',
+            title: 'Historial',
+            loadComponent: () => import('./projects/history').then((file) => file.HistoryPage),
           },
           {
             path: 'projects/:projectId/settings',

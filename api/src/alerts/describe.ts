@@ -98,9 +98,7 @@ async function returnPath(
         isNull(schedules.deletedAt),
       ),
     );
-  return run
-    ? `/schedules/${run.scheduleId}`
-    : `/components/${componentId}/history?environment=pro`;
+  return run ? `/schedules/${run.scheduleId}` : `/components/${componentId}/history`;
 }
 
 export async function describeApproval(task: Task): Promise<Alert> {

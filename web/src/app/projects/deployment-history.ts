@@ -116,8 +116,9 @@ export class DeploymentHistory {
     })),
   );
 
-  private linkOf({ environment, number, commit, status }: Deployment) {
-    if (number) return ['/components', this.componentId(), 'history', environment, String(number)];
+  private linkOf({ environment, version, number, commit, status }: Deployment) {
+    const key = version ?? commit;
+    if (number && key) return ['/components', this.componentId(), 'history', key];
     const operation = this.operations().find(
       (candidate) =>
         candidate.environment === environment &&
