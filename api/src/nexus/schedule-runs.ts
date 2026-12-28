@@ -437,7 +437,7 @@ async function save({ services, run }: Step, changes: Changes) {
 type Decision = (services: Services, schedule: NexusSchedule, id: string) => Promise<void>;
 
 export const deployNexusNow: Decision = async (services, schedule, id) => {
-  const run = await getRun(services, schedule, id);
+  const run = await getNexusRun(services, schedule, id);
   if (run.status !== 'waiting' && run.status !== 'approval') throw new Problem('alreadyDone');
   const now = services.now();
   await decide(services, schedule, run, {
@@ -450,13 +450,13 @@ export const deployNexusNow: Decision = async (services, schedule, id) => {
 };
 
 export const skipNexusRun: Decision = async (services, schedule, id) => {
-  const run = await getRun(services, schedule, id);
+  const run = await getNexusRun(services, schedule, id);
   if (run.status !== 'waiting' && run.status !== 'approval') throw new Problem('alreadyDone');
   await change(services, run, { status: 'skipped', attemptAt: null });
 };
 
 export const repeatNexusRun: Decision = async (services, schedule, id) => {
-  const run = await getRun(services, schedule, id);
+  const run = await getNexusRun(services, schedule, id);
   if (run.status !== 'failed') throw new Problem('alreadyDone');
   const now = services.now();
   const deploys = [schedule.action, run.action].includes('deploy') || run.createdVersionAt;
@@ -491,7 +491,11 @@ async function change({ database }: Services, run: NexusRun, changes: Changes) {
   return changed;
 }
 
-async function getRun({ database }: Services, { id: scheduleId }: NexusSchedule, id: string) {
+export async function getNexusRun(
+  { database }: Services,
+  { id: scheduleId }: NexusSchedule,
+  id: string,
+) {
   const [run] = await database
     .select()
     .from(nexusRuns)

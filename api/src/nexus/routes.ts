@@ -11,6 +11,7 @@ import { activityId, deployVersion, followDeployment, launchVersion } from './de
 import { getNexusRules, nexusRulesRequest, saveNexusRules } from './rules';
 import { nexusScheduleRoutes } from './schedule-routes';
 import { describeNexus, findNewVersion } from './status';
+import { recordNexusStep } from './steps';
 
 const COMMIT = /^[0-9a-f]{40,64}$/;
 const creation = versionRequest.extend({ deploy: z.boolean().default(false) });
@@ -18,13 +19,19 @@ const creation = versionRequest.extend({ deploy: z.boolean().default(false) });
 export function nexusRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
 
-  const recordLaunch = (context: Context<SessionVariables>, version: string, id: string) =>
-    recordAction(services, context, {
+  const recordLaunch = async (context: Context<SessionVariables>, version: string, id: string) => {
+    await recordNexusStep(services, context.get('session').user, {
+      kind: 'deploy',
+      version,
+      deploymentId: id,
+    });
+    await recordAction(services, context, {
       action: 'nexus',
       summary: `Despliegue de Nexus ${version}`,
       change: { before: services.release.version, after: version },
       operationId: activityId(id),
     });
+  };
 
   routes.get('/', async (context) => context.json(await describeNexus(services)));
 
@@ -38,6 +45,7 @@ export function nexusRoutes(services: Services) {
     const { deploy, ...request } = await readBody(context, creation);
     const { version } = request;
     await createVersion(services, request);
+    await recordNexusStep(services, context.get('session').user, { kind: 'create', version });
     await recordAction(services, context, {
       action: 'nexus',
       summary: `Nexus ${version} creada`,

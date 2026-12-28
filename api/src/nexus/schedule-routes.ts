@@ -4,7 +4,7 @@ import { recordAction, type SessionVariables } from '../http/session';
 import { runsQuery } from '../schedules/history';
 import type { Services } from '../services';
 import { describePastNexusRun, listNexusRuns } from './history';
-import { deployNexusNow, repeatNexusRun, skipNexusRun } from './schedule-runs';
+import { deployNexusNow, getNexusRun, repeatNexusRun, skipNexusRun } from './schedule-runs';
 import {
   createNexusSchedule,
   deleteNexusSchedule,
@@ -18,6 +18,7 @@ import {
   resumeNexusSchedule,
   updateNexusSchedule,
 } from './schedules';
+import { recordNexusStep } from './steps';
 
 export function nexusScheduleRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
@@ -32,10 +33,18 @@ export function nexusScheduleRoutes(services: Services) {
       summary: `${action === 'create' ? 'Versión de Nexus' : 'Nexus'} ${outcome}`,
     });
 
-  const onRun = (path: string, act: typeof deployNexusNow) =>
-    routes.post(`/:id/runs/:run/${path}`, async (context) => {
+  const onRun = (kind: 'deploy' | 'skip' | 'repeat', act: typeof deployNexusNow) =>
+    routes.post(`/:id/runs/:run/${kind}`, async (context) => {
       const schedule = await getNexusSchedule(services, context.req.param('id'));
-      await act(services, schedule, context.req.param('run'));
+      const runId = context.req.param('run');
+      await act(services, schedule, runId);
+      const { version, deploymentId } = await getNexusRun(services, schedule, runId);
+      await recordNexusStep(services, context.get('session').user, {
+        kind,
+        version,
+        deploymentId,
+        runId,
+      });
       return context.json(await describeNexusSchedule(services, schedule.id));
     });
   onRun('deploy', deployNexusNow);
@@ -64,7 +73,7 @@ export function nexusScheduleRoutes(services: Services) {
 
   routes.post('/', async (context) => {
     const request = await readBody(context, nexusScheduleRequest);
-    const id = await createNexusSchedule(services, request);
+    const id = await createNexusSchedule(services, request, context.get('session').user);
     await record(context, request, 'programada');
     return context.json(await describeNexusSchedule(services, id), 201);
   });
