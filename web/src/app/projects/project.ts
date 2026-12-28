@@ -13,6 +13,7 @@ import { type Target, TargetIcon } from '../ui/target-icon';
 import { CheckFailures } from './check-failures';
 import { ComponentRow } from './component-row';
 import { failedChecks } from './failed-checks';
+import { ProjectHistoryCard } from './history-card';
 import {
   type ComponentDetails,
   checkFailure,
@@ -39,6 +40,7 @@ const clients: Group[] = [
     LoadError,
     NgTemplateOutlet,
     Page,
+    ProjectHistoryCard,
     RouterLink,
     TargetIcon,
   ],
@@ -104,6 +106,9 @@ const clients: Group[] = [
               </section>
             }
           </div>
+          @if (backend().length || clients().length) {
+            <nx-project-history-card [projectId]="projectId()" />
+          }
           <ng-template #lists let-groups>
             @for (group of groups; track group.name) {
               <section class="column">

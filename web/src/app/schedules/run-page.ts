@@ -15,7 +15,7 @@ const REFRESH_WHILE_RUNNING = 5_000;
 @Component({
   imports: [LoadError, Page, RunLinks, ScheduleRun],
   template: `
-    <nx-page heading="Ejecución" [back]="back">
+    <nx-page heading="Ejecución" [back]="back()">
       @if (details.value(); as found) {
         <div class="columns">
           <nx-schedule-run
@@ -41,14 +41,16 @@ const REFRESH_WHILE_RUNNING = 5_000;
 export class RunPage {
   private readonly api = inject(Api);
   readonly id = input.required<string>();
-  protected readonly back = {
-    path: '/schedules/history',
-    label: 'Historial',
-    query: inject(ActivatedRoute).snapshot.queryParams,
-  };
+  private readonly filters = inject(ActivatedRoute).snapshot.queryParams;
   protected readonly details = createLoader(() =>
     this.api.get<RunDetails>(`/schedules/runs/${encodeURIComponent(this.id())}`),
   );
+  protected readonly back = computed(() => {
+    const projectId = this.details.value()?.schedule.projectId;
+    return projectId
+      ? { path: `/projects/${projectId}/history`, label: 'Historial', query: this.filters }
+      : { path: '/schedules', label: 'Programados' };
+  });
   protected readonly links = computed((): RunLink[] => {
     const { run, schedule } = this.details.value() ?? {};
     if (!run || !schedule) return [];

@@ -75,7 +75,7 @@ export type PastRun = Pick<
 /** A run on its own, with the schedule that it comes from. */
 export type RunDetails = {
   run: Run;
-  schedule: Schedule & { deleted: boolean };
+  schedule: Schedule & { projectId: string; deleted: boolean };
   /** Whether something can still be decided about it. */
   current: boolean;
 };
@@ -90,7 +90,10 @@ const ownReasons: Record<Exclude<RunReason, Blocker>, string> = {
   preFailed: 'PRE ha fallado',
 };
 
-const reasonName = (reason: RunReason) =>
+export const isRunReason = (reason: string): reason is RunReason =>
+  reason in ownReasons || reason in blockerNames;
+
+export const reasonName = (reason: RunReason) =>
   reason in ownReasons
     ? ownReasons[reason as keyof typeof ownReasons]
     : blockerNames[reason as Blocker];

@@ -81,6 +81,7 @@ type Busy = 'pause' | 'resume' | 'remove';
                 <nx-past-runs
                   [runs]="schedule.past"
                   path="/nexus/history"
+                  historyPath="/nexus/history"
                   [query]="{ period: 'year' }"
                 />
               </section>

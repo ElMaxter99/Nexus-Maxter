@@ -938,57 +938,110 @@ describe('Render', () => {
 });
 
 describe('the history', () => {
+  const history = async (search = '') =>
+    (await browser.get(`/projects/shop/history${search && `?search=${search}`}`)).body;
+
   beforeEach(async () => {
     await addComponent('server');
+    await addDeployments('pre', [OLDER, OLD, NEW]);
     await addDeployments('pro', [OLDER, OLD]);
   });
 
-  it('tells what each version added, asks GitHub once and can be searched', async () => {
-    const path = '/components/api/history?environment=pro';
-    const { body } = await browser.get(path);
-    expect(body).toMatchObject({
-      versions: [
-        { number: 2, active: true, notes: { fixes: [{ title: 'Tildes', pullRequest: 4 }] } },
-        { number: 1, active: false, returnMethod: 'workflow', notes: null },
-      ],
-      next: null,
-      incomplete: false,
-      failure: null,
-    });
-    const found = await browser.get(`${path}&search=TÍLDES`);
-    expect(found.body.versions).toHaveLength(1);
-    expect((await browser.get(`${path}&search=mapa`)).body.versions).toEqual([]);
-    expect(sent(`GET ${REPO}/compare/${OLDER}...${OLD}`)).toHaveLength(1);
-    expect((await browser.get('/components/api/history/pro/2')).body).toMatchObject({
+  it('gathers where each version has been, without knowing who took it there', async () => {
+    const { components, entries } = await history();
+    expect(components).toEqual([{ id: 'api', name: 'API', target: 'server' }]);
+    const outside = { kind: 'deployed', scheduled: null, author: null, operationId: null };
+    expect(entries).toMatchObject([
+      { name: 'v1.2.0', state: 'pending', places: { pre: outside, pro: null }, created: null },
+      { name: 'v1.1.0', state: 'active', places: { pre: outside, pro: outside } },
+      { name: 'v1.0.0', state: 'previous', ways: { hand: false, scheduled: false } },
+    ]);
+  });
+
+  it('tells who deployed by hand, what failed and what was taken back', async () => {
+    const launch = (id: string, changes: Partial<typeof operations.$inferInsert>) =>
+      services.database.insert(operations).values({
+        userId,
+        id,
+        componentId: 'api',
+        environment: 'pro',
+        kind: 'deploy',
+        method: 'workflow',
+        trigger: 'manual',
+        commit: NEW,
+        version: 'v1.2.0',
+        title: 'Cambio',
+        status: 'succeeded',
+        stages: [],
+        createdAt: clock.now,
+        finishedAt: clock.now,
+        ...changes,
+      });
+    await launch('known', { commit: OLD, version: 'v1.1.0', externalId: 'pro_2' });
+    await launch('broken', { status: 'failed', failure: 'verify' });
+    const byAna = { scheduled: false, author: 'ana' };
+    expect((await history()).entries).toMatchObject([
+      { name: 'v1.2.0', state: 'failed', failure: 'verify', ways: { hand: true } },
+      { name: 'v1.1.0', places: { pro: { ...byAna, operationId: 'known' } } },
+      { name: 'v1.0.0' },
+    ]);
+
+    wait(60_000);
+    await launch('again', {});
+    wait(60_000);
+    await launch('back', {
+      kind: 'rollback',
       commit: OLD,
+      version: 'v1.1.0',
+      replacedCommit: NEW,
+      replacedVersion: 'v1.2.0',
+    });
+    expect((await history()).entries).toMatchObject([
+      { name: 'v1.1.0', state: 'active', places: { pro: { operationId: 'back' } } },
+      { name: 'v1.2.0', places: { pro: { operationId: 'again' } } },
+      { name: 'v1.0.0' },
+    ]);
+    const { body } = await browser.get('/components/api/history/v1.2.0');
+    expect(body.state).toBe('retired');
+    expect(body.steps).toMatchObject([
+      { kind: 'deployed', environment: 'pre' },
+      { kind: 'failed', environment: 'pro', reason: 'verify' },
+      { kind: 'deployed', environment: 'pro', operationId: 'again', ...byAna },
+      { kind: 'returned', other: 'v1.1.0', operationId: 'back', ...byAna },
+    ]);
+  });
+
+  it('tells what each version added, asks GitHub once and can be searched', async () => {
+    const path = '/components/api/history/v1.1.0';
+    expect((await browser.get(path)).body).toMatchObject({
+      name: 'v1.1.0',
+      goal: 'pro',
+      notes: { fixes: [{ title: 'Tildes', pullRequest: 4 }] },
       changesUrl: `https://github.com/demo/api/compare/${OLDER}...${OLD}`,
+      previous: { name: 'v1.0.0', externalId: 'pro_1', method: 'workflow' },
+      returnTo: null,
     });
-    expect((await browser.get('/components/api/history/pro/9')).status).toBe(404);
+    expect((await browser.get('/components/api/history/v1.0.0')).body.returnTo).toEqual({
+      externalId: 'pro_1',
+      method: 'workflow',
+    });
+    const found = await history('TÍLDES');
+    expect(found).toMatchObject({
+      entries: [{ name: 'v1.1.0', hit: 'Tildes' }],
+      incomplete: false,
+    });
+    expect((await history('v1.0')).entries).toMatchObject([{ name: 'v1.0.0', hit: null }]);
+    expect((await history('mapa')).entries).toEqual([]);
+    expect(sent(`GET ${REPO}/compare/${OLDER}...${OLD}`)).toHaveLength(1);
+    expect((await browser.get('/components/api/history/v9.0.0')).status).toBe(404);
+    expect((await browser.get('/projects/other/history')).status).toBe(404);
   });
 
-  it('finds a version by its old number after going back to it', async () => {
-    await services.database.insert(deployments).values({
-      userId,
-      componentId: 'api',
-      environment: 'pro',
-      externalId: 'pro_3',
-      number: 3,
-      version: 'v1.0.0',
-      commit: OLDER,
-      title: 'Cambio 1',
-      status: 'succeeded',
-      createdAt: clock.now,
-    });
-    const { body } = await browser.get('/components/api/history/pro/1');
-    expect(body).toMatchObject({ number: 3, commit: OLDER });
-  });
-
-  it('still lists the versions when GitHub does not answer', async () => {
+  it('finds a version by its commit, and still tells it when GitHub does not answer', async () => {
     replies[`GET ${REPO}/compare/${OLDER}...${OLD}`] = () => failure(500);
-
-    const { body } = await browser.get('/components/api/history?environment=pro');
-
-    expect(body).toMatchObject({ failure: 'unreachable', incomplete: true });
-    expect(body.versions).toHaveLength(2);
+    const { body } = await browser.get(`/components/api/history/${OLD}`);
+    expect(body).toMatchObject({ name: 'v1.1.0', notes: null, notesFailure: 'unreachable' });
+    const { versions } = (await browser.get('/components/api/history?environment=pro')).body;
+    expect(versions).toMatchObject([{ active: true }, { returnMethod: 'workflow' }]);
   });
 });

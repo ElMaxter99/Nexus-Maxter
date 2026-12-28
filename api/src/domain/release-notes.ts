@@ -48,13 +48,13 @@ function addNote(notes: ReleaseNotes, subject: string, pullRequest: number | nul
   else notes.others.push(note);
 }
 
-export function mentions(notes: ReleaseNotes | null, version: string, search: string): boolean {
-  const titles = notes
-    ? [...notes.features, ...notes.fixes, ...notes.others].map(({ title }) => title)
-    : [];
-  const wanted = fold(search);
-  return [version, ...titles].some((text) => fold(text).includes(wanted));
+/** The title of the change that somebody looks for, if any. */
+export function findNote(notes: ReleaseNotes | null, search: string): string | null {
+  const all = notes ? [...notes.features, ...notes.fixes, ...notes.others] : [];
+  return all.find(({ title }) => includes(title, search))?.title ?? null;
 }
+
+export const includes = (text: string, search: string) => fold(text).includes(fold(search));
 
 const fold = (text: string) =>
   text

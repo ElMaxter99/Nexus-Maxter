@@ -389,6 +389,7 @@ describe('a version that is created and deployed apart', () => {
     await runFrom(EIGHT, 5);
     await runFrom('2026-12-28T08:00:00Z', 1);
     await end('pro-1', 'succeeded');
+    await services.database.update(operations).set({ externalId: '90' });
     const commit = git.tags['v1.3.0']?.commit ?? '';
     clock.now = new Date('2026-12-28T08:30:00Z');
     await addOperation('back', {
@@ -396,6 +397,7 @@ describe('a version that is created and deployed apart', () => {
       commit: git.tags['v1.2.0']?.commit ?? '',
       version: 'v1.2.0',
       replacedCommit: commit,
+      replacedVersion: 'v1.3.0',
       status: 'succeeded',
     });
     await signInAgain();
@@ -415,9 +417,15 @@ describe('a version that is created and deployed apart', () => {
       status: 'succeeded',
       createdAt: clock.now,
     });
-    others[`GET ${REPO}/commits/v1.3.0`] = { sha: commit, commit: { message: 'Versión' } };
-    const { body: history } = await ana.get('/components/api/history?environment=pro');
-    expect(history.versions[0]).toMatchObject({ automatic: true, retired: true });
+    const { body } = await ana.get('/projects/shop/history');
+    expect(body.entries).toMatchObject([
+      { name: 'v1.2.0', state: 'active' },
+      {
+        name: 'v1.3.0',
+        state: 'retired',
+        created: { scheduled: true },
+      },
+    ]);
   });
 });
 
@@ -661,9 +669,9 @@ describe('the last version that is not deployed', () => {
     expect(schedule).toMatchObject({ status: 'active', blockedBy: [], lastDeploymentId: null });
     await signInAgain();
     expect((await read(id)).lastRun.outcome).toBe('unchanged');
-    expect((await ana.get('/schedules/runs')).body.entries).toMatchObject([
-      { state: 'unchanged', tag: null },
-      { state: 'deployed', tag: 'v1.3.0' },
+    expect((await ana.get('/projects/shop/history')).body.entries).toMatchObject([
+      { state: 'unchanged', name: null },
+      { state: 'active', name: 'v1.3.0' },
     ]);
   });
 
@@ -687,10 +695,11 @@ it('asks for PRO and for times in order', async () => {
 });
 
 describe('the history', () => {
-  const history = async (query = '') => {
+  const history = async () => {
     await signInAgain();
-    return (await ana.get(`/schedules/runs${query}`)).body;
+    return (await ana.get('/projects/shop/history')).body.entries;
   };
+  const runs = () => services.database.select().from(scheduleRuns);
   const deploy = {
     action: 'deploy',
     environment: 'pre',
@@ -701,59 +710,66 @@ describe('the history', () => {
   };
 
   it('starts with nothing', async () => {
-    expect(await history()).toEqual({ entries: [], total: 0, any: false, components: [] });
+    expect(await history()).toEqual([]);
   });
 
-  it('keeps versions and deployments, from the last one', async () => {
-    const version = await program();
-    const id = await program({ ...deploy, time: '10:00', repeat: 'daily' });
+  it('tells what was planned and what Nexus did by itself', async () => {
+    const id = await program();
     await runFrom(EIGHT, 5);
-    await runFrom('2026-12-28T08:00:00Z', 1);
-    await runFrom('2026-12-28T09:00:00Z', 1);
-    facts.version = 'missing';
-    await runFrom('2026-12-29T09:00:00Z', 1);
-    facts = { ...facts, version: 'available', retired: true };
-    await runFrom('2026-12-30T09:00:00Z', 1);
-    await end('pro-1', 'succeeded');
-    await end('pre-2', 'succeeded');
-
-    const { entries, total } = await history();
-    expect(total).toBe(4);
-    expect(entries).toMatchObject([
-      { state: 'failed', reason: 'retired', tag: 'main' },
-      { state: 'failed', reason: 'versionUnavailable' },
-      { action: 'deploy', environment: 'pre', state: 'deployed', component: 'Tienda · API' },
-      { action: 'both', environment: 'pro', state: 'deployed', tag: 'v1.3.0' },
+    const automatic = { scheduled: true, author: null, scheduleId: id };
+    const at = '2026-12-28T08:00:00.000Z';
+    expect(await history()).toMatchObject([
+      {
+        name: 'v1.3.0',
+        state: 'pending',
+        created: { kind: 'created', ...automatic },
+        planned: { at, ...automatic },
+        ways: { hand: false, scheduled: true },
+      },
     ]);
-    expect((await history('?result=succeeded')).total).toBe(2);
-    expect((await history('?result=failed')).total).toBe(2);
-    expect((await history('?result=unchanged')).total).toBe(0);
-    expect(await history('?result=waiting')).toEqual({
-      entries: [],
-      total: 0,
-      any: true,
-      components: [{ id: 'api', name: 'Tienda · API' }],
+    const path = '/components/api/history/v1.3.0';
+    expect((await ana.get(path)).body).toMatchObject({
+      waiting: { scheduleId: id },
+      schedule: { id },
     });
-    expect((await history('?component=web')).total).toBe(0);
-    expect((await history('?since=2026-12-29T00:00:00.000Z')).total).toBe(2);
-    const page = await history('?limit=2');
-    const next = await history(`?limit=2&before=${page.entries[1].id}`);
-    expect(next.entries.map(({ id }: { id: string }) => id)).toEqual(
-      entries.slice(2).map(({ id }: { id: string }) => id),
-    );
+    await runFrom(at, 1);
+    await end('pro-1', 'succeeded');
+    expect((await ana.get(path)).body).toMatchObject({
+      waiting: null,
+      schedule: { id },
+      places: { pro: { kind: 'deployed', operationId: 'pro-1', ...automatic } },
+    });
+  });
 
-    expect(await read(id)).toMatchObject({ run: null, runs: [{}, {}, { state: 'deployed' }] });
-    expect(await history(`/${entries[2].id}`)).toMatchObject({
-      run: { action: 'deploy', environment: 'pre', state: 'deployed' },
-      schedule: { id, deleted: false },
-      current: false,
+  it('remembers who decided not to deploy', async () => {
+    const id = await program();
+    await runFrom(EIGHT, 5);
+    await signInAgain();
+    await ana.post(`/schedules/${id}/runs/${(await read(id)).run.id}/skip`);
+    expect((await ana.get('/components/api/history/v1.3.0')).body).toMatchObject({
+      state: 'pending',
+      planned: null,
+      steps: [{ kind: 'created' }, { kind: 'skipped', scheduled: false, author: 'ana' }],
     });
-    const repeated = await ana.post(`/schedules/${id}/runs/${entries[0].id}/repeat`);
-    expect(repeated.status).toBe(404);
-    expect(await history(`/${entries[3].id}`)).toMatchObject({
-      run: { tag: 'v1.3.0', state: 'deployed' },
-      schedule: { id: version, component: 'Tienda · API' },
-      current: true,
+  });
+
+  it('keeps the runs that ended without a version', async () => {
+    await program({ ...deploy, time: '10:00', repeat: 'daily' });
+    facts.version = 'missing';
+    await runFrom('2026-12-28T09:00:00Z', 1);
+    const [run] = await runs();
+    expect(await history()).toMatchObject([
+      {
+        id: run?.id,
+        name: null,
+        action: 'deploy',
+        state: 'failed',
+        failure: 'versionUnavailable',
+        places: { pre: { kind: 'ran', runId: run?.id }, pro: null },
+      },
+    ]);
+    expect((await ana.get(`/schedules/runs/${run?.id}`)).body).toMatchObject({
+      run: { action: 'deploy', environment: 'pre', state: 'failed' },
     });
   });
 
@@ -764,19 +780,23 @@ describe('the history', () => {
     await services.database.update(operations).set({ commit: 'c1', externalId: '90' });
     clock.now = new Date('2026-12-28T10:00:00Z');
     const again = { environment: 'pre', status: 'succeeded' } as const;
+    const [run] = await runs();
+    const state = async () => (await ana.get(`/schedules/runs/${run?.id}`)).body.run.state;
+    await signInAgain();
     await addOperation('unrelated', { ...again, externalId: '91' });
-    expect((await history()).entries).toMatchObject([{ state: 'failed' }]);
+    expect(await state()).toBe('failed');
     await addOperation('retry', { ...again, externalId: '90' });
-    expect((await history()).entries).toMatchObject([{ state: 'deployed' }]);
+    expect(await state()).toBe('deployed');
   });
 
   it('is only for its owner', async () => {
     await program();
     await runFrom(EIGHT, 5);
-    const { entries } = await history();
+    const [run] = await runs();
     const leo = await signIn(services, 'leo');
-    expect((await leo.get('/schedules/runs')).body.any).toBe(false);
-    expect((await leo.get(`/schedules/runs/${entries[0].id}`)).status).toBe(404);
+    expect((await leo.get('/projects/shop/history')).status).toBe(404);
+    expect((await leo.get('/components/api/history/v1.3.0')).status).toBe(404);
+    expect((await leo.get(`/schedules/runs/${run?.id}`)).status).toBe(404);
   });
 
   it('stays without its schedule, which no longer does anything', async () => {
@@ -791,11 +811,16 @@ describe('the history', () => {
     await runFrom('2027-01-04T07:00:00Z', 2);
     expect(launched).toEqual([]);
 
-    const { entries } = await history();
-    expect(entries).toMatchObject([{ state: 'skipped', tag: 'v1.3.0' }]);
-    const run = await history(`/${entries[0].id}`);
-    expect(run).toMatchObject({ schedule: { deleted: true }, current: false });
-    const decision = await ana.post(`/schedules/${id}/runs/${entries[0].id}/deploy`);
+    expect(await history()).toMatchObject([{ state: 'pending', name: 'v1.3.0', planned: null }]);
+    const { body } = await ana.get('/components/api/history/v1.3.0');
+    expect(body).toMatchObject({ steps: [{}, { kind: 'skipped' }], schedule: null });
+    const [run] = await runs();
+    const path = `/schedules/runs/${run?.id}`;
+    expect((await ana.get(path)).body).toMatchObject({
+      schedule: { deleted: true },
+      current: false,
+    });
+    const decision = await ana.post(`/schedules/${id}/runs/${run?.id}/deploy`);
     expect(decision.status).toBe(404);
   });
 
@@ -809,7 +834,7 @@ describe('the history', () => {
     };
     await runFrom('2026-12-28T07:01:00Z', 1);
     expect(launched).toHaveLength(1);
-    expect((await history()).total).toBe(1);
+    expect(await runs()).toHaveLength(1);
   });
 
   it('lasts for a year, and then its deleted schedule goes too', async () => {

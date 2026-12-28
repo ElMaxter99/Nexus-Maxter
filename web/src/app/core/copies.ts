@@ -13,7 +13,7 @@ export type Copy = { savedAt: Date; value: unknown };
 
 const readable = [
   /^\/(projects|schedules|rules|libraries)$/,
-  /^\/projects\/[^/?]+$/,
+  /^\/projects\/[^/?]+(\/history)?$/,
   /^\/schedules\/(?!targets$)[^/?]+$/,
   /^\/components\/[^/?]+(\/(pending|operations|version|dependents|history(\/[^?]+)?)(\?.*)?)?$/,
 ];

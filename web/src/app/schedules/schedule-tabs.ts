@@ -14,9 +14,6 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
         ariaCurrentWhenActive="page"
         >Próximos</a
       >
-      <a class="segment" routerLink="/schedules/history" routerLinkActive ariaCurrentWhenActive="page"
-        >Historial</a
-      >
       <a class="segment" routerLink="/schedules/rules" routerLinkActive ariaCurrentWhenActive="page"
         >Reglas</a
       >

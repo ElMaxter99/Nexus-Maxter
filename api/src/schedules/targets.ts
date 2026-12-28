@@ -73,7 +73,7 @@ export async function listDeployableVersions(
 const canCreate = ({ target, environments }: { target: string; environments: Environment[] }) =>
   (target === 'server' || target === 'mobile') && environments.some(({ name }) => name === 'pro');
 
-function canBeScheduled({ target }: Pick<Component, 'target'>, environment: Environment) {
+export function canBeScheduled({ target }: Pick<Component, 'target'>, environment: Environment) {
   if (target === 'npm') return false;
   if (target === 'render') return environment.name === 'pro';
   if (target === 'vercel') return true;

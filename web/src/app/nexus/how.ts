@@ -9,7 +9,14 @@ import { howNames } from './journey';
   imports: [Icon],
   template: `
     @let automatic = scheduled();
-    @if (automatic !== null) {
+    @if (automatic === null) {
+      @if (tellsOutside()) {
+        <span class="how">
+          <nx-icon name="external" [size]="15" [weight]="2" />
+          <span>Fuera de Nexus</span>
+        </span>
+      }
+    } @else {
       <span class="how" [class.scheduled]="automatic">
         <nx-icon [name]="automatic ? 'clock' : 'user'" [size]="15" [weight]="2" />
         <span>{{ text() }}</span>
@@ -20,6 +27,8 @@ import { howNames } from './journey';
 export class HowDone {
   readonly scheduled = input.required<boolean | null>();
   readonly author = input<string | null>(null);
+  /** Whether what Nexus did not do itself is told too. */
+  readonly tellsOutside = input(false);
   protected readonly text = computed(() => {
     const author = this.author();
     if (this.scheduled()) return `${howNames.scheduled} · Sistema`;

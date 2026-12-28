@@ -225,7 +225,11 @@ test('a version goes through PRE and its approval to PRO, and back', async ({ ne
   await confirmPro(page, 'Desplegar en PRO');
   await expect(link(page, 'Ver en PRO')).toBeVisible(RUN);
 
-  await page.goto(`${api}/history/pro/1`);
+  await page.goto(`${api}/history`);
+  await look(page, 'historial-del-proyecto');
+  await link(page, /v1\.2\.0/)
+    .filter({ visible: true })
+    .click();
   await button(page, 'Volver a esta versión').click();
   await confirmPro(page, 'Volver a esta versión');
   await expect(page.getByRole('progressbar')).toBeVisible();
@@ -278,12 +282,11 @@ test('Vercel and Render go to PRO and back', async ({ nexus, page }) => {
   await expect(running).toContainText('N.º 2');
   await look(page, 'volviendo');
   await expect(goBack).toHaveCount(0);
-  await page.goto(`${payments}/history?environment=pro`);
-  await expect(running).toContainText('N.º 2');
-  await expect(goBack).toHaveCount(0);
+  await page.goto(`${payments}/history`);
+  await expect(page.getByText('N.º 2').filter({ visible: true })).toBeVisible();
   await look(page, 'historial');
-  await expect(running).toBeHidden(RUN);
   await page.goto(payments);
+  await expect(running).toBeHidden(RUN);
   await expect(environment(page, 'PRO')).toContainText('N.º 4', RUN);
 });
 

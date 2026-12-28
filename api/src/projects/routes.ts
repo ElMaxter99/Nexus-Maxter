@@ -1,4 +1,6 @@
 import { Hono } from 'hono';
+import { z } from 'zod';
+import { Problem } from '../http/problem';
 import { readBody } from '../http/request';
 import {
   recordAction,
@@ -9,6 +11,7 @@ import {
 } from '../http/session';
 import type { Services } from '../services';
 import { listDependents } from './dependents';
+import { describeHistory, describeVersionJourney } from './history';
 import {
   addComponents,
   changeComponent,
@@ -27,6 +30,8 @@ import {
   summarizeProjects,
 } from './projects';
 import { refreshComponent } from './refresh';
+
+const searched = z.string().trim().max(100).optional();
 
 export function projectRoutes(services: Services) {
   const routes = userRoutes(services);
@@ -51,6 +56,15 @@ export function projectRoutes(services: Services) {
       await describeProject(services, context.get('session').userId, context.req.param('id')),
     ),
   );
+
+  routes.get('/:id/history', async (context) => {
+    const { userId } = context.get('session');
+    const search = searched.safeParse(context.req.query('search'));
+    if (!search.success) throw new Problem('invalidRequest');
+    return context.json(
+      await describeHistory(services, userId, context.req.param('id'), search.data),
+    );
+  });
 
   routes.put('/:id', async (context) => {
     const { userId } = context.get('session');
@@ -148,6 +162,12 @@ export function componentRoutes(services: Services) {
     const id = context.req.param('id');
     await refreshComponent(services, userId, id);
     return context.json(await describeComponent(services, userId, id));
+  });
+
+  routes.get('/:id/history/:version', async (context) => {
+    const { userId } = context.get('session');
+    const { id, version } = context.req.param();
+    return context.json(await describeVersionJourney(services, userId, id, version));
   });
 
   routes.get('/:id/dependents', async (context) =>

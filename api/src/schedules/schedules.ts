@@ -97,6 +97,7 @@ export async function describeOwner(services: Services, userId: string, id: stri
   if (!found) throw new Problem('notFound');
   return {
     ...(await describe(services, found)),
+    projectId: found.projectId,
     deleted: found.schedule.deletedAt !== null,
   };
 }
@@ -105,6 +106,7 @@ async function readSchedules({ database }: Services, userId: string, condition?:
   return database
     .select({
       schedule: schedules,
+      projectId: projects.id,
       project: projects.name,
       component: components.name,
       target: components.target,

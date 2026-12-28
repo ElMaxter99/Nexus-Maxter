@@ -495,7 +495,7 @@ a.journey-step:hover .label-main {
 }
 
 @media (min-width: 1100px) {
-  nx-history-rows > ul {
+  :is(nx-history-rows, nx-project-history-rows) > ul {
     display: none;
   }
 
