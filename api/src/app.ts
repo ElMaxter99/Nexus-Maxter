@@ -7,6 +7,7 @@ import { adminRoutes } from './admin/routes';
 import { alertRoutes } from './alerts/routes';
 import { authRoutes } from './auth/routes';
 import { connectionRoutes } from './connections/routes';
+import { isNewer, VERSION } from './domain/nexus-versions';
 import { Problem } from './http/problem';
 import { deploymentRoutes, operationRoutes } from './operations/routes';
 import { componentRoutes, libraryRoutes, projectRoutes } from './projects/routes';
@@ -19,6 +20,10 @@ import { componentVersionRoutes, projectVersionRoutes, versionRoutes } from './v
 
 const MAX_BODY_BYTES = 32_000;
 const MAX_PHOTO_BYTES = 1_000_000;
+
+/** Getting in, looking things up and going on with what has already started. */
+const OPEN_TO_OLD_PAGES =
+  /^\/api\/(auth|account\/confirmation|setup\/inspection)(\/|$)|\/(preview|plan|refresh|advance)$/;
 
 export function createApp(services: Services) {
   const app = new Hono();
@@ -50,6 +55,15 @@ export function createApp(services: Services) {
     await next();
     context.header('Cache-Control', 'no-store');
     context.header('X-Nexus-Version', services.release.version);
+  });
+  app.use('/api/*', async (context, next) => {
+    const { method, path } = context.req;
+    const page = context.req.header('X-Nexus-App') ?? '';
+    const changes = !['GET', 'HEAD'].includes(method) && !OPEN_TO_OLD_PAGES.test(path);
+    if (changes && VERSION.test(page) && isNewer(services.release.version, page)) {
+      throw new Problem('appOutdated');
+    }
+    await next();
   });
   const limitBody = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: rejectBody });
   const limitPhoto = bodyLimit({ maxSize: MAX_PHOTO_BYTES, onError: rejectBody });

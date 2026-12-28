@@ -5,6 +5,7 @@ export function displayName(username: string) {
 }
 
 const messages: Partial<Record<string, string>> = {
+  appOutdated: 'Hay que actualizar Nexus',
   accountSuspended: 'Tu cuenta está suspendida',
   authorizationExpired: 'La conexión ha caducado',
   emailTaken: 'Ya hay un usuario con ese correo',

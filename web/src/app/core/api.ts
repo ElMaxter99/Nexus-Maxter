@@ -7,6 +7,7 @@ export type ProblemCode =
   | 'accessRequestExpired'
   | 'accountSuspended'
   | 'alreadyDone'
+  | 'appOutdated'
   | 'authorizationExpired'
   | 'checksFailed'
   | 'confirmationRequired'
@@ -65,6 +66,9 @@ export class Api {
   /** The version of Nexus behind the latest answer. */
   readonly server = this.answeredBy.asReadonly();
   readonly writing = computed(() => this.writes() > 0);
+  private readonly held = signal<(() => void)[]>([]);
+  /** Nexus has refused a change because this page is older. It fails once it is released. */
+  readonly outdated = computed(() => this.held().length > 0);
 
   async get<Result>(path: string): Promise<Result> {
     const owner = this.copies.owner();
@@ -104,9 +108,24 @@ export class Api {
     this.writes.update((count) => count + 1);
     try {
       return await this.send<Result>(method, path, body, options);
+    } catch (error) {
+      if (error instanceof ApiProblem && error.code === 'appOutdated') await this.hold();
+      throw error;
     } finally {
       this.writes.update((count) => count - 1);
     }
+  }
+
+  releaseOutdated() {
+    const held = this.held();
+    this.held.set([]);
+    for (const release of held) release();
+  }
+
+  private hold() {
+    return new Promise<void>((resolve) => {
+      this.held.update((held) => [...held, resolve]);
+    });
   }
 
   private async send<Result>(
@@ -123,6 +142,7 @@ export class Api {
         method,
         headers: {
           'ngsw-bypass': 'true',
+          ...(method !== 'GET' && { 'X-Nexus-App': version }),
           ...(body !== undefined && { 'Content-Type': 'application/json' }),
           ...(identity && { 'X-Identity': JSON.stringify(identity) }),
         },

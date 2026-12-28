@@ -31,8 +31,13 @@ export class Unfinished {
     );
   }
 
-  private isTyped() {
+  /** A switch is saved as soon as it is moved, so it is not something written. */
+  isWritten() {
+    return this.isTyped(({ type }) => type !== 'checkbox' && type !== 'radio');
+  }
+
+  private isTyped(counts: (field: Typed) => boolean = () => true) {
     for (const field of this.typed) if (!field.isConnected) this.typed.delete(field);
-    return [...this.typed].some(({ value }) => value !== '');
+    return [...this.typed].some((field) => field.value !== '' && counts(field));
   }
 }

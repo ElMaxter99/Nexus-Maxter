@@ -5,13 +5,14 @@ import { SwUpdate } from '@angular/service-worker';
 import { Subject } from 'rxjs';
 import { Api } from './api';
 import { PAGE_COPY } from './page-copy';
+import { Toasts } from './toasts';
 import { Unfinished } from './unfinished';
 import { Updates } from './updates';
 import { version } from './version';
 
 const HOUR = 60 * 60_000;
 
-function open({ stored = true, old = false, busy = false } = {}) {
+function open({ stored = true, old = false, busy = false, typed = false } = {}) {
   const events = new Subject<unknown>();
   const versionUpdates = new Subject<{ type: string }>();
   const unrecoverable = new Subject<void>();
@@ -28,20 +29,37 @@ function open({ stored = true, old = false, busy = false } = {}) {
     erase: vi.fn(async () => {}),
     isOld: vi.fn(async () => old),
   };
-  const unfinished = { any: vi.fn((_: { leftAlone: boolean }) => busy) };
+  const unfinished = { any: vi.fn((_: { leftAlone: boolean }) => busy), isWritten: () => typed };
   const server = signal({ version });
+  const outdated = signal(false);
+  const releaseOutdated = vi.fn(() => outdated.set(false));
   TestBed.configureTestingModule({
     providers: [
       { provide: SwUpdate, useValue: worker },
       { provide: PAGE_COPY, useValue: page },
       { provide: Unfinished, useValue: unfinished },
-      { provide: Api, useValue: { server } },
+      { provide: Api, useValue: { server, outdated, releaseOutdated } },
       { provide: Router, useValue: { events } },
     ],
   });
   const updates = TestBed.inject(Updates);
   const navigate = () => events.next(new NavigationEnd(1, '/', '/'));
-  return { updates, server, worker, page, unfinished, navigate, versionUpdates, unrecoverable };
+  const refuse = () => {
+    outdated.set(true);
+    TestBed.tick();
+  };
+  return {
+    updates,
+    server,
+    worker,
+    page,
+    unfinished,
+    navigate,
+    versionUpdates,
+    unrecoverable,
+    refuse,
+    releaseOutdated,
+  };
 }
 
 function setHidden(hidden: boolean) {
@@ -142,6 +160,51 @@ describe('Updates', () => {
     await pass(0);
     expect(updates.status()).toBe('idle');
     expect(worker.activateUpdate).toHaveBeenCalledOnce();
+  });
+
+  it('updates at once when Nexus refuses a change', async () => {
+    const { updates, worker, page, refuse } = open({ busy: true });
+    await pass();
+    refuse();
+    expect(updates.status()).toBe('updating');
+    await pass();
+    expect(worker.activateUpdate).toHaveBeenCalledOnce();
+    expect(page.reload).toHaveBeenCalledOnce();
+  });
+
+  it('asks before losing what was typed, and gives it back when dismissed', async () => {
+    const { updates, page, refuse, releaseOutdated } = open({ typed: true });
+    await pass();
+    refuse();
+    expect(updates.status()).toBe('asking');
+    updates.dismiss();
+    expect(releaseOutdated).toHaveBeenCalledOnce();
+    expect(updates.status()).toBe('idle');
+    refuse();
+    void updates.updateNow();
+    await pass();
+    expect(page.reload).toHaveBeenCalledOnce();
+  });
+
+  it('says so when the version it needs does not arrive', async () => {
+    const { updates, worker, page, refuse } = open();
+    await pass();
+    worker.checkForUpdate.mockReturnValue(new Promise(() => {}));
+    refuse();
+    await pass(10_000);
+    expect(updates.status()).toBe('failed');
+    expect(page.reload).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['v0.0.1', 'idle', 'Actualizado. Vuelve a intentarlo'],
+    [version, 'failed', undefined],
+  ])('coming back from %s ends %s', (before, status, text) => {
+    sessionStorage.setItem('nexus.required-from', before);
+    const { updates } = open();
+    expect(updates.status()).toBe(status);
+    expect(TestBed.inject(Toasts).current()?.text).toBe(text);
+    expect(sessionStorage.getItem('nexus.required-from')).toBeNull();
   });
 
   it('repairs a broken copy once and then says so', async () => {

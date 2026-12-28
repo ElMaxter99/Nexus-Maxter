@@ -11,6 +11,7 @@ const statuses = {
   forbidden: 403,
   notFound: 404,
   alreadyDone: 409,
+  appOutdated: 409,
   authorizationExpired: 409,
   accessRequestExpired: 410,
   checksFailed: 409,

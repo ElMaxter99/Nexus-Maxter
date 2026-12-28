@@ -4,6 +4,7 @@ import { SwUpdate } from '@angular/service-worker';
 import { filter } from 'rxjs';
 import { Api } from './api';
 import { PAGE_COPY } from './page-copy';
+import { Toasts } from './toasts';
 import { Unfinished } from './unfinished';
 import { version } from './version';
 
@@ -15,6 +16,7 @@ const SHOWN_FOR = 1_000;
 const REPEATED_WITHIN = 60_000;
 const RELOADED = 'nexus.reloaded-at';
 const REPAIRED = 'nexus.repaired-at';
+const REQUIRED = 'nexus.required-from';
 
 const wait = (time: number) => new Promise<void>((resolve) => setTimeout(resolve, time));
 
@@ -24,7 +26,9 @@ export class Updates {
   private readonly worker = inject(SwUpdate);
   private readonly page = inject(PAGE_COPY);
   private readonly unfinished = inject(Unfinished);
-  private readonly state = signal<'idle' | 'updating' | 'failed'>('idle');
+  private readonly api = inject(Api);
+  private readonly toasts = inject(Toasts);
+  private readonly state = signal<'idle' | 'asking' | 'updating' | 'failed'>('idle');
   private checkedAt = 0;
   private hiddenAt = 0;
   private leftAlone = false;
@@ -36,6 +40,10 @@ export class Updates {
   readonly status = this.state.asReadonly();
 
   constructor() {
+    this.finishRequired();
+    effect(() => {
+      if (this.api.outdated()) untracked(() => this.require());
+    });
     if (!this.worker.isEnabled && this.page.stored) return;
     this.worker.versionUpdates.subscribe(({ type }) => {
       if (type === 'VERSION_DETECTED' && this.arriving && !this.waits()) this.cover();
@@ -51,14 +59,54 @@ export class Updates {
         this.leftAlone = false;
         if (this.due) setTimeout(() => void this.settle());
       });
-    const { server } = inject(Api);
     effect(() => {
-      if (server().version !== version) untracked(() => void this.check());
+      if (this.api.server().version !== version) untracked(() => void this.check());
     });
     document.addEventListener('visibilitychange', () => this.changeVisibility());
     window.addEventListener('online', () => void this.check());
     setInterval(() => void this.check(), CHECK_EVERY);
     void this.arrive();
+  }
+
+  /** What Nexus refused is given back to its page, which stays as it was. */
+  dismiss() {
+    this.state.set('idle');
+    this.api.releaseOutdated();
+  }
+
+  async updateNow() {
+    this.leaving = true;
+    this.state.set('updating');
+    sessionStorage.setItem(REQUIRED, version);
+    try {
+      await Promise.all([this.fetchCopy(), wait(SHOWN_FOR)]);
+    } catch {
+      this.state.set('failed');
+      return;
+    }
+    sessionStorage.setItem(RELOADED, `${Date.now()}`);
+    this.page.reload();
+  }
+
+  private require() {
+    if (this.state() !== 'idle' || this.leaving) return;
+    if (this.unfinished.isWritten()) this.state.set('asking');
+    else void this.updateNow();
+  }
+
+  private finishRequired() {
+    const before = sessionStorage.getItem(REQUIRED);
+    if (!before) return;
+    sessionStorage.removeItem(REQUIRED);
+    if (before === version) this.state.set('failed');
+    else this.toasts.show('Actualizado. Vuelve a intentarlo');
+  }
+
+  private async fetchCopy() {
+    if (!this.page.stored) return;
+    const late = wait(LONGEST_WAIT).then(() => Promise.reject(new Error('Too slow')));
+    const fetched = this.worker.checkForUpdate().then(() => this.worker.activateUpdate());
+    await Promise.race([fetched, late]);
   }
 
   /** Starts over without the copy in the browser. */

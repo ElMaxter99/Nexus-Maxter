@@ -39,6 +39,15 @@ describe('Unfinished', () => {
     expect(unfinished.any()).toBe(false);
   });
 
+  it('does not take a moved switch for something written', () => {
+    type('Tienda').remove();
+    const field = type('on');
+    expect(unfinished.isWritten()).toBe(true);
+    field.type = 'checkbox';
+    expect(unfinished.any()).toBe(true);
+    expect(unfinished.isWritten()).toBe(false);
+  });
+
   it('keeps a task and an open dialog unless they were left alone', () => {
     TestBed.inject(Chrome).focusedTask.set(true);
     expect(unfinished.any()).toBe(true);
