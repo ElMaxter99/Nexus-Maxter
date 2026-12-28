@@ -100,7 +100,7 @@ export const ciRun = (id: string, changes: object = {}) => ({
   isCuttable: true,
   ...changes,
 });
-export const ciJobs = [
+export const ciJobs = () => [
   { name: 'api', status: 'succeeded', startedAt: ago(6), finishedAt: ago(3) },
   { name: 'web', status: 'running', startedAt: ago(6), finishedAt: null },
   { name: 'safari', status: 'running', startedAt: ago(6), finishedAt: null },
