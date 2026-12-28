@@ -52,14 +52,18 @@ export class Settings {
     const id = this.url().split(/[?#]/)[0]?.split('/')[2];
     return groups.find((group) => group.id === id);
   });
-  private readonly inDevices = computed(() => this.url().startsWith('/settings/alerts/app'));
+  /** A page of its own inside the alerts. */
+  private readonly channel = computed(() => {
+    if (this.url().startsWith('/settings/alerts/app')) return 'Avisos en la app';
+    return this.url().startsWith('/settings/alerts/telegram') ? 'Telegram' : undefined;
+  });
   protected readonly heading = computed(() => {
     if (!this.data.narrow()) return 'Ajustes';
-    return this.inDevices() ? 'Avisos en la app' : (this.group()?.label ?? 'Ajustes');
+    return this.channel() ?? this.group()?.label ?? 'Ajustes';
   });
   protected readonly back = computed(() => {
     if (this.heading() === 'Ajustes') return undefined;
-    return this.inDevices() ? groupPage('alerts') : { path: '/settings', label: 'Ajustes' };
+    return this.channel() ? groupPage('alerts') : { path: '/settings', label: 'Ajustes' };
   });
 
   constructor() {

@@ -3,10 +3,10 @@ import { Router } from '@angular/router';
 import { Api } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { Countdown } from '../core/countdown';
+import { SessionStore } from '../core/session';
 import { problemText } from '../core/text';
 import { Toasts } from '../core/toasts';
 import { poll } from '../deploy/poll';
-import { groupPage } from '../settings/groups';
 import { Page } from '../shell/page';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
@@ -14,6 +14,7 @@ import { createLoader } from '../ui/loader';
 import { Note } from '../ui/note';
 import { Qr } from '../ui/qr';
 import { isConnected, type Telegram } from './telegram';
+import { telegramPage } from './telegram-place';
 
 const CHECK_EVERY = 2_000;
 const FAILURES_ALLOWED = 2;
@@ -101,7 +102,8 @@ export class ConnectTelegram {
   private readonly router = inject(Router);
   private readonly confirmation = inject(Confirmation);
   private readonly toasts = inject(Toasts);
-  protected readonly back = groupPage('connections');
+  private readonly place = telegramPage(inject(SessionStore).current()?.user.role === 'superadmin');
+  protected readonly back = this.place.back;
   protected readonly countdown = new Countdown();
   protected readonly status = signal<'preparing' | 'ready' | 'waiting' | 'expired' | 'failed'>(
     'preparing',
@@ -115,7 +117,7 @@ export class ConnectTelegram {
   );
   protected readonly telegram = createLoader(async () => {
     const telegram = await this.api.get<Telegram>('/telegram');
-    if (isConnected(telegram)) await this.leave('/connections/telegram');
+    if (isConnected(telegram)) await this.leave(this.place.path);
     else if (!telegram.bot) await this.leave(this.back.path);
     else void this.prepare();
     return telegram;
@@ -144,7 +146,7 @@ export class ConnectTelegram {
       if (connected) {
         this.stop('preparing');
         this.toasts.show('Telegram conectado');
-        await this.leave('/connections/telegram');
+        await this.leave(this.place.path);
       } else if (!this.countdown.running()) {
         this.stop('expired');
       }

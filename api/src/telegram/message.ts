@@ -1,7 +1,20 @@
 import { type AlertContent, alertMessage, escapeHtml } from '../mail/messages';
 import type { Services } from '../services';
 
-const SHOWN_ROWS = ['Versión', 'Etapa', 'Activa', 'Ahora', 'Antes', 'Motivo', 'Previsto', 'Cuenta'];
+const SHOWN_ROWS = [
+  'Versión',
+  'Etapa',
+  'Activa',
+  'Ahora',
+  'Antes',
+  'Motivo',
+  'Previsto',
+  'Cuenta',
+  'Intentos',
+  'Dispositivo',
+  'Lugar',
+  'Hasta',
+];
 
 export function telegramMessage(content: AlertContent, { origin, now }: Services) {
   const { subject, preview } = alertMessage(content, { origin, now: now() });

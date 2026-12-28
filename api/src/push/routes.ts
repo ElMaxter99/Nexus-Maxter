@@ -1,34 +1,21 @@
 import { Hono } from 'hono';
-import { preferencesRequest } from '../alerts/preferences';
+import { readChoices, saveChoices } from '../alerts/choices';
 import { readBody } from '../http/request';
-import {
-  describeClient,
-  recordAction,
-  requireRole,
-  requireStage,
-  type SessionVariables,
-} from '../http/session';
+import { describeClient, recordAction, requireStage, type SessionVariables } from '../http/session';
 import { pushTarget } from '../providers/web-push';
 import type { Services } from '../services';
-import {
-  addDevice,
-  followSession,
-  listDevices,
-  readPushPreferences,
-  removeDevice,
-  savePushPreferences,
-} from './devices';
+import { addDevice, followSession, listDevices, removeDevice } from './devices';
 import { pushKey } from './key';
 
 export function pushRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
-  routes.use(requireStage(services, 'active'), requireRole('user'));
+  routes.use(requireStage(services, 'active'));
 
   routes.get('/', async (context) => {
     const { userId } = context.get('session');
     const { publicKey } = await pushKey(services);
     const [alerts, devices] = await Promise.all([
-      readPushPreferences(services, userId),
+      readChoices(services, context, 'push'),
       listDevices(services, userId),
     ]);
     return context.json({
@@ -39,8 +26,7 @@ export function pushRoutes(services: Services) {
   });
 
   routes.put('/alerts', async (context) => {
-    const alerts = await readBody(context, preferencesRequest);
-    await savePushPreferences(services, context.get('session').userId, alerts);
+    await saveChoices(services, context, 'push');
     await recordAction(services, context, {
       action: 'alerts',
       summary: 'Avisos en la app cambiados',

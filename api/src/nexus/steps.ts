@@ -5,7 +5,7 @@ export type Author = { id: string; username: string };
 
 type NexusStep = Pick<
   typeof nexusSteps.$inferInsert,
-  'kind' | 'version' | 'deploymentId' | 'runId'
+  'kind' | 'version' | 'deploymentId' | 'runId' | 'followAt'
 >;
 
 /** It has already happened in GitHub, so a problem here only reaches the log. */

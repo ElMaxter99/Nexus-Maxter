@@ -1,12 +1,11 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { preferencesRequest } from '../alerts/preferences';
+import { readChoices, saveChoices } from '../alerts/choices';
 import { listProjects } from '../db/projects';
 import { readBody } from '../http/request';
 import {
   recordAction,
   requireRecentIdentity,
-  requireRole,
   requireStage,
   type SessionVariables,
 } from '../http/session';
@@ -19,7 +18,7 @@ const enabledRequest = z.object({ enabled: z.boolean() });
 export function telegramRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
   const recent = requireRecentIdentity(services);
-  routes.use(requireStage(services, 'active'), requireRole('user'));
+  routes.use(requireStage(services, 'active'));
 
   const alertsChanged = { action: 'alerts', summary: 'Avisos en Telegram cambiados' } as const;
 
@@ -38,7 +37,7 @@ export function telegramRoutes(services: Services) {
             enabled: account.enabled,
             lostAccess: account.lostAccessAt !== null,
             lastAlertAt: account.lastAlertAt,
-            alerts: account.alerts,
+            alerts: await readChoices(services, context, 'telegram'),
           }
         : null,
       projects: projects.map(({ id, name, telegramAlerts }) => ({
@@ -63,8 +62,7 @@ export function telegramRoutes(services: Services) {
   });
 
   routes.put('/alerts', async (context) => {
-    const alerts = await readBody(context, preferencesRequest);
-    await updateAccount(services, context.get('session').userId, { alerts });
+    await saveChoices(services, context, 'telegram');
     await recordAction(services, context, alertsChanged);
     return context.body(null, 204);
   });

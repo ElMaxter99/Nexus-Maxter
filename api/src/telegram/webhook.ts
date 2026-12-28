@@ -67,7 +67,7 @@ export function telegramWebhook(services: Services) {
 async function followMember(services: Services, chatId: string, status: string) {
   if (status !== 'kicked') return markReachable(services, chatId);
   for (const account of await markLost(services, chatId)) {
-    await sendAlert(services, lostTelegram(account));
+    await sendAlert(services, await lostTelegram(services, account));
   }
 }
 

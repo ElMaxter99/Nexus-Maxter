@@ -6,6 +6,7 @@ import { SessionStore } from '../core/session';
 import { problemText } from '../core/text';
 import { Toasts } from '../core/toasts';
 import { type AlertPreferences, accountStatus, isConnected } from '../telegram/telegram';
+import { telegramPage } from '../telegram/telegram-place';
 import { Badge } from '../ui/badge';
 import { Icon } from '../ui/icon';
 import type { IconName } from '../ui/icons';
@@ -23,7 +24,9 @@ type Alert = {
   tone: 'accent' | 'ok' | 'wait' | 'bad';
 };
 
-const topics: { name: string; alerts: Alert[] }[] = [
+type Topic = { name: string; alerts: Alert[] };
+
+const userTopics: Topic[] = [
   {
     name: 'Despliegues',
     alerts: [
@@ -36,6 +39,28 @@ const topics: { name: string; alerts: Alert[] }[] = [
   {
     name: 'Conexiones',
     alerts: [{ id: 'connections', name: 'Tokens y conexiones', icon: 'key', tone: 'accent' }],
+  },
+];
+
+const adminTopics: Topic[] = [
+  {
+    name: 'Nexus',
+    alerts: [
+      { id: 'failure', name: 'Fallo al desplegar', icon: 'warning', tone: 'bad' },
+      { id: 'approval', name: 'Pendiente de aprobar', icon: 'clock', tone: 'accent' },
+      { id: 'installed', name: 'Versión instalada', icon: 'check', tone: 'ok' },
+    ],
+  },
+  {
+    name: 'Integraciones',
+    alerts: [{ id: 'access', name: 'Sin acceso', icon: 'external', tone: 'bad' }],
+  },
+  {
+    name: 'Seguridad',
+    alerts: [
+      { id: 'signIn', name: 'Entrada en tu cuenta', icon: 'signIn', tone: 'accent' },
+      { id: 'blocked', name: 'Entradas bloqueadas', icon: 'lock', tone: 'wait' },
+    ],
   },
 ];
 
@@ -66,7 +91,7 @@ const topics: { name: string; alerts: Alert[] }[] = [
             @if (telegram.account; as account) {
               @let status = accountStatus(account);
               <li>
-                <a class="row" routerLink="/connections/telegram">
+                <a class="row" [routerLink]="telegramPath">
                   <span class="tile"><nx-icon name="telegram" [size]="19" /></span>
                   <span class="lines">
                     <span class="label-main">Telegram</span>
@@ -87,7 +112,7 @@ const topics: { name: string; alerts: Alert[] }[] = [
                 </span>
                 <a
                   class="button"
-                  routerLink="/connections/telegram/connect"
+                  [routerLink]="telegramPath + '/connect'"
                   aria-label="Conectar Telegram"
                 >
                   Conectar
@@ -130,14 +155,14 @@ const topics: { name: string; alerts: Alert[] }[] = [
                 <nx-toggle
                   bare
                   [label]="alert.name + ' por correo'"
-                  [checked]="current[alert.id]"
+                  [checked]="!!current[alert.id]"
                   (checkedChange)="change(alert.id, $event)"
                 />
                 @if (chosen(); as chosen) {
                   <nx-toggle
                     bare
                     [label]="alert.name + ' por Telegram'"
-                    [checked]="chosen[alert.id]"
+                    [checked]="!!chosen[alert.id]"
                     (checkedChange)="changeTelegram(alert.id, $event)"
                   />
                 }
@@ -145,7 +170,7 @@ const topics: { name: string; alerts: Alert[] }[] = [
                   <nx-toggle
                     bare
                     [label]="alert.name + ' en la app'"
-                    [checked]="inApp[alert.id]"
+                    [checked]="!!inApp[alert.id]"
                     (checkedChange)="changeApp(alert.id, $event)"
                   />
                 }
@@ -170,7 +195,8 @@ export class AlertsGroup {
   private readonly toasts = inject(Toasts);
   private readonly app = inject(AppAlerts);
   protected readonly data = inject(SettingsData);
-  protected readonly topics = topics;
+  protected readonly topics = this.data.admin ? adminTopics : userTopics;
+  protected readonly telegramPath = telegramPage(this.data.admin).path;
   protected readonly accountStatus = accountStatus;
   protected readonly testing = signal(false);
   protected readonly preferences = createLoader(() => this.api.get<AlertPreferences>('/alerts'));
@@ -207,7 +233,7 @@ export class AlertsGroup {
         await this.api.put('/alerts', this.preferences.value());
       } catch (error) {
         this.set(alert, !enabled);
-        await this.explain(error);
+        await this.explain(error, this.data.admin ? 'No se ha podido guardar' : undefined);
       }
     });
     return this.saving;
@@ -220,7 +246,7 @@ export class AlertsGroup {
         await this.api.put('/telegram/alerts', this.chosen());
       } catch (error) {
         this.setTelegram(alert, !enabled);
-        await this.explain(error);
+        await this.explain(error, this.data.admin ? 'No se ha podido guardar' : undefined);
       }
     });
     return this.saving;
@@ -233,7 +259,7 @@ export class AlertsGroup {
         await this.api.put('/push/alerts', this.inApp());
       } catch (error) {
         this.setApp(alert, !enabled);
-        await this.explain(error);
+        await this.explain(error, this.data.admin ? 'No se ha podido guardar' : undefined);
       }
     });
     return this.saving;
@@ -272,8 +298,8 @@ export class AlertsGroup {
     if (push) this.data.push.set({ ...push, alerts: { ...push.alerts, [alert]: enabled } });
   }
 
-  private async explain(error: unknown) {
+  private async explain(error: unknown, text = problemText(error)) {
     if (error instanceof ApiProblem && error.code === 'signedOut') await this.session.forget();
-    else this.toasts.show(problemText(error), 'bad');
+    else this.toasts.show(text, 'bad');
   }
 }

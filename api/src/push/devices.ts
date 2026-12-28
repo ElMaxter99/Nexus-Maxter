@@ -1,6 +1,6 @@
-import { and, desc, eq, ne } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, gt, inArray, ne } from 'drizzle-orm';
 import type { Preferences } from '../alerts/preferences';
-import { pushDevices, pushPreferences } from '../db/schema';
+import { pushDevices, pushPreferences, sessions } from '../db/schema';
 import { Problem } from '../http/problem';
 import type { PushTarget } from '../providers/web-push';
 import { encodeBase64Url } from '../security/encoding';
@@ -42,6 +42,21 @@ export const listDevices = ({ database }: Services, userId: string) =>
     .where(eq(pushDevices.userId, userId))
     .orderBy(desc(pushDevices.createdAt));
 
+/** The ones whose session is open. The rest wait until someone signs in on them again. */
+export const listOpenDevices = ({ database, now }: Services, userId: string) =>
+  database
+    .select(getTableColumns(pushDevices))
+    .from(pushDevices)
+    .innerJoin(sessions, eq(sessions.id, pushDevices.sessionId))
+    .where(
+      and(
+        eq(pushDevices.userId, userId),
+        eq(sessions.userId, userId),
+        eq(sessions.stage, 'active'),
+        gt(sessions.expiresAt, now()),
+      ),
+    );
+
 export async function addDevice(
   services: Services,
   { userId, sessionId, name }: { userId: string; sessionId: string; name: string },
@@ -64,6 +79,10 @@ export async function followSession(
   id: string,
 ) {
   await database.update(pushDevices).set({ sessionId }).where(isDevice(userId, id));
+}
+
+export async function moveDevices({ database }: Services, from: string[], sessionId: string) {
+  await database.update(pushDevices).set({ sessionId }).where(inArray(pushDevices.sessionId, from));
 }
 
 export async function removeDevice(services: Services, userId: string, id: string) {

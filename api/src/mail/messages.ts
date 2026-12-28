@@ -12,7 +12,7 @@ type AlertBase = {
   at: string;
   path: `/${string}`;
 };
-type DeploymentAlert = AlertBase &
+export type DeploymentAlert = AlertBase &
   (
     | { kind: 'failure'; stage: string; activeVersion: string | null; log: LogLine[] }
     | { kind: 'notDeployed'; reasons: RunReason[]; activeVersion: string | null }
@@ -34,7 +34,24 @@ export type ConnectionAlert = {
   at: string;
   path: `/${string}`;
 } & ({ event: 'expiring'; daysLeft: number } | { event: 'expired' | 'lostAccess' });
-export type AlertContent = DeploymentAlert | ConnectionAlert;
+export type IntegrationAlert = {
+  kind: 'integration';
+  provider: 'mail' | 'github' | 'vercel' | 'telegram';
+  service?: string;
+  at: string;
+  path: `/${string}`;
+};
+type VisitAlert = {
+  username: string;
+  device: string;
+  place: string | null;
+  at: string;
+  path: `/${string}`;
+};
+type SignInAlert = VisitAlert & { kind: 'signIn' };
+type BlockedAlert = VisitAlert & { kind: 'blocked'; attempts: number; until: string };
+export type AlertContent =
+  DeploymentAlert | ConnectionAlert | IntegrationAlert | SignInAlert | BlockedAlert;
 
 type Label = EnvironmentName | 'npm';
 type Row = { label: string; value: string; monospace?: boolean };
@@ -139,6 +156,10 @@ export function alertMessage(
   { origin, now }: { origin: string; now: Date },
 ): Message {
   if (content.kind === 'connection') return connectionMessage(content, { origin, now });
+  if (content.kind === 'integration') return integrationMessage(content, { origin, now });
+  if (content.kind === 'signIn' || content.kind === 'blocked') {
+    return visitMessage(content, { origin, now });
+  }
   const { component, library, path } = content;
   const label = library ? 'npm' : content.environment;
   const at = dayAndTime(new Date(content.at), now);
@@ -255,6 +276,54 @@ function connectionMessage(
       ...(uses.length > 0 ? [{ label: 'En uso', value: listed(uses) }] : []),
     ],
     button: { label: lost ? 'Volver a conectar' : 'Cambiar token', url: `${origin}${path}` },
+  });
+}
+
+function integrationMessage(
+  { provider, service, at, path }: IntegrationAlert,
+  { origin, now }: { origin: string; now: Date },
+): Message {
+  const name = provider === 'mail' ? 'correo' : providerNames[provider];
+  return compose({
+    title:
+      provider === 'mail'
+        ? 'Nexus no puede enviar correos'
+        : `Nexus ha perdido el acceso a ${name}`,
+    rows: [
+      ...(service ? [{ label: 'Servicio', value: service }] : []),
+      { label: 'Desde', value: dayAndTime(new Date(at), now) },
+      { label: 'Motivo', value: 'Clave rechazada' },
+    ],
+    button: { label: `Revisar ${name}`, url: `${origin}${path}` },
+  });
+}
+
+function visitMessage(
+  content: SignInAlert | BlockedAlert,
+  { origin, now }: { origin: string; now: Date },
+): Message {
+  const { device, place, path } = content;
+  const username = content.username.charAt(0).toUpperCase() + content.username.slice(1);
+  const from = [
+    { label: 'Dispositivo', value: device },
+    ...(place ? [{ label: 'Lugar', value: place }] : []),
+  ];
+  const url = `${origin}${path}`;
+  if (content.kind === 'signIn') {
+    return compose({
+      title: `Entrada nueva en ${username}`,
+      rows: [...from, { label: 'Hora', value: dayAndTime(new Date(content.at), now) }],
+      button: { label: 'Ver sesiones', url },
+    });
+  }
+  return compose({
+    title: `Entrada bloqueada para ${username}`,
+    rows: [
+      { label: 'Intentos', value: `${content.attempts} fallidos` },
+      ...from,
+      { label: 'Hasta', value: dayAndTime(new Date(content.until), now) },
+    ],
+    button: { label: 'Ver usuario', url },
   });
 }
 

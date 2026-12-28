@@ -1,4 +1,5 @@
 import { eq, lte, sql } from 'drizzle-orm';
+import { tellBlocked } from '../alerts/admins';
 import { recordActivity } from '../audit/activity';
 import { attempts } from '../db/schema';
 import { Problem } from '../http/problem';
@@ -25,7 +26,7 @@ export async function countAttempt(
   { database, now }: Services,
   key: string,
   limit: Limit,
-): Promise<{ left: number }> {
+): Promise<{ left: number; resetsAt: Date }> {
   const time = now().getTime();
   const resetsAt = time + limit.minutes * 60_000;
   const [row] = await database
@@ -44,7 +45,7 @@ export async function countAttempt(
       retryAfterSeconds: secondsUntil(row?.resetsAt ?? new Date(resetsAt), time),
     });
   }
-  return { left: limit.max - row.count };
+  return { left: limit.max - row.count, resetsAt: row.resetsAt };
 }
 
 export type Visitor = Device & { address: string };
@@ -71,7 +72,7 @@ export async function guess<Result>(
   const range = addressRange(visitor.address);
   const key = `${kind}:${account}:${range}`;
   await countAttempt(services, `address:${range}`, limits.address);
-  const { left } = await countAttempt(services, key, limits.account);
+  const { left, resetsAt } = await countAttempt(services, key, limits.account);
   await countAttempt(services, `${kind}:${account}`, limits[`${kind}FromAnywhere`]);
   const result = await check();
   if (result === null || result === undefined || result === false) {
@@ -83,6 +84,9 @@ export async function guess<Result>(
         summary: wrongAnswers[kind],
         failed: true,
       });
+      if (left === 0) {
+        await tellBlocked(services, userId, visitor, resetsAt).catch(console.error);
+      }
     }
     throw new Problem(failure, { attemptsLeft: left });
   }

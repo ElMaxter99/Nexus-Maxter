@@ -32,15 +32,14 @@ export class SettingsData {
   });
 
   readonly links = createLoader(async () => {
-    if (this.admin) return undefined;
     const [connections, telegram] = await Promise.all([
-      this.api.get<Connection[]>('/connections'),
+      this.admin ? [] : this.api.get<Connection[]>('/connections'),
       this.api.get<Telegram>('/telegram'),
     ]);
     return { connections, telegram };
   });
 
-  readonly push = createLoader(async () => (this.admin ? undefined : this.api.get<Push>('/push')));
+  readonly push = createLoader(() => this.api.get<Push>('/push'));
   readonly activeHere = computed(() => {
     const here = this.app.device();
     return !!this.push.value()?.devices.some(({ id }) => id === here);

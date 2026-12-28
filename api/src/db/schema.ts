@@ -10,6 +10,7 @@ import {
   unique,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
+import type { AdminPreferences } from '../alerts/admin-preferences';
 import type { Preferences } from '../alerts/preferences';
 import { repetitions, ruleBreaks } from '../domain/calendar';
 import type { ReleaseNotes } from '../domain/release-notes';
@@ -265,12 +266,15 @@ export const mailSettings = sqliteTable('mail_settings', {
   sender: text('sender').notNull(),
   encryptedConfiguration: text('encrypted_configuration').notNull(),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  lostAccessAt: integer('lost_access_at', { mode: 'timestamp_ms' }),
 });
 
 export const integrations = sqliteTable('integrations', {
   provider: text('provider', { enum: integrationProviders }).primaryKey(),
   encryptedConfiguration: text('encrypted_configuration').notNull(),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  checkedAt: integer('checked_at', { mode: 'timestamp_ms' }),
+  lostAccessAt: integer('lost_access_at', { mode: 'timestamp_ms' }),
 });
 
 export const connections = sqliteTable(
@@ -695,8 +699,11 @@ export const nexusSteps = sqliteTable(
     userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
     username: text('username').notNull(),
     createdAt: createdAt(),
+    /** When to look again at how it is going, until it ends. */
+    followAt: integer('follow_at', { mode: 'timestamp_ms' }),
   },
   (table) => [
+    index('nexus_steps_follow').on(table.followAt),
     index('nexus_steps_version').on(table.version),
     index('nexus_steps_date').on(table.createdAt),
   ],
@@ -754,6 +761,16 @@ export const alertPreferences = sqliteTable('alert_preferences', {
   success: integer('success', { mode: 'boolean' }).notNull(),
   connections: integer('connections', { mode: 'boolean' }).notNull().default(true),
 });
+
+export const adminAlerts = sqliteTable(
+  'admin_alerts',
+  {
+    userId: ownerId(),
+    channel: text('channel', { enum: alertChannels }).notNull(),
+    alerts: text('alerts', { mode: 'json' }).$type<AdminPreferences>().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.channel] })],
+);
 
 export const alerts = sqliteTable(
   'alerts',

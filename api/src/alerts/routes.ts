@@ -1,25 +1,21 @@
 import { Hono } from 'hono';
 import { countAttempt, limits } from '../auth/attempts';
 import { Problem } from '../http/problem';
-import { readBody } from '../http/request';
-import { recordAction, requireRole, requireStage, type SessionVariables } from '../http/session';
+import { recordAction, requireStage, type SessionVariables } from '../http/session';
 import { testMessage } from '../mail/messages';
 import { sendMail } from '../mail/settings';
 import type { Services } from '../services';
+import { readChoices, saveChoices } from './choices';
 import { sendPushTest, sendTelegramTest } from './outbox';
-import { preferencesRequest, readPreferences, savePreferences } from './preferences';
 
 export function alertRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
-  routes.use(requireStage(services, 'active'), requireRole('user'));
+  routes.use(requireStage(services, 'active'));
 
-  routes.get('/', async (context) =>
-    context.json(await readPreferences(services, context.get('session').userId)),
-  );
+  routes.get('/', async (context) => context.json(await readChoices(services, context, 'mail')));
 
   routes.put('/', async (context) => {
-    const preferences = await readBody(context, preferencesRequest);
-    await savePreferences(services, context.get('session').userId, preferences);
+    const preferences = await saveChoices(services, context, 'mail');
     await recordAction(services, context, {
       action: 'alerts',
       summary: 'Avisos por correo cambiados',
@@ -35,7 +31,7 @@ export function alertRoutes(services: Services) {
     const results = await Promise.allSettled([
       sendMail(services, { userId: user.id, to: email, kind: 'test' }, async () => testMessage()),
       sendTelegramTest(services, user.id),
-      sendPushTest(services, user.id),
+      sendPushTest(services, user),
     ]);
     const failed = results.find((result) => result.status === 'rejected');
     if (failed) throw failed.reason;

@@ -24,7 +24,8 @@ export async function saveBot(services: Services, request: BotRequest) {
   await storeIntegration(services, 'telegram', bot);
   if (!previous || idOf(previous) === idOf(bot)) return;
   await silence(previous);
-  for (const account of await markLost(services)) await queueAlert(services, lostTelegram(account));
+  for (const account of await markLost(services))
+    await queueAlert(services, await lostTelegram(services, account));
 }
 
 export async function removeBot(services: Services) {

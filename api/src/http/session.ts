@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { createMiddleware } from 'hono/factory';
+import { tellSignIn } from '../alerts/admins';
 import { type ActivityEntry, recordActivity } from '../audit/activity';
 import { deviceName } from '../auth/client';
 import {
@@ -12,6 +13,7 @@ import {
   type Session,
   type Stage,
 } from '../auth/sessions';
+import { moveDevices } from '../push/devices';
 import type { Services } from '../services';
 import { makeRoomFor } from './accounts';
 import { Problem } from './problem';
@@ -56,14 +58,16 @@ export async function startSession(
   firstFactor: FirstFactor,
 ) {
   const client = describeClient(services, context);
-  await makeRoomFor(services, context, userId);
-  const { token, expiresAt } = await openSession(services, userId, stage, firstFactor, client);
+  const replaced = await makeRoomFor(services, context, userId);
+  const { id, token, expiresAt } = await openSession(services, userId, stage, firstFactor, client);
   if (stage === 'active') {
+    if (replaced.length > 0) await moveDevices(services, replaced, id);
     await recordActivity(
       services,
       { userId, ...client },
       { action: 'signIn', summary: 'Ha entrado' },
     );
+    await tellSignIn(services, userId, client).catch(console.error);
   }
   keepCookie(context, token, expiresAt);
 }

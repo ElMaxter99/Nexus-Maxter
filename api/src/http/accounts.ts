@@ -41,22 +41,25 @@ function keepOthers(context: Context, accounts: OpenAccount[]) {
   });
 }
 
-/** Signing in with another account keeps the one that was open; repeating one replaces it. */
+/** Signing in with another account keeps the one that was open; repeating one replaces it.
+ * Returns the sessions replaced. */
 export async function makeRoomFor(services: Services, context: Context, userId: string) {
   const [current, others] = await Promise.all([
     currentAccount(services, context),
     otherAccounts(services, context),
   ]);
   const accounts = [...active(current), ...others];
-  if (accounts.length === 0) return;
+  if (accounts.length === 0) return [];
   const isRepeated = ({ session }: OpenAccount) => session.userId === userId;
-  for (const { session } of accounts.filter(isRepeated)) {
+  const replaced = accounts.filter(isRepeated).map(({ session }) => session);
+  for (const session of replaced) {
     await endSession(services, session.userId, session.id);
   }
   keepOthers(
     context,
     accounts.filter((account) => !isRepeated(account)),
   );
+  return replaced.map(({ id }) => id);
 }
 
 /** The session of this browser or, when it is over, the one of the last account used. */
