@@ -223,7 +223,7 @@ test('waits for its day, telling what the rules have moved', async ({ nexus, pag
     'GET /schedules/weekly': { ...weekly, run: waiting, runs },
   });
   await page.goto('/nexus/schedules/weekly');
-  await expect(page.getByText('Desplegará el jueves')).toBeVisible();
+  await expect(page.getByText('Desplegará el jueves a las 09:00')).toBeVisible();
   await expect(page.getByText('Jueves, 09:00')).toBeVisible();
   await expect(page.getByText('Sábado, 09:00', { exact: true })).toBeVisible();
   await expect(page.getByText('Fin de semana')).toBeVisible();

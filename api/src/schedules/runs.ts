@@ -1,4 +1,4 @@
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { and, eq, isNotNull, lt, ne } from 'drizzle-orm';
 import { describeRunProblem } from '../alerts/describe';
 import { sendAlert } from '../alerts/outbox';
 import { operations, scheduleRuns, schedules } from '../db/schema';
@@ -19,6 +19,7 @@ import {
   type Version,
 } from '../versions/rehearsal';
 import { deploysWithTag, findSettings } from '../versions/settings';
+import { openingFor, plannedFor } from './closed-times';
 import { rulesFor } from './rules';
 import type { Run } from './run-description';
 import type { DeploymentGateway } from './runner';
@@ -46,6 +47,11 @@ export async function openRun(services: Services, schedule: Schedule): Promise<R
         eq(scheduleRuns.status, 'approval'),
       ),
     );
+  /** Without a time to deploy, it is the tag that does it, so the version waits too. */
+  const wanted = deployTime ? laterThatDay(nextRunAt, deployTime) : nextRunAt;
+  const deploys = schedule.action === 'both' && (deployTime || !schedule.requireApproval);
+  const planned = deploys ? await plannedFor(services, schedule, wanted) : null;
+  const heldUntil = !deployTime && planned?.movedBy ? planned.deployAt : null;
   const [opened] = await database
     .insert(scheduleRuns)
     .values({
@@ -55,14 +61,15 @@ export async function openRun(services: Services, schedule: Schedule): Promise<R
       componentId,
       action: schedule.action,
       environment: schedule.environment,
-      status: 'creating',
+      status: heldUntil ? 'waiting' : 'creating',
       plannedAt: nextRunAt,
-      deployAt: deployTime ? laterThatDay(nextRunAt, deployTime) : null,
-      startedAt: nextRunAt,
-      attemptAt: now(),
+      ...(deployTime || heldUntil ? planned : {}),
+      startedAt: heldUntil ?? nextRunAt,
+      attemptAt: heldUntil ?? now(),
     })
     .onConflictDoNothing()
     .returning();
+  if (opened && heldUntil) await replaceOlder(services, opened);
   const next = repeat === 'once' ? null : nextRun(schedule, now());
   await database
     .update(schedules)
@@ -83,6 +90,21 @@ export async function openRun(services: Services, schedule: Schedule): Promise<R
   return opened ?? null;
 }
 
+/** Of what waits to be deployed, only the last one matters. */
+const replaceOlder = ({ database }: Services, { userId, id, scheduleId, plannedAt }: Run) =>
+  database
+    .update(scheduleRuns)
+    .set({ status: 'replaced', attemptAt: null })
+    .where(
+      and(
+        eq(scheduleRuns.userId, userId),
+        eq(scheduleRuns.scheduleId, scheduleId),
+        eq(scheduleRuns.status, 'waiting'),
+        ne(scheduleRuns.id, id),
+        lt(scheduleRuns.plannedAt, plannedAt),
+      ),
+    );
+
 export async function advanceRun(
   services: Services,
   gateway: DeploymentGateway,
@@ -101,7 +123,7 @@ export async function advanceRun(
   try {
     if (claimed.status === 'creating') await create(step);
     else if (claimed.status === 'staging') await stage(step);
-    else if (claimed.status === 'waiting') await deploy(step);
+    else if (claimed.status === 'waiting') await (claimed.taggedAt ? deploy(step) : resume(step));
     else await save(step, { attemptAt: null });
   } catch (error) {
     console.error('Scheduled version could not advance', error);
@@ -110,11 +132,43 @@ export async function advanceRun(
   }
 }
 
+/** The rules may leave the version for later, before it even exists. */
+async function resume(step: Step) {
+  const { services, schedule, run } = step;
+  if (await postpone(step)) return;
+  const isNextDue = schedule.status === 'active' && schedule.nextRunAt <= services.now();
+  if (isNextDue && !run.approved) return finish(step, { status: 'replaced' });
+  if (await save(step, { status: 'creating', deployAt: null })) {
+    await create({ ...step, run: { ...run, status: 'creating', deployAt: null } });
+  }
+}
+
+/** Whether the rules do not let it be deployed now, so it waits until they do. */
+async function postpone(step: Step) {
+  const { services, run } = step;
+  if (run.approved) return false;
+  const { at, movedBy } = await openingFor(services, run, services.now());
+  if (!movedBy) return false;
+  if (!at) return fail(step, movedBy).then(() => true);
+  await save(step, {
+    status: 'waiting',
+    deployAt: at,
+    startedAt: at,
+    attemptAt: at,
+    movedFrom: run.movedFrom ?? run.deployAt ?? run.startedAt,
+    movedBy,
+    reason: null,
+  });
+  return true;
+}
+
 async function create(step: Step): Promise<unknown> {
   const { services, schedule, run } = step;
   const { userId, componentId } = run;
   const settings = await findSettings(services, userId, componentId);
   if (!settings || !matchesTag(schedule, settings)) return fail(step, 'notSupported');
+  const isAutomatic = deploysWithTag(settings) && !schedule.requireApproval;
+  if (isAutomatic && !isLate(services, run) && (await postpone(step))) return;
   if (!run.versionId) return rehearse(step);
 
   let version = await findVersion(services, run);
@@ -182,7 +236,7 @@ async function judge({ services, schedule, run }: Step, commit: string) {
     serverOffline: false,
     retired: false,
   };
-  return evaluate('pro', conditions, facts, services.now());
+  return evaluate('pro', conditions, facts);
 }
 
 const conditionsOf = async (
@@ -192,7 +246,7 @@ const conditionsOf = async (
 ) =>
   withRules(
     { requireCi: false, requirePre, requireIdle },
-    await rulesFor(services, userId, componentId),
+    (await rulesFor(services, userId, componentId)).map(({ kind }) => kind),
   );
 
 const reasons: Partial<Record<VersionCheck['name'], RunReason>> = { ci: 'ciFailed', tag: 'taken' };
@@ -208,9 +262,9 @@ async function rehearse(step: Step) {
   );
   if (unchanged) {
     const pending = run.deployAt && (await findPending(services, run, latest));
-    return pending
-      ? prepare(step, pending)
-      : finish(step, { status: 'unchanged', previousTag: latest });
+    if (!pending) return finish(step, { status: 'unchanged', previousTag: latest });
+    await replaceOlder(services, run);
+    return prepare(step, pending);
   }
   const level =
     schedule.level === 'patch' || schedule.level === 'minor' ? schedule.level : recommended;
@@ -226,6 +280,7 @@ async function rehearse(step: Step) {
 
 async function created(step: Step, version: Version) {
   const { services, run } = step;
+  await replaceOlder(services, run);
   const commit = tipOf(version, version.target);
   const values = { tag: version.tag, commit, taggedAt: version.finishedAt, reason: null };
   if (deploysWithTag(version)) {
@@ -281,6 +336,8 @@ async function stage(step: Step) {
 async function deploy(step: Step) {
   const { services, run } = step;
   if (isLate(services, run)) return fail(step, run.reason ?? 'missed');
+  const known = await step.gateway.findStarted(services, run.userId, keyOf(run, 'pro'));
+  if (!known && (await postpone(step))) return;
   const outcome = await launch(step, 'pro');
   if (!outcome) return;
   if (outcome.kind === 'started') {
@@ -312,9 +369,7 @@ async function launch(step: Step, environment: 'pre' | 'pro') {
     },
     async (facts) => {
       held = await isHeld(step);
-      return held
-        ? evaluate(environment, conditions, facts, services.now())
-        : { kind: 'waiting', blockers: [] };
+      return held ? evaluate(environment, conditions, facts) : { kind: 'waiting', blockers: [] };
     },
   );
   return held ? outcome : null;
@@ -415,7 +470,14 @@ type Decision = (
 export const deployRunNow: Decision = async (services, gateway, schedule, id) => {
   const run = await getRun(services, schedule, id);
   const now = services.now();
-  const waiting = { startedAt: now, attemptAt: now, deployAt: now };
+  const waiting = {
+    startedAt: now,
+    attemptAt: now,
+    deployAt: now,
+    movedFrom: null,
+    movedBy: null,
+    approved: true,
+  };
   if (run.status === 'waiting') return decide(services, gateway, schedule, run, waiting);
   if (run.status !== 'approval') throw new Problem('alreadyDone');
   await decide(services, gateway, schedule, run, {
@@ -437,7 +499,15 @@ export const repeatRun: Decision = async (services, gateway, schedule, id) => {
   const run = await getRun(services, schedule, id);
   if (run.status !== 'failed' && run.status !== 'review') throw new Problem('alreadyDone');
   const now = services.now();
-  const restart = { reason: null, branches: null, startedAt: now, attemptAt: now };
+  const restart = {
+    reason: null,
+    branches: null,
+    startedAt: now,
+    attemptAt: now,
+    movedFrom: null,
+    movedBy: null,
+    approved: run.approved || run.taggedAt !== null || !schedule.requireApproval,
+  };
   await services.database
     .update(schedules)
     .set({ status: 'done' })

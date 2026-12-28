@@ -2,14 +2,14 @@ import { and, asc, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { components, projects, ruleComponents, rules } from '../db/schema';
 import { componentLabel } from '../domain/names';
-import { type RuleKind, ruleKinds } from '../domain/rules';
+import { ruleKinds } from '../domain/rules';
 import { Problem } from '../http/problem';
 import type { Services } from '../services';
+import { moveWaitingRuns } from './closed-times';
 
 const MAX_COMPONENTS = 50;
 
-export const ruleRequest = z.object({
-  kind: z.enum(ruleKinds),
+const scope = z.object({
   enabled: z.boolean(),
   componentIds: z
     .array(z.string().min(1).max(100))
@@ -18,16 +18,23 @@ export const ruleRequest = z.object({
     .transform((ids) => [...new Set(ids)])
     .nullable(),
 });
+const time = z.iso.time({ precision: -1 });
+const always = { closesAt: null, opensAt: null };
+
+export const ruleRequest = z.union([
+  scope
+    .extend({ kind: z.literal('noProInHours'), closesAt: time, opensAt: time })
+    .refine(({ closesAt, opensAt }) => closesAt !== opensAt),
+  scope
+    .extend({ kind: z.enum(ruleKinds).exclude(['noProInHours']) })
+    .transform((rule) => ({ ...rule, ...always })),
+]);
 
 type RuleRequest = z.infer<typeof ruleRequest>;
 
-export async function rulesFor(
-  { database }: Services,
-  userId: string,
-  componentId: string,
-): Promise<RuleKind[]> {
-  const rows = await database
-    .selectDistinct({ kind: rules.kind })
+export async function rulesFor({ database }: Services, userId: string, componentId: string) {
+  return database
+    .selectDistinct({ kind: rules.kind, closesAt: rules.closesAt, opensAt: rules.opensAt })
     .from(rules)
     .leftJoin(
       ruleComponents,
@@ -44,7 +51,6 @@ export async function rulesFor(
         or(eq(rules.everywhere, true), isNotNull(ruleComponents.componentId)),
       ),
     );
-  return rows.map(({ kind }) => kind);
 }
 
 export async function listRules({ database }: Services, userId: string) {
@@ -76,10 +82,12 @@ export async function listRules({ database }: Services, userId: string) {
       .where(eq(ruleComponents.userId, userId))
       .orderBy(asc(projects.name), asc(components.name)),
   ]);
-  return all.map(({ id, kind, enabled, everywhere }) => ({
+  return all.map(({ id, kind, enabled, everywhere, closesAt, opensAt }) => ({
     id,
     kind,
     enabled,
+    closesAt,
+    opensAt,
     components: everywhere
       ? null
       : scoped
@@ -96,10 +104,13 @@ export async function createRule(services: Services, userId: string, request: Ru
     id,
     kind: request.kind,
     enabled: request.enabled,
+    closesAt: request.closesAt,
+    opensAt: request.opensAt,
     everywhere: request.componentIds === null,
     createdAt: services.now(),
   });
   await addComponents(services, userId, id, request.componentIds);
+  await moveWaitingRuns(services, userId);
   return { id };
 }
 
@@ -107,13 +118,13 @@ export async function updateRule(
   services: Services,
   userId: string,
   id: string,
-  { kind, enabled, componentIds }: RuleRequest,
+  { kind, enabled, closesAt, opensAt, componentIds }: RuleRequest,
 ) {
   await requireComponents(services, userId, componentIds);
   const { database } = services;
   const [updated] = await database
     .update(rules)
-    .set({ kind, enabled, everywhere: componentIds === null })
+    .set({ kind, enabled, closesAt, opensAt, everywhere: componentIds === null })
     .where(and(eq(rules.userId, userId), eq(rules.id, id)))
     .returning();
   if (!updated) throw new Problem('notFound');
@@ -121,14 +132,16 @@ export async function updateRule(
     .delete(ruleComponents)
     .where(and(eq(ruleComponents.userId, userId), eq(ruleComponents.ruleId, id)));
   await addComponents(services, userId, id, componentIds);
+  await moveWaitingRuns(services, userId);
 }
 
-export async function deleteRule({ database }: Services, userId: string, id: string) {
-  const [deleted] = await database
+export async function deleteRule(services: Services, userId: string, id: string) {
+  const [deleted] = await services.database
     .delete(rules)
     .where(and(eq(rules.userId, userId), eq(rules.id, id)))
     .returning();
   if (!deleted) throw new Problem('notFound');
+  await moveWaitingRuns(services, userId);
   return deleted;
 }
 

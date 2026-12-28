@@ -123,6 +123,7 @@ const reasonNames: Record<RunReason, string> = {
   serverOffline: 'Servidor sin conexión',
   notSupported: 'Despliegue no disponible',
   weekend: 'Fin de semana',
+  hours: 'Fuera de horario',
   missed: 'Nexus no estaba activo',
   unavailable: 'Proveedor sin respuesta',
   retired: 'Versión retirada',

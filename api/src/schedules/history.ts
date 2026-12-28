@@ -5,7 +5,7 @@ import { components, operations, projects, scheduleRuns, schedules } from '../db
 import { componentLabel } from '../domain/names';
 import { Problem } from '../http/problem';
 import type { Services } from '../services';
-import { detailsOfRun, launchedBy, stateOfRun } from './run-description';
+import { detailsOfRun, isWaiting, launchedBy, stateOfRun } from './run-description';
 import { describeOwner } from './schedules';
 
 const RETENTION_DAYS = 365;
@@ -152,7 +152,7 @@ export async function describePastRun(services: Services, userId: string, id: st
     componentId: run.componentId,
     schedule: { ...schedule, deleted },
     /** What came later may have replaced it, so it can no longer be decided on. */
-    current: last?.id === id && !deleted,
+    current: (last?.id === id || isWaiting(run)) && !deleted,
   };
 }
 

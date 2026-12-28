@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowedFrom, momentAt, nextRun, nextTime } from '../src/domain/calendar';
+import { allowedFrom, firstOpening, momentAt, nextRun, nextTime } from '../src/domain/calendar';
 
 describe('momentAt', () => {
   it.each([
@@ -71,5 +71,34 @@ describe('allowedFrom', () => {
   it('allows everything without rules', () => {
     const none = { avoidWeekends: false, avoidHours: false };
     expect(allowed('2027-01-02T22:00:00Z', none)).toEqual(['2027-01-02T22:00:00.000Z', null]);
+  });
+});
+
+describe('firstOpening', () => {
+  const night = { closesAt: '20:00', opensAt: '08:00' };
+  const opening = (moment: string, avoidWeekends: boolean, ...hours: (typeof night)[]) => {
+    const { at, movedBy } = firstOpening(new Date(moment), { avoidWeekends, hours });
+    return [at?.toISOString(), movedBy];
+  };
+
+  it('is that moment when nothing closes', () => {
+    expect(opening('2027-01-02T22:00:00Z', false)).toEqual(['2027-01-02T22:00:00.000Z', null]);
+  });
+
+  it('adds up everything that closes', () => {
+    const lunch = { closesAt: '08:00', opensAt: '10:30' };
+    expect(opening('2026-12-28T20:00:00Z', false, lunch, night)).toEqual([
+      '2026-12-29T09:30:00.000Z',
+      'hours',
+    ]);
+    expect(opening('2027-01-01T20:00:00Z', true, night, lunch)).toEqual([
+      '2027-01-04T09:30:00.000Z',
+      'weekend',
+    ]);
+  });
+
+  it('does not exist when together they never open', () => {
+    const day = { closesAt: '08:00', opensAt: '20:00' };
+    expect(opening('2026-12-28T20:00:00Z', false, night, day)).toEqual([undefined, 'hours']);
   });
 });

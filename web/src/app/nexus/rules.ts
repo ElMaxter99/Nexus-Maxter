@@ -4,14 +4,8 @@ export type NexusRules = {
   closesAt: string;
   opensAt: string;
 };
-export type RuleBreak = 'weekend' | 'hours';
 
 export const RULES_PATH = '/admin/nexus/rules';
-
-export const breakNames: Record<RuleBreak, string> = {
-  weekend: 'Fin de semana',
-  hours: 'Fuera de horario',
-};
 
 export const ruleSummary = ({ avoidWeekends, avoidHours, closesAt, opensAt }: NexusRules) =>
   [

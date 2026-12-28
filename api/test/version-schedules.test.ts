@@ -10,7 +10,7 @@ import { getTask } from '../src/operations/operations';
 import { purgeRuns } from '../src/schedules/history';
 import type { DeploymentGateway } from '../src/schedules/runner';
 import { runDueSchedules } from '../src/schedules/runner';
-import { repeatRun } from '../src/schedules/runs';
+import { deployRunNow, repeatRun } from '../src/schedules/runs';
 import type { Services } from '../src/services';
 import { answerCalls, type Call, type Reply } from './network';
 import {
@@ -26,6 +26,7 @@ import { checkRuns, manifest, REPO, seedVersionedApi, settings } from './version
 const userId = 'ana-id';
 /** A Monday, at eight in Madrid. */
 const EIGHT = '2026-12-28T07:00:00Z';
+const EIGHT_ISO = '2026-12-28T07:00:00.000Z';
 const request = {
   componentId: 'api',
   environment: 'pro',
@@ -321,6 +322,54 @@ describe('a version that is created and deployed apart', () => {
     });
   });
 
+  describe('with PRO closed at night', () => {
+    const night = { kind: 'noProInHours', enabled: true, closesAt: '20:00', opensAt: '08:00' };
+    const NINE_PM = '2026-12-28T20:00:00.000Z';
+    const TOMORROW = '2026-12-29T07:00:00.000Z';
+    let rule: string;
+    let id: string;
+
+    beforeEach(async () => {
+      rule = (await ana.post('/rules', { ...night, componentIds: ['api'] })).body.id;
+      id = await program({ deployTime: '21:00' });
+      await runFrom(EIGHT, 5);
+    });
+
+    it('is deployed the next morning', async () => {
+      const moved = { deployAt: TOMORROW, movedFrom: NINE_PM, movedBy: 'hours' };
+      expect((await read(id)).run).toMatchObject({ state: 'waiting', ...moved });
+      await runFrom(NINE_PM, 5);
+      expect(launched).toEqual([]);
+      await runFrom(TOMORROW, 1);
+      expect(launched).toEqual([{ environment: 'pro', ref: 'v1.3.0' }]);
+    });
+
+    it('goes back to its time without the rule', async () => {
+      await ana.delete(`/rules/${rule}`);
+      expect((await read(id)).run).toMatchObject({ deployAt: NINE_PM, movedBy: null });
+      await runFrom(NINE_PM, 1);
+      expect(launched).toHaveLength(1);
+    });
+
+    it('can still be deployed by hand', async () => {
+      clock.now = new Date(NINE_PM);
+      await signInAgain();
+      const [schedule] = await services.database.select().from(schedules);
+      if (schedule) await deployRunNow(services, gateway, schedule, (await read(id)).run.id);
+      expect(launched).toHaveLength(1);
+    });
+
+    it('stops waiting for something else when PRO closes', async () => {
+      await ana.put(`/schedules/${id}`, { ...request, deployTime: '19:50' });
+      facts.inProgress = true;
+      await runFrom('2026-12-28T18:50:00Z', 12);
+      expect((await read(id)).run).toMatchObject({ state: 'waiting', deployAt: TOMORROW });
+      facts.inProgress = false;
+      await runFrom(TOMORROW, 1);
+      expect(launched).toHaveLength(1);
+    });
+  });
+
   it('waits for another deployment, but not forever', async () => {
     facts.inProgress = true;
     const id = await program({ repeat: 'once' });
@@ -537,13 +586,35 @@ describe('a tag that already deploys', () => {
     expect(git.tags['v1.3.0']).toBeDefined();
   });
 
-  it('respects the rules of its owner', async () => {
+  it('waits with its deployment until PRO opens', async () => {
+    await deploysWithTag();
+    await ana.post('/rules', { kind: 'noProOnWeekends', enabled: true, componentIds: null });
+    const id = await program({ ...together, date: '2026-12-26', repeat: 'daily' });
+    await runFrom('2026-12-26T07:00:00Z', 5);
+    expect((await read(id)).run).toMatchObject({
+      state: 'waiting',
+      tag: null,
+      deployAt: EIGHT_ISO,
+      movedFrom: '2026-12-26T07:00:00.000Z',
+      movedBy: 'weekend',
+    });
+    await runFrom('2026-12-27T07:00:00Z', 5);
+    expect(git.tags['v1.3.0']).toBeUndefined();
+    const { run, runs } = await read(id);
+    expect([run.state, runs[0].state]).toEqual(['waiting', 'replaced']);
+    await runFrom(EIGHT, 10);
+    expect(git.tags['v1.3.0']).toBeDefined();
+  });
+
+  it('can be deployed by hand while PRO is closed', async () => {
     await deploysWithTag();
     await ana.post('/rules', { kind: 'noProOnWeekends', enabled: true, componentIds: null });
     const id = await program({ ...together, date: '2026-12-26' });
-    await runFrom('2026-12-26T07:00:00Z', 5);
-    expect((await read(id)).run).toMatchObject({ state: 'failed', reason: 'weekend' });
-    expect(git.tags['v1.3.0']).toBeUndefined();
+    await runFrom('2026-12-26T07:00:00Z', 2);
+    await signInAgain();
+    await ana.post(`/schedules/${id}/runs/${(await read(id)).run.id}/deploy`);
+    await runFrom('2026-12-26T07:05:00Z', 5);
+    expect(git.tags['v1.3.0']).toBeDefined();
   });
 
   it('cannot be scheduled apart from its deployment, nor the other way round', async () => {

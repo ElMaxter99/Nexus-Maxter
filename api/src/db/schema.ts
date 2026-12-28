@@ -117,6 +117,7 @@ export const runStatuses = [
   'review',
   'failed',
   'skipped',
+  'replaced',
 ] as const;
 
 const createdAt = () => integer('created_at', { mode: 'timestamp_ms' }).notNull();
@@ -569,6 +570,8 @@ export const schedules = sqliteTable(
     status: text('status', { enum: scheduleStatuses }).notNull(),
     nextRunAt: integer('next_run_at', { mode: 'timestamp_ms' }).notNull(),
     attemptAt: integer('attempt_at', { mode: 'timestamp_ms' }).notNull(),
+    /** When it will deploy, once a rule has moved it from the time it had. */
+    movedTo: integer('moved_to', { mode: 'timestamp_ms' }),
     blockedBy: text('blocked_by', { mode: 'json' }).$type<Blocker[]>().notNull(),
     lastRunAt: integer('last_run_at', { mode: 'timestamp_ms' }),
     lastDeploymentId: text('last_deployment_id'),
@@ -600,6 +603,9 @@ export const scheduleRuns = sqliteTable(
     status: text('status', { enum: runStatuses }).notNull(),
     plannedAt: integer('planned_at', { mode: 'timestamp_ms' }).notNull(),
     deployAt: integer('deploy_at', { mode: 'timestamp_ms' }),
+    /** When it was going to be deployed, had a rule not moved it. */
+    movedFrom: integer('moved_from', { mode: 'timestamp_ms' }),
+    movedBy: text('moved_by', { enum: ruleBreaks }),
     startedAt: integer('started_at', { mode: 'timestamp_ms' }).notNull(),
     attemptAt: integer('attempt_at', { mode: 'timestamp_ms' }),
     approved: integer('approved', { mode: 'boolean' }).notNull().default(false),
@@ -713,6 +719,8 @@ export const rules = sqliteTable(
     kind: text('kind', { enum: ruleKinds }).notNull(),
     enabled: integer('enabled', { mode: 'boolean' }).notNull(),
     everywhere: integer('everywhere', { mode: 'boolean' }).notNull(),
+    closesAt: text('closes_at'),
+    opensAt: text('opens_at'),
     createdAt: createdAt(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.id] })],

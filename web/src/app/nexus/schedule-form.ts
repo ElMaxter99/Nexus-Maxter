@@ -4,6 +4,7 @@ import { Attempt } from '../access/attempt';
 import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { Toasts } from '../core/toasts';
+import { createPreview, NextTime } from '../schedules/next-time';
 import {
   type Action,
   actionNames,
@@ -26,19 +27,16 @@ import { Note } from '../ui/note';
 import { Segments } from '../ui/segments';
 import { SelectField } from '../ui/select-field';
 import { Toggle } from '../ui/toggle';
-import { NextTime } from './next-time';
 import type { NexusStatus } from './nexus';
 import { type NexusRules, RULES_PATH } from './rules';
 import {
   alwaysFor,
   deployDayName,
-  type Moments,
   type NexusSchedule,
   type NexusScheduleWithRuns,
 } from './schedule';
 
 const DAY = 86_400_000;
-const PAUSE_TYPING = 250;
 const weekdays = [1, 2, 3, 4, 5, 6, 7];
 
 /** Every weekday is a choice of its own, and then the schedule is weekly. */
@@ -255,7 +253,6 @@ export class NexusScheduleForm {
   protected readonly deployTime = signal('09:00');
   protected readonly deployDay = signal('');
   protected readonly repetition = signal<RepetitionChoice>('once');
-  protected readonly moments = signal<Moments | undefined>(undefined);
   protected readonly requireIdle = signal(true);
   protected readonly requireApproval = signal(false);
 
@@ -314,24 +311,14 @@ export class NexusScheduleForm {
     ];
   });
 
+  protected readonly moments = createPreview(
+    '/admin/nexus/schedules/preview',
+    () => this.data.value() && this.timely() && this.request(),
+  );
+
   constructor() {
     effect(() => {
       if (!this.attempt.notice()) this.past.set(false);
-    });
-    effect((onCleanup) => {
-      if (!this.data.value() || !this.timely()) return;
-      const request = this.request();
-      let current = true;
-      const timer = setTimeout(async () => {
-        const moments = await this.api
-          .post<Moments>('/admin/nexus/schedules/preview', request)
-          .catch(() => undefined);
-        if (current) this.moments.set(moments ?? noMoments);
-      }, PAUSE_TYPING);
-      onCleanup(() => {
-        current = false;
-        clearTimeout(timer);
-      });
     });
   }
 
@@ -415,8 +402,6 @@ export class NexusScheduleForm {
 function optionsOf<Value extends string>(names: Record<Value, string>) {
   return (Object.keys(names) as Value[]).map((value) => ({ value, label: names[value] }));
 }
-
-const noMoments: Moments = { createAt: null, deployAt: null, movedFrom: null, movedBy: null };
 
 const weeklyName = (day: number) => `Cada ${weekdayNames[day - 1]}`;
 

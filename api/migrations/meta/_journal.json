@@ -176,6 +176,13 @@
       "when": 1798455606736,
       "tag": "0024_nexus_authors",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1798458671680,
+      "tag": "0025_project_hours",
+      "breakpoints": true
     }
   ]
 }

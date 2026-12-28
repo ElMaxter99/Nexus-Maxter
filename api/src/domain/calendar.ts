@@ -23,10 +23,6 @@ export function localDate(moment: Date): string {
 
 const localTime = (moment: Date) => new Date(wallTime(moment)).toISOString().slice(11, 16);
 
-export function isWeekend(moment: Date): boolean {
-  return isWeekendDay(localDate(moment));
-}
-
 // A time skipped by the clock change moves forward; a repeated one means the first.
 export function momentAt(date: string, time: string): Date {
   const wall = Date.parse(`${date}T${time}:00Z`);
@@ -87,6 +83,34 @@ export function allowedFrom(
     movedBy = 'weekend';
   }
   return { at: movedBy ? momentAt(day, time) : moment, movedBy };
+}
+
+export type ClosedTimes = {
+  avoidWeekends: boolean;
+  hours: Pick<DeploymentRules, 'closesAt' | 'opensAt'>[];
+};
+
+/** The first moment that all of them allow, or none when together they never open. */
+export function firstOpening(
+  moment: Date,
+  { avoidWeekends, hours }: ClosedTimes,
+): { at: Date | null; movedBy: RuleBreak | null } {
+  const all: DeploymentRules[] = [
+    { avoidWeekends, avoidHours: false, closesAt: '', opensAt: '' },
+    ...hours.map((closed) => ({ avoidWeekends, avoidHours: true, ...closed })),
+  ];
+  let at = moment;
+  let movedBy: RuleBreak | null = null;
+  for (let round = 0; round <= 2 * all.length; round++) {
+    const before = at;
+    for (const rules of all) {
+      const next = allowedFrom(at, rules);
+      at = next.at;
+      if (movedBy !== 'weekend') movedBy = next.movedBy ?? movedBy;
+    }
+    if (at === before) return { at, movedBy };
+  }
+  return { at: null, movedBy };
 }
 
 function happensOn(day: string, start: string, repeat: Repetition) {

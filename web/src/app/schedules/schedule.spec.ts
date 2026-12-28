@@ -1,4 +1,4 @@
-import { noteOfRun, outcomeOf, type Run, stepsOf } from './run';
+import { badgeOfRun, noteOfRun, outcomeOf, type Run, stepsOf } from './run';
 import {
   dayName,
   fullDate,
@@ -84,6 +84,16 @@ describe('schedules', () => {
     expect(waitingText(waiting)).toBe('Esperando a la CI hasta las 03:30');
   });
 
+  it.each([
+    ['2026-12-24T19:00:00Z', 'Desplegará a las 20:00'],
+    ['2026-12-25T07:00:00Z', 'Desplegará mañana a las 08:00'],
+    ['2026-12-28T07:00:00Z', 'Desplegará el lunes a las 08:00'],
+  ])('tell when the rules let them deploy', (waitingUntil, expected) => {
+    const moved: Schedule = { ...once, blockedBy: ['hours'], waitingUntil };
+    expect(waitingText(moved, now)).toBe(expected);
+    expect(stateOf(moved, now)).toEqual({ kind: 'wait', label: 'Fuera de horario' });
+  });
+
   it('tell why a day was missed', () => {
     const missed: Schedule = {
       ...weekly,
@@ -120,6 +130,8 @@ describe('the version of a schedule', () => {
     taggedAt: '2026-12-28T07:01:00Z',
     tag: 'v2.11.0',
     previousTag: 'v2.10.2',
+    movedFrom: null,
+    movedBy: null,
     reason: null,
     branches: null,
     staging: null,
@@ -149,6 +161,26 @@ describe('the version of a schedule', () => {
       'waiting No',
     ]);
     expect(details({ state: 'failed', reason: 'weekend' }).at(-1)).toBe('failed 09:00');
+  });
+
+  it('waits for another day when the rules move it', () => {
+    const moved = {
+      ...run,
+      deployAt: '2026-12-29T07:00:00Z',
+      movedFrom: '2026-12-28T20:00:00Z',
+      movedBy: 'hours',
+    } as const;
+    expect(stepsOf(moved, both).slice(-2)).toEqual([
+      { name: 'Lunes, 21:00', status: 'waiting', detail: 'Fuera de horario' },
+      { name: 'Desplegar en PRO', status: 'approval', detail: 'Martes, 08:00' },
+    ]);
+    const unborn = { ...moved, taggedAt: null, tag: null };
+    expect(stepsOf(unborn, { ...both, requirePre: false })[0]).toEqual({
+      name: 'Crear versión',
+      status: 'waiting',
+      detail: 'Martes, 08:00',
+    });
+    expect(badgeOfRun({ ...run, state: 'replaced' }).label).toBe('Sustituida');
   });
 
   it('tells why it stopped', () => {
