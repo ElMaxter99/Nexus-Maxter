@@ -84,12 +84,13 @@ describe('schedules', () => {
     expect(waitingText(waiting)).toBe('Esperando a la CI hasta las 03:30');
   });
 
-  it('tell that the rules have moved them', () => {
-    const moved: Schedule = {
-      ...once,
-      blockedBy: ['hours'],
-      waitingUntil: '2026-12-25T07:00:00Z',
-    };
+  it.each([
+    ['2026-12-24T19:00:00Z', 'Desplegará a las 20:00'],
+    ['2026-12-25T07:00:00Z', 'Desplegará mañana a las 08:00'],
+    ['2026-12-28T07:00:00Z', 'Desplegará el lunes a las 08:00'],
+  ])('tell when the rules let them deploy', (waitingUntil, expected) => {
+    const moved: Schedule = { ...once, blockedBy: ['hours'], waitingUntil };
+    expect(waitingText(moved, now)).toBe(expected);
     expect(stateOf(moved, now)).toEqual({ kind: 'wait', label: 'Fuera de horario' });
   });
 

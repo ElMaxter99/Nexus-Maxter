@@ -166,9 +166,10 @@ export const momentFrom = (start: string, moment: string) =>
     : `${weekdayAt(moment)}, ${clockTime(moment)}`;
 
 export function untilWhen(moment: string, now = new Date()) {
-  if (localDay(new Date(moment)) <= localDay(now)) return `a las ${clockTime(moment)}`;
+  const time = `a las ${clockTime(moment)}`;
+  if (localDay(new Date(moment)) <= localDay(now)) return time;
   const day = dayName(moment, now, true);
-  return day === 'mañana' ? day : `el ${day}`;
+  return day === 'mañana' ? `${day} ${time}` : `el ${day} ${time}`;
 }
 
 /** A moment that has passed, with its weekday while there is only one like it. */
@@ -241,8 +242,11 @@ export function stateOf(schedule: Schedule, now = new Date()): BadgeText {
   return { kind: 'ok', label: `Próximo: ${dayName(nextRunAt, now, true)}` };
 }
 
-export function waitingText({ waitingUntil, blockedBy }: Schedule) {
+export function waitingText({ waitingUntil, blockedBy }: Schedule, now = new Date()) {
   if (!waitingUntil) return undefined;
+  if (blockedBy.some((blocker) => blocker === 'weekend' || blocker === 'hours')) {
+    return `Desplegará ${untilWhen(waitingUntil, now)}`;
+  }
   const reason = blockedBy.map((blocker) => waits[blocker]).find(Boolean);
   return `Esperando ${reason ?? ''} hasta las ${clockTime(waitingUntil)}`.replace('  ', ' ');
 }

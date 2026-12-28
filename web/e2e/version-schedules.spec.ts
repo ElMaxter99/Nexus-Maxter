@@ -295,7 +295,7 @@ test('waits until PRO opens, telling what the rules have moved', async ({ nexus,
   await expect(page.getByText('Fuera de horario')).toBeVisible();
   await nexus.expectAccessible();
   await page.goto('/schedules/weekly');
-  await showing(page, 'Desplegará mañana');
+  await showing(page, 'Desplegará mañana a las 08:00');
   await expect(page.getByRole('listitem').filter({ hasText: 'Lunes, 21:00' })).toContainText(
     'Fuera de horario',
   );

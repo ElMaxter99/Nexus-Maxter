@@ -167,6 +167,7 @@ test('waits for the next hour that the rules allow', async ({ nexus, page }) => 
     movedTo: opening,
   });
   await schedule(page).click();
+  await expect(page.getByText(/^Desplegará mañana a las 0[89]:00$/)).toBeVisible();
   await expect(page.getByText('Fuera de horario')).toBeVisible();
   await nexus.expectAccessible();
 });
