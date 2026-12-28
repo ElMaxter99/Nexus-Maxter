@@ -1,0 +1,159 @@
+import { computed, DestroyRef, Injectable, inject, signal } from '@angular/core';
+import { Api } from '../core/api';
+import { Confirmation, cancelled } from '../core/confirmation';
+import { Toasts } from '../core/toasts';
+import { poll } from '../deploy/poll';
+import { type Ci, type CiRun, isActive, type UsualDurations } from './ci';
+import { nexusProblem } from './nexus';
+
+const RECHECK_EVERY = 10_000;
+const RECHECK_SOON_EVERY = 3_000;
+const CHECKS_AFTER_RETRYING = 10;
+
+export type OtherCi = CiRun & { cut: 'no' | 'cutting' | 'cut' };
+
+/** Follows the CI of a commit of master and the others that are running. */
+@Injectable()
+export class CiWatch {
+  private readonly api = inject(Api);
+  private readonly confirmation = inject(Confirmation);
+  private readonly toasts = inject(Toasts);
+  private commit = '';
+  private changed: () => Promise<unknown> = async () => {};
+  private settled: (run: CiRun | null) => boolean = () => true;
+
+  private readonly ci = signal<Ci | undefined>(undefined);
+  private readonly cutting = signal<Record<string, CiRun>>({});
+  private readonly retrying = signal<Record<string, number>>({});
+
+  readonly now = signal(Date.now());
+  readonly failed = signal(false);
+  readonly usual = signal<UsualDurations>({ total: null, jobs: {} });
+  readonly loaded = computed(() => !!this.ci());
+  readonly current = computed(() => this.ci()?.current ?? null);
+  private readonly active = computed(() => {
+    const { current, others = [] } = this.ci() ?? {};
+    const runs = current ? [current, ...others] : others;
+    return new Set(runs.filter(isActive).map(({ id }) => id));
+  });
+  readonly others = computed<OtherCi[]>(() => {
+    const cutting = this.cutting();
+    const own = this.current()?.id;
+    const active = (this.ci()?.others ?? []).map(
+      (run): OtherCi => ({ ...run, cut: cutting[run.id] ? 'cutting' : 'no' }),
+    );
+    const gone = Object.values(cutting)
+      .filter(({ id }) => id !== own && !this.active().has(id))
+      .map((run): OtherCi => ({ ...run, cut: 'cut' }));
+    return [...active, ...gone];
+  });
+
+  private readonly schedule = poll(
+    () => this.load(),
+    () => {
+      const current = this.current();
+      const isChanging =
+        Object.keys(this.retrying()).length > 0 ||
+        Object.keys(this.cutting()).some((id) => this.active().has(id));
+      if (isChanging) return RECHECK_SOON_EVERY;
+      const isOver = (current ? !isActive(current) : this.failed()) && this.settled(current);
+      return isOver && this.active().size === 0 ? null : RECHECK_EVERY;
+    },
+  );
+
+  constructor() {
+    const clock = setInterval(() => this.now.set(Date.now()), 1_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(clock));
+    void this.api
+      .get<UsualDurations>('/admin/nexus/ci/usual')
+      .then((usual) => this.usual.set(usual))
+      .catch(() => {});
+  }
+
+  /** `settled` tells if the page already knows how it ended, or that it did when there is no run, and `changed` makes it look again. */
+  async follow(
+    commit: string,
+    settled: (run: CiRun | null) => boolean,
+    changed: () => Promise<unknown>,
+  ) {
+    this.settled = settled;
+    this.changed = changed;
+    if (commit === this.commit) return;
+    this.commit = commit;
+    this.ci.set(undefined);
+    await this.refresh();
+  }
+
+  isCutting = (id: string) => !!this.cutting()[id];
+  isRetrying = (id: string) => id in this.retrying();
+
+  async cut(run: CiRun) {
+    this.cutting.update((runs) => ({ ...runs, [run.id]: run }));
+    try {
+      const done = await this.confirmation.guard(() =>
+        this.api.post(`/admin/nexus/ci/${run.id}/cancel`),
+      );
+      if (done === cancelled) this.forget(run.id);
+    } catch {
+      this.forget(run.id);
+      this.toasts.show('GitHub no ha cortado la CI', 'bad');
+    }
+    await this.refresh();
+  }
+
+  async retry(run: CiRun) {
+    this.retrying.update((runs) => ({ ...runs, [run.id]: CHECKS_AFTER_RETRYING }));
+    try {
+      const done = await this.confirmation.guard(() =>
+        this.api.post(`/admin/nexus/ci/${run.id}/retry`),
+      );
+      if (done === cancelled) this.stopRetrying(run.id);
+    } catch (error) {
+      this.stopRetrying(run.id);
+      this.toasts.show(nexusProblem(error), 'bad');
+    }
+    await this.refresh();
+  }
+
+  private async refresh() {
+    await this.load();
+    this.schedule();
+  }
+
+  private async load() {
+    const { commit } = this;
+    try {
+      const ci = await this.api.get<Ci>(`/admin/nexus/ci?commit=${commit}`);
+      if (commit !== this.commit) return;
+      this.now.set(Date.now());
+      this.ci.set(ci);
+      this.failed.set(false);
+    } catch {
+      this.failed.set(true);
+    }
+    this.settle();
+    const run = this.current();
+    const isOver = run ? !isActive(run) : this.failed();
+    if (isOver && !this.settled(run)) await this.changed();
+  }
+
+  /** GitHub takes a moment to cut or repeat what it has accepted. */
+  private settle() {
+    const active = this.active();
+    const run = this.current();
+    if (run && !active.has(run.id)) this.forget(run.id);
+    for (const [id, checks] of Object.entries(this.retrying())) {
+      if (active.has(id)) this.forget(id);
+      if (active.has(id) || checks === 0) this.stopRetrying(id);
+      else this.retrying.update((runs) => ({ ...runs, [id]: checks - 1 }));
+    }
+  }
+
+  private stopRetrying(id: string) {
+    this.retrying.update(({ [id]: _, ...runs }) => runs);
+  }
+
+  private forget(id: string) {
+    this.cutting.update(({ [id]: _, ...runs }) => runs);
+  }
+}

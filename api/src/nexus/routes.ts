@@ -5,11 +5,13 @@ import { Problem } from '../http/problem';
 import { readBody } from '../http/request';
 import { recordAction, type SessionVariables } from '../http/session';
 import type { Services } from '../services';
+import { cancelCi, describeCi, retryCi, usualDurations } from './ci';
 import { createVersion, prepareVersion, versionRequest } from './creation';
 import { activityId, deployVersion, followDeployment, launchVersion } from './deployments';
 import { nexusScheduleRoutes } from './schedule-routes';
 import { describeNexus, findNewVersion } from './status';
 
+const COMMIT = /^[0-9a-f]{40,64}$/;
 const creation = versionRequest.extend({ deploy: z.boolean().default(false) });
 
 export function nexusRoutes(services: Services) {
@@ -50,6 +52,32 @@ export function nexusRoutes(services: Services) {
         error instanceof Problem ? error : { code: 'unexpected', details: {} };
       return context.json({ version, problem: { code, details } }, 201);
     }
+  });
+
+  routes.get('/ci', async (context) => {
+    const commit = z.string().regex(COMMIT).safeParse(context.req.query('commit'));
+    if (!commit.success) throw new Problem('invalidRequest');
+    return context.json(await describeCi(services, commit.data));
+  });
+
+  routes.get('/ci/usual', async (context) => context.json(await usualDurations(services)));
+
+  routes.post('/ci/:id/cancel', async (context) => {
+    const title = await cancelCi(services, context.req.param('id'));
+    await recordAction(services, context, {
+      action: 'nexus',
+      summary: `CI de «${title}» cortada`,
+    });
+    return context.body(null, 202);
+  });
+
+  routes.post('/ci/:id/retry', async (context) => {
+    const title = await retryCi(services, context.req.param('id'));
+    await recordAction(services, context, {
+      action: 'nexus',
+      summary: `CI de «${title}» repetida`,
+    });
+    return context.body(null, 202);
   });
 
   routes.post('/deployments', async (context) => {

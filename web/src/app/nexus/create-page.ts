@@ -1,17 +1,18 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { Toasts } from '../core/toasts';
 import { version as installed } from '../core/version';
 import { Dot } from '../deploy/dot';
-import { poll } from '../deploy/poll';
 import { Page } from '../shell/page';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { Note } from '../ui/note';
 import { VersionChoice, type VersionOption } from '../ui/version-choice';
+import { CiStatus } from './ci-status';
+import { CiWatch } from './ci-watch';
 import { ConfirmVersion, databaseText, type VersionChange } from './confirm-version';
 import { DeploymentCard } from './deployment-card';
 import {
@@ -22,32 +23,28 @@ import {
   type Phase,
   waitingPhases,
 } from './nexus';
+import { OtherCis } from './other-cis';
 import { VersionNotes } from './version-notes';
 
-const RECHECK_EVERY = 10_000;
 const LONGEST_CREATION = 45_000;
-const REPOSITORY = 'https://github.com/ElMaxter99/Nexus-Maxter';
 
 const labels: Record<Increment, string> = {
   patch: 'Arreglo',
   minor: 'Novedad',
   major: 'Grande',
 };
-const ciTexts = {
-  passed: 'CI en verde',
-  failed: 'La CI ha fallado',
-  running: 'CI',
-  none: 'CI',
-} as const;
 
 @Component({
+  providers: [CiWatch],
   imports: [
+    CiStatus,
     ConfirmVersion,
     DeploymentCard,
     Dot,
     Icon,
     LoadError,
     Note,
+    OtherCis,
     Page,
     VersionChoice,
     VersionNotes,
@@ -80,12 +77,8 @@ const ciTexts = {
           <section class="card version-card-wide" [attr.aria-busy]="checking()">
             <h2>Comprobaciones</h2>
             <ul class="checks">
-              <li>
-                <nx-dot [status]="draft.ci === 'none' ? 'running' : draft.ci" />
-                <span class="lines">{{ ciTexts[draft.ci] }}</span>
-                @if (draft.ci === 'running' || draft.ci === 'none') {
-                  <span class="phase-status">En curso</span>
-                }
+              <li class="ci-check">
+                <nx-ci-status [known]="draft.ci" [version]="version()" />
               </li>
               <li>
                 <nx-dot [status]="chosen()?.free ? 'passed' : 'failed'" />
@@ -122,14 +115,11 @@ const ciTexts = {
                 <nx-icon [name]="creating() ? 'spinner' : 'tag'" [size]="18" />
                 {{ creating() ? 'Creando' : 'Solo crear' }}
               </button>
-              @if (draft.ci === 'failed') {
-                <a class="button ghost" [href]="ciUrl()" target="_blank" rel="noopener">
-                  <nx-icon name="external" [size]="18" />
-                  Ver en GitHub
-                </a>
-              }
             }
           </div>
+          @if (draft.ci !== 'passed') {
+            <nx-other-cis />
+          }
         </div>
       } @else if (next.failure()) {
         <nx-load-error (retry)="next.load()" />
@@ -157,7 +147,6 @@ export class CreatePage {
   private readonly confirmation = inject(Confirmation);
 
   protected readonly installed = installed;
-  protected readonly ciTexts = ciTexts;
   protected readonly databaseText = databaseText;
   protected readonly creatingPhases: Phase[] = [
     { name: 'create', status: 'running' },
@@ -170,11 +159,9 @@ export class CreatePage {
   protected readonly moved = signal(false);
   protected readonly checking = signal(false);
 
-  protected readonly next = createLoader(async () => {
-    const next = await this.api.get<NextVersion>('/admin/nexus/versions/next');
-    void Promise.resolve().then(() => this.watch());
-    return next;
-  });
+  protected readonly next = createLoader(() =>
+    this.api.get<NextVersion>('/admin/nexus/versions/next'),
+  );
   protected readonly options = computed<VersionOption<Increment>[]>(() =>
     (this.next.value()?.versions ?? []).map(({ increment, version }) => ({
       value: increment,
@@ -206,13 +193,26 @@ export class CreatePage {
     migrations: this.next.value()?.migrations ?? 0,
     reversible: this.version().split('.')[0] === installed.split('.')[0],
   }));
-  protected readonly ciUrl = computed(
-    () => `${REPOSITORY}/commit/${this.next.value()?.commit}/checks`,
-  );
-  private readonly watch = poll(
-    () => this.next.load(),
-    () => (['running', 'none'].includes(this.next.value()?.ci ?? '') ? RECHECK_EVERY : null),
-  );
+  private readonly ci = inject(CiWatch);
+
+  constructor() {
+    effect(() => {
+      const commit = this.next.value()?.commit;
+      if (commit) untracked(() => this.follow(commit));
+    });
+  }
+
+  private follow(commit: string) {
+    void this.ci.follow(
+      commit,
+      (run) => {
+        const known = this.next.value()?.ci ?? 'none';
+        if (!run) return known === 'passed' || known === 'failed';
+        return known === (run.status === 'passed' ? 'passed' : 'failed');
+      },
+      () => this.next.load(),
+    );
+  }
 
   protected async check() {
     this.checking.set(true);
