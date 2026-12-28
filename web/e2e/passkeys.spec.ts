@@ -172,7 +172,7 @@ for (const secondFactor of ['app', 'email'] as const) {
     await expect(asking(page).getByRole('button', { name: /Reenviar en/ })).toBeVisible();
     await asking(page)
       .getByLabel('Código')
-      .fill(await nexus.mailed(username, previous));
+      .fill((await nexus.mailed(username, previous)).slice(0, 5));
     await asking(page).getByRole('button', { name: 'Cancelar' }).click();
     await expect(asking(page)).toBeHidden();
     await expect(page.getByText('Móvil', { exact: true })).toBeVisible();

@@ -46,14 +46,21 @@ test('signs in with a password and the authenticator', async ({ nexus, page }) =
   await expect(page.getByRole('heading', { name: 'Segundo factor' })).toBeVisible();
   await nexus.expectAccessible();
 
+  let checks = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/auth/second-factor')) checks++;
+  });
   const right = await nexus.authenticator(account.secret);
   await page.getByLabel('Código').fill(right === '000000' ? '111111' : '000000');
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByText(/Código incorrecto\. Quedan \d intentos/)).toBeVisible();
+  await page.getByLabel('Código').press('End');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type(right === '000000' ? '1' : '0');
+  expect(checks).toBe(1);
 
   await page.getByLabel('Código').fill(await nexus.authenticator(account.secret));
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Proyectos', level: 1 })).toBeVisible();
+  expect(checks).toBe(2);
 
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Proyectos', level: 1 })).toBeVisible();
@@ -79,7 +86,6 @@ test('signs in with a mailed code, and a recovery code as second factor', async 
   await expect(page.getByRole('button', { name: /Reenviar en 0:\d\d/ })).toBeDisabled();
   await nexus.expectAccessible();
   await page.getByLabel('Código').fill(await nexus.mailed(account.username));
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Segundo factor' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Recibir código por correo' })).toHaveCount(0);
@@ -116,7 +122,6 @@ test('recovers a forgotten password', async ({ nexus, page }) => {
   await page.getByLabel('Usuario o correo').fill(`${account.username}@example.com`);
   await page.getByRole('button', { name: 'Enviar código' }).click();
   await page.getByLabel('Código').fill(await nexus.mailed(account.username));
-  await page.getByRole('button', { name: 'Continuar' }).click();
 
   const save = page.getByRole('button', { name: 'Guardar' });
   await page.getByLabel('Contraseña nueva', { exact: true }).fill('otra frase larga');
@@ -136,7 +141,6 @@ test('an invited person sets a password and the authenticator', async ({ nexus, 
   const { username } = await nexus.account({ username: 'lucia' });
   await page.goto(`/code?user=${username}`);
   await page.getByLabel('Código').fill(await nexus.mailed(username));
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Define tu contraseña' })).toBeVisible();
   await expect(page.getByText('1 de 3')).toBeVisible();
@@ -154,7 +158,6 @@ test('an invited person sets a password and the authenticator', async ({ nexus, 
   await expect(page.getByRole('img', { name: 'Código QR' })).toBeVisible();
   await nexus.expectAccessible();
   await page.getByLabel('Código', { exact: true }).fill(await nexus.authenticator(secret));
-  await page.getByRole('button', { name: 'Activar' }).click();
 
   await expect(
     page.getByRole('list', { name: 'Códigos de recuperación' }).locator('li'),
@@ -184,7 +187,6 @@ test('an invited superadmin goes straight to the authenticator', async ({ nexus,
   const { username } = await nexus.account({ username: 'admin', role: 'superadmin' });
   await page.goto(`/code?user=${username}`);
   await page.getByLabel('Código').fill(await nexus.mailed(username));
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByText('1 de 2')).toBeVisible();
   await page.getByLabel('Contraseña nueva', { exact: true }).fill(PASSWORD);
   await page.getByLabel('Repetir contraseña', { exact: true }).fill(PASSWORD);

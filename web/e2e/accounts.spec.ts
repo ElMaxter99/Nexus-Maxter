@@ -34,7 +34,7 @@ async function prove(nexus: Nexus, { secret, recoveryCodes }: Person, again = fa
   }
   const code = again ? (recoveryCodes[0] ?? '') : await nexus.authenticator(secret);
   await page.getByLabel('Código').fill(code);
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  if (again) await page.getByRole('button', { name: 'Entrar', exact: true }).click();
 }
 
 async function add(nexus: Nexus, person: Person, again = false) {

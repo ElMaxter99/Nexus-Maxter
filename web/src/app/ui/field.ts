@@ -1,14 +1,19 @@
 import {
+  afterNextRender,
   Component,
   computed,
   type ElementRef,
   effect,
+  Injector,
+  inject,
   input,
   model,
   signal,
   viewChild,
 } from '@angular/core';
 import { Icon } from './icon';
+
+const CODE_LENGTH = 6;
 
 let created = 0;
 
@@ -75,6 +80,7 @@ export class Field {
   readonly numeric = input(false);
   readonly maxLength = input<number>();
 
+  private readonly injector = inject(Injector);
   private readonly box = viewChild.required<ElementRef<HTMLInputElement>>('box');
 
   protected readonly type = computed(() => {
@@ -82,6 +88,8 @@ export class Field {
     const kind = this.kind();
     return kind === 'code' ? 'text' : kind;
   });
+
+  private submittedCode = '';
 
   constructor() {
     effect(() => {
@@ -93,7 +101,18 @@ export class Field {
   protected read(element: HTMLInputElement) {
     const digitsOnly = this.kind() === 'code' || this.numeric();
     const value = digitsOnly ? element.value.replace(/\D/g, '') : element.value;
-    element.value = this.kind() === 'code' ? value.slice(0, 6) : value;
+    element.value = this.kind() === 'code' ? value.slice(0, CODE_LENGTH) : value;
     this.value.set(element.value);
+    if (this.kind() === 'code' && element.value.length === CODE_LENGTH)
+      afterNextRender(() => this.submitCode(), { injector: this.injector });
+  }
+
+  private submitCode() {
+    const { value, form } = this.box().nativeElement;
+    const button = form?.querySelector<HTMLButtonElement>('button[type=submit]');
+    if (value.length < CODE_LENGTH || value === this.submittedCode || !button || button.disabled)
+      return;
+    this.submittedCode = value;
+    button.click();
   }
 }

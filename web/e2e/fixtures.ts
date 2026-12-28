@@ -48,7 +48,6 @@ export class Nexus {
     await expect(page.getByRole('heading', { name: 'Segundo factor' })).toBeVisible();
     const code = secret ? await this.authenticator(secret) : await this.mailed(username);
     await page.getByLabel('Código').fill(code);
-    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
     await expect(page.getByRole('navigation', { name: 'Principal' })).toBeAttached();
   }
 

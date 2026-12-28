@@ -23,7 +23,6 @@ async function setPassword(page: Page) {
 async function openInvitation(nexus: Nexus, page: Page, username: string) {
   await page.goto(`/code?user=${username}`);
   await page.getByLabel('Código').fill(await nexus.mailed(username));
-  await button(page, 'Entrar').click();
   await setPassword(page);
 }
 
@@ -128,7 +127,6 @@ test('a superadmin invites somebody, who connects everything and adds a componen
   await expect(heading(page, 'App de autenticación')).toBeVisible();
   const secret = (await page.getByRole('definition').innerText()).replace(/\s/g, '');
   await page.getByRole('textbox', { name: 'Código' }).fill(await nexus.authenticator(secret));
-  await button(page, 'Activar').click();
   await expect(heading(page, 'Códigos de recuperación')).toBeFocused();
   await button(page, 'Los he guardado').click();
 
