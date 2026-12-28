@@ -263,9 +263,14 @@ nx-page {
     color var(--fast);
 }
 
-.nav a:hover,
 .nav a[aria-current="page"] {
   color: var(--accent);
+}
+
+@media (hover: hover) {
+  .nav a:hover {
+    color: var(--accent);
+  }
 }
 
 .nav.focused-task {
