@@ -126,6 +126,7 @@ const answers: [RegExp, Answer][] = [
     () => ({ ok: true, result: { photos: [] } }),
   ],
   [/^POST api.telegram.org/, () => ({ ok: true, result: true })],
+  [/^POST web.push.apple.com/, () => new Response(null, { status: 201 })],
   [
     /^POST api.resend.com/,
     ({ token }) =>

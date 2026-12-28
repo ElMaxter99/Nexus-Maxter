@@ -31,7 +31,7 @@ Nexus es un panel personal de CI/CD. Reúne servidores propios, webs, apps móvi
 | 🗓️ **Programados y reglas** | Despliega a su hora y solo si se cumplen tus condiciones: CI en verde, probado en PRE, nada de PRO en fin de semana |
 | 🧩 **Plantillas** | Prepara los workflows de un repositorio y los propone en una PR |
 | 📚 **Librerías npm** | Compara npm con el repositorio y publica sin guardar ninguna clave de npm |
-| ✉️ **Avisos** | Un correo o un mensaje de Telegram cuando algo falla o espera aprobación, con enlace al detalle |
+| ✉️ **Avisos** | Un correo, un mensaje de Telegram o un aviso en la app cuando algo falla o espera aprobación, con enlace al detalle |
 | 🔐 **Acceso propio** | Contraseña con segundo factor o passkey, y varios usuarios con sus cuentas separadas |
 
 ### De PRE a PRO

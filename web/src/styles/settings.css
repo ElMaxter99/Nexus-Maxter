@@ -38,6 +38,12 @@
   gap: 16px;
 }
 
+.group-heading:has(.back) {
+  justify-content: flex-start;
+  gap: 4px;
+  margin-left: -12px;
+}
+
 .group-heading h2 {
   font-size: 22px;
 }
@@ -129,6 +135,16 @@
   grid-template-columns: minmax(0, 1fr) 60px 64px;
 }
 
+.topic.three-channels :is(header, li) {
+  padding-right: 10px;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 54px);
+}
+
+.topic.three-channels .alert-name {
+  gap: 10px;
+  line-height: 1.3;
+}
+
 .topic header {
   background: var(--sunken);
 }
@@ -150,6 +166,11 @@
   font-size: 12px;
   font-weight: 600;
   line-height: 1.3;
+}
+
+nx-app-channel .blocked {
+  color: var(--bad);
+  font-weight: 600;
 }
 
 .alert-name {

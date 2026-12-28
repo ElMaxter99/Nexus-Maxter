@@ -11,6 +11,7 @@ import { isNewer, VERSION } from './domain/nexus-versions';
 import { Problem } from './http/problem';
 import { deploymentRoutes, operationRoutes } from './operations/routes';
 import { componentRoutes, libraryRoutes, projectRoutes } from './projects/routes';
+import { pushRoutes } from './push/routes';
 import { ruleRoutes, scheduleRoutes } from './schedules/routes';
 import type { Services } from './services';
 import { setupRoutes } from './setup/routes';
@@ -80,6 +81,7 @@ export function createApp(services: Services) {
   app.route('/api/schedules', scheduleRoutes(services));
   app.route('/api/rules', ruleRoutes(services));
   app.route('/api/alerts', alertRoutes(services));
+  app.route('/api/push', pushRoutes(services));
   app.route('/api/telegram', telegramRoutes(services));
   app.route('/api/projects', projectRoutes(services));
   app.route('/api/projects', projectVersionRoutes(services));

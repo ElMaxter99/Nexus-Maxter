@@ -8,6 +8,7 @@ import {
 import { provideRouter, TitleStrategy, withComponentInputBinding } from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
 import { routes } from './app.routes';
+import { AppAlerts } from './core/app-alerts';
 import { Installation } from './core/installation';
 import { ThemeStore } from './core/theme';
 import { PageTitle } from './core/title';
@@ -22,6 +23,7 @@ export const appConfig: ApplicationConfig = {
       inject(ThemeStore);
       inject(Installation);
       inject(Updates);
+      inject(AppAlerts);
     }),
     { provide: TitleStrategy, useExisting: PageTitle },
   ],

@@ -183,6 +183,13 @@
       "when": 1798458671680,
       "tag": "0025_project_hours",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1798484858353,
+      "tag": "0026_app_alerts",
+      "breakpoints": true
     }
   ]
 }

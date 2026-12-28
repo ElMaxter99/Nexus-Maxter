@@ -3,10 +3,12 @@ import type { AccountDetails, OpenSession } from '../account/account-details';
 import { expiryOf } from '../connections/expiry';
 import type { Connection } from '../connections/providers';
 import { Api } from '../core/api';
+import { AppAlerts } from '../core/app-alerts';
 import { matchesMedia } from '../core/media';
 import { SessionStore } from '../core/session';
 import type { Telegram } from '../telegram/telegram';
 import { createLoader } from '../ui/loader';
+import type { Push } from './push';
 
 const hasExpired = (connection: Connection) =>
   !!connection.account && expiryOf(connection)?.kind === 'bad';
@@ -15,6 +17,7 @@ const hasExpired = (connection: Connection) =>
 @Injectable()
 export class SettingsData {
   private readonly api = inject(Api);
+  private readonly app = inject(AppAlerts);
   readonly user = inject(SessionStore).current()?.user;
   readonly admin = this.user?.role === 'superadmin';
   /** The menu and the open group do not fit side by side. */
@@ -35,6 +38,12 @@ export class SettingsData {
       this.api.get<Telegram>('/telegram'),
     ]);
     return { connections, telegram };
+  });
+
+  readonly push = createLoader(async () => (this.admin ? undefined : this.api.get<Push>('/push')));
+  readonly activeHere = computed(() => {
+    const here = this.app.device();
+    return !!this.push.value()?.devices.some(({ id }) => id === here);
   });
 
   readonly expired = computed(() => this.links.value()?.connections.filter(hasExpired).length ?? 0);

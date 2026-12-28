@@ -77,6 +77,11 @@ export class SettingsMenu {
   protected readonly summaries = computed((): Record<GroupId, Summary> => {
     const account = this.data.account.value();
     const links = this.data.links.value();
+    const channels = [
+      'Correo',
+      ...(links && isConnected(links.telegram) ? ['Telegram'] : []),
+      ...(this.data.push.value()?.devices.length ? ['App'] : []),
+    ];
     const accountLoading = !account && !this.data.account.failure();
     const linksLoading = !links && !this.data.links.failure();
     return {
@@ -95,7 +100,7 @@ export class SettingsMenu {
         loading: accountLoading,
       },
       alerts: {
-        text: links && (isConnected(links.telegram) ? 'Correo y Telegram' : 'Correo'),
+        text: links && new Intl.ListFormat('es').format(channels),
         loading: linksLoading,
       },
       app: {

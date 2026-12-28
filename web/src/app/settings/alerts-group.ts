@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, ApiProblem } from '../core/api';
+import { AppAlerts } from '../core/app-alerts';
 import { SessionStore } from '../core/session';
 import { problemText } from '../core/text';
 import { Toasts } from '../core/toasts';
@@ -11,6 +12,7 @@ import type { IconName } from '../ui/icons';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { Toggle } from '../ui/toggle';
+import { AppChannel } from './app-channel';
 import { GroupHeading } from './group-heading';
 import { SettingsData } from './settings-data';
 
@@ -38,7 +40,7 @@ const topics: { name: string; alerts: Alert[] }[] = [
 ];
 
 @Component({
-  imports: [Badge, GroupHeading, Icon, LoadError, RouterLink, Toggle],
+  imports: [AppChannel, Badge, GroupHeading, Icon, LoadError, RouterLink, Toggle],
   template: `
     <nx-group-heading label="Avisos">
       @if (ready()) {
@@ -93,6 +95,9 @@ const topics: { name: string; alerts: Alert[] }[] = [
               </li>
             }
           }
+          @if (offersApp()) {
+            <li><nx-app-channel /></li>
+          }
         </ul>
       </section>
       @if (data.narrow()) {
@@ -102,7 +107,7 @@ const topics: { name: string; alerts: Alert[] }[] = [
         </button>
       }
       @for (topic of topics; track topic.name) {
-        <section class="topic" [class.two-channels]="chosen()">
+        <section class="topic" [class.two-channels]="channels() === 2" [class.three-channels]="channels() === 3">
           <header>
             <h2>{{ topic.name }}</h2>
             <span class="channel" aria-hidden="true"><nx-icon name="mail" [size]="17" />Correo</span>
@@ -110,6 +115,9 @@ const topics: { name: string; alerts: Alert[] }[] = [
               <span class="channel" aria-hidden="true">
                 <nx-icon name="telegram" [size]="17" />Telegram
               </span>
+            }
+            @if (inApp()) {
+              <span class="channel" aria-hidden="true"><nx-icon name="bell" [size]="17" />App</span>
             }
           </header>
           <ul>
@@ -133,6 +141,14 @@ const topics: { name: string; alerts: Alert[] }[] = [
                     (checkedChange)="changeTelegram(alert.id, $event)"
                   />
                 }
+                @if (inApp(); as inApp) {
+                  <nx-toggle
+                    bare
+                    [label]="alert.name + ' en la app'"
+                    [checked]="inApp[alert.id]"
+                    (checkedChange)="changeApp(alert.id, $event)"
+                  />
+                }
               </li>
             }
           </ul>
@@ -152,6 +168,7 @@ export class AlertsGroup {
   private readonly api = inject(Api);
   private readonly session = inject(SessionStore);
   private readonly toasts = inject(Toasts);
+  private readonly app = inject(AppAlerts);
   protected readonly data = inject(SettingsData);
   protected readonly topics = topics;
   protected readonly accountStatus = accountStatus;
@@ -165,10 +182,23 @@ export class AlertsGroup {
     const telegram = this.telegram();
     return telegram && isConnected(telegram) ? telegram.account?.alerts : undefined;
   });
-  /** Without an answer about Telegram, the alerts by email can still be chosen. */
-  protected readonly ready = computed(() =>
-    this.telegram() || this.data.links.failure() ? this.preferences.value() : undefined,
+  /** What the devices of the account get, when there is any. */
+  protected readonly inApp = computed(() => {
+    const push = this.data.push.value();
+    return push?.devices.length ? push.alerts : undefined;
+  });
+  protected readonly offersApp = computed(
+    () => !!this.data.push.value() && (this.app.state() !== 'unavailable' || !!this.inApp()),
   );
+  protected readonly channels = computed(
+    () => 1 + Number(!!this.chosen()) + Number(!!this.inApp()),
+  );
+  /** Without an answer about the other channels, the alerts by email can still be chosen. */
+  protected readonly ready = computed(() => {
+    const { links, push } = this.data;
+    const answered = (this.telegram() || links.failure()) && (push.value() || push.failure());
+    return answered ? this.preferences.value() : undefined;
+  });
 
   protected change(alert: keyof AlertPreferences, enabled: boolean) {
     this.set(alert, enabled);
@@ -196,11 +226,24 @@ export class AlertsGroup {
     return this.saving;
   }
 
+  protected changeApp(alert: keyof AlertPreferences, enabled: boolean) {
+    this.setApp(alert, enabled);
+    this.saving = this.saving.then(async () => {
+      try {
+        await this.api.put('/push/alerts', this.inApp());
+      } catch (error) {
+        this.setApp(alert, !enabled);
+        await this.explain(error);
+      }
+    });
+    return this.saving;
+  }
+
   protected async test() {
     this.testing.set(true);
     try {
       await this.api.post('/alerts/test');
-      this.toasts.show(this.chosen() ? 'Prueba enviada' : 'Correo de prueba enviado');
+      this.toasts.show(this.channels() > 1 ? 'Prueba enviada' : 'Correo de prueba enviado');
     } catch (error) {
       await this.explain(error);
     } finally {
@@ -222,6 +265,11 @@ export class AlertsGroup {
       ...links,
       telegram: { ...links.telegram, account: { ...account, alerts } },
     });
+  }
+
+  private setApp(alert: keyof AlertPreferences, enabled: boolean) {
+    const push = this.data.push.value();
+    if (push) this.data.push.set({ ...push, alerts: { ...push.alerts, [alert]: enabled } });
   }
 
   private async explain(error: unknown) {

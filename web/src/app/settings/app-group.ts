@@ -7,23 +7,16 @@ import { ThemeStore, themes } from '../core/theme';
 import { Toasts } from '../core/toasts';
 import { version } from '../core/version';
 import { Badge } from '../ui/badge';
-import { Dialog } from '../ui/dialog';
 import { Icon } from '../ui/icon';
-import type { IconName } from '../ui/icons';
 import { Segments } from '../ui/segments';
 import { Toggle } from '../ui/toggle';
 import { device } from './device';
 import { GroupHeading } from './group-heading';
 import { SettingsData } from './settings-data';
-
-const steps: { text: string; icon: IconName }[] = [
-  { text: 'Compartir', icon: 'share' },
-  { text: 'Añadir a pantalla de inicio', icon: 'add' },
-  { text: 'Añadir', icon: 'check' },
-];
+import { installSteps, installTitle, StepsDialog } from './steps-dialog';
 
 @Component({
-  imports: [Badge, Dialog, GroupHeading, Icon, Segments, Toggle],
+  imports: [Badge, GroupHeading, Icon, Segments, StepsDialog, Toggle],
   template: `
     <nx-group-heading label="App" />
     <section class="column">
@@ -104,21 +97,11 @@ const steps: { text: string; icon: IconName }[] = [
       </section>
     }
     @if (explaining()) {
-      <nx-dialog label="Instalar en el {{ device.name }}" (closed)="explaining.set(false)">
-        <h2>Instalar en el {{ device.name }}</h2>
-        <ol class="install-steps">
-          @for (step of steps; track step.text) {
-            <li>
-              <span class="step-number" aria-hidden="true">{{ $index + 1 }}</span>
-              <span class="lines">{{ step.text }}</span>
-              <nx-icon [name]="step.icon" [size]="24" />
-            </li>
-          }
-        </ol>
-        <button class="button primary wide" type="button" (click)="explaining.set(false)">
-          Entendido
-        </button>
-      </nx-dialog>
+      <nx-steps-dialog
+        [heading]="installTitle"
+        [steps]="installSteps"
+        (closed)="explaining.set(false)"
+      />
     }
   `,
 })
@@ -132,7 +115,8 @@ export class AppGroup {
   protected readonly themes = themes;
   protected readonly version = version;
   protected readonly device = device;
-  protected readonly steps = steps;
+  protected readonly installTitle = installTitle;
+  protected readonly installSteps = installSteps;
   protected readonly explaining = signal(false);
   protected readonly summary = computed(() => {
     const summary = this.copies.summary();
