@@ -260,6 +260,40 @@ export async function branchHead(token: string, repository: string, branch: stri
   return commit.sha;
 }
 
+const FILES_LIMIT = 300;
+const comparison = z.object({
+  status: z.enum(branchComparisons),
+  ahead_by: z.number(),
+  files: z
+    .array(
+      z.object({
+        filename: z.string(),
+        status: z.string().optional(),
+        sha: z.string().nullish(),
+        previous_filename: z.string().optional(),
+      }),
+    )
+    .optional(),
+});
+
+/** The files come with their content, or as null when GitHub cannot list them all. */
+async function readComparison(token: string, repository: string, base: string, head: string) {
+  const range = `${encodeURIComponent(base)}...${encodeURIComponent(head)}`;
+  const response = await get(`/repos/${repository}/compare/${range}?per_page=1`, token);
+  if (response.status === 404) return null;
+  const { status, ahead_by, files } = await read(response, comparison);
+  return {
+    status,
+    aheadBy: ahead_by,
+    files:
+      files && files.length < FILES_LIMIT
+        ? files.map(({ filename, status, sha, previous_filename }) =>
+            JSON.stringify([filename, status, sha, previous_filename]),
+          )
+        : null,
+  };
+}
+
 export async function compareCommits(
   token: string,
   repository: string,
@@ -267,14 +301,28 @@ export async function compareCommits(
   head: string,
 ): Promise<CommitComparison | null> {
   if (base === head) return { status: 'identical', aheadBy: 0 };
-  const range = `${encodeURIComponent(base)}...${encodeURIComponent(head)}`;
-  const response = await get(`/repos/${repository}/compare/${range}?per_page=1`, token);
-  if (response.status === 404) return null;
-  const { status, ahead_by } = await read(
-    response,
-    z.object({ status: z.enum(branchComparisons), ahead_by: z.number() }),
-  );
-  return { status, aheadBy: ahead_by };
+  const found = await readComparison(token, repository, base, head);
+  return found && { status: found.status, aheadBy: found.aheadBy };
+}
+
+/** Like comparing commits, but what was squashed into the base no longer counts as missing. */
+export async function compareContents(
+  token: string,
+  repository: string,
+  base: string,
+  head: string,
+): Promise<CommitComparison | null> {
+  if (base === head) return { status: 'identical', aheadBy: 0 };
+  const found = await readComparison(token, repository, base, head);
+  if (!found) return null;
+  const { status, aheadBy, files } = found;
+  if (files && status === 'ahead' && files.length === 0) return { status: 'identical', aheadBy: 0 };
+  if (files && status === 'diverged') {
+    const reverse = files.length > 0 && (await readComparison(token, repository, head, base));
+    const present = new Set(reverse ? reverse.files : []);
+    if (files.every((file) => present.has(file))) return { status: 'behind', aheadBy: 0 };
+  }
+  return { status, aheadBy };
 }
 
 const comparedCommits = z.object({

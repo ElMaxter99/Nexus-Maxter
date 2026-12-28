@@ -12,6 +12,7 @@ import {
   type SessionVariables,
 } from '../http/session';
 import { requireProConfirmation } from '../operations/routes';
+import { refreshComponent } from '../projects/refresh';
 import type { Services } from '../services';
 import { cancelProjectCi, describeProjectCi, retryProjectCi, usualProjectDurations } from './ci';
 import { advanceVersion, createVersion, describeVersion } from './creation';
@@ -59,6 +60,7 @@ export function componentVersionRoutes(services: Services) {
       action: 'project',
       summary: `Versiones de ${await labelOf(services, component)} cambiadas`,
     });
+    await refreshComponent(services, userId, component.id).catch(console.error);
     return context.body(null, 204);
   });
 
