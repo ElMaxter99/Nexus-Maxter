@@ -122,7 +122,7 @@ export async function deleteNexusSchedule({ database }: Services, { id }: NexusS
   await database
     .update(nexusRuns)
     .set({ status: 'skipped', attemptAt: null })
-    .where(pendingRunOf(id));
+    .where(and(eq(nexusRuns.scheduleId, id), inArray(nexusRuns.status, [...PENDING, 'review'])));
   await database.delete(nexusSchedules).where(eq(nexusSchedules.id, id));
 }
 

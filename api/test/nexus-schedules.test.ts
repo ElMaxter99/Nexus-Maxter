@@ -530,6 +530,15 @@ describe('the history of Nexus', () => {
     expect((await admin.get('/admin/nexus/schedules/runs/other')).status).toBe(404);
   });
 
+  it('waits for nobody once its schedule is deleted', async () => {
+    sql = 'DROP TABLE `users`;';
+    const id = await program();
+    await runFrom(EIGHT);
+    expect((await history('?result=waiting')).total).toBe(1);
+    await admin.delete(`/admin/nexus/schedules/${id}`);
+    expect((await history('?result=waiting')).total).toBe(0);
+  });
+
   it('lasts for a year, except for the versions that it created', async () => {
     await program();
     await runFrom(EIGHT);

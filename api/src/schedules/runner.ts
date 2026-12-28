@@ -191,10 +191,16 @@ async function record(services: Services, schedule: Schedule, outcome: Ending) {
   }
 }
 
+const statuses = {
+  started: 'launched',
+  unchanged: 'unchanged',
+  waiting: 'failed',
+  blocked: 'failed',
+} as const;
+
 /** Leaves in the history how a deployment went. */
 async function keep({ database, now }: Services, schedule: Schedule, outcome: Ending) {
   const { userId, id: scheduleId, componentId, environment, branch, version, commit } = schedule;
-  const statuses = { started: 'launched', unchanged: 'unchanged' } as const;
   await database
     .insert(scheduleRuns)
     .values({
@@ -205,7 +211,7 @@ async function keep({ database, now }: Services, schedule: Schedule, outcome: En
       action: 'deploy',
       environment,
       content: branch ?? version ?? commit?.slice(0, 7) ?? null,
-      status: outcome.kind in statuses ? statuses[outcome.kind as keyof typeof statuses] : 'failed',
+      status: statuses[outcome.kind],
       plannedAt: schedule.nextRunAt,
       startedAt: now(),
       operationId: outcome.kind === 'started' ? outcome.deploymentId : null,

@@ -686,6 +686,19 @@ describe('the history', () => {
     expect(decision.status).toBe(404);
   });
 
+  it('never starts what is deleted while another one is starting', async () => {
+    await program(deploy);
+    const id = await program({ ...deploy, time: '08:01' });
+    interrupt = async () => {
+      interrupt = undefined;
+      await signInAgain();
+      expect((await ana.delete(`/schedules/${id}`)).status).toBe(204);
+    };
+    await runFrom('2026-12-28T07:01:00Z', 1);
+    expect(launched).toHaveLength(1);
+    expect((await history()).total).toBe(1);
+  });
+
   it('lasts for a year, and then its deleted schedule goes too', async () => {
     const kept = await program({ time: '08:00' });
     const id = await program(deploy);
