@@ -1,7 +1,8 @@
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
 import { openSession } from '../src/auth/sessions';
-import { nexusRuns } from '../src/db/schema';
+import { nexusRuns, nexusSteps, users } from '../src/db/schema';
 import { saveIntegration } from '../src/integrations/settings';
 import { purgeNexusRuns } from '../src/nexus/history';
 import { installedMigrations } from '../src/nexus/releases';
@@ -670,6 +671,28 @@ describe('the history of Nexus', () => {
       current: false,
     });
     expect((await admin.get('/admin/nexus/schedules/runs/other')).status).toBe(404);
+  });
+
+  it('keeps who scheduled it and who decided about it', async () => {
+    const id = await program();
+    expect(await read(id)).toMatchObject({ username: 'root' });
+    await runFrom(EIGHT);
+    expect(await services.database.select().from(nexusSteps)).toEqual([]);
+    const { run } = (await decide(id, 'deploy')).body;
+    const step = {
+      kind: 'deploy',
+      version: 'v1.5.0',
+      deploymentId: '2',
+      runId: run.id,
+      username: 'root',
+    };
+    expect(await services.database.select().from(nexusSteps)).toMatchObject([
+      { ...step, userId: 'root-id' },
+    ]);
+    await services.database.delete(users).where(eq(users.id, 'root-id'));
+    expect(await services.database.select().from(nexusSteps)).toMatchObject([
+      { ...step, userId: null },
+    ]);
   });
 
   it('waits for nobody once its schedule is deleted', async () => {

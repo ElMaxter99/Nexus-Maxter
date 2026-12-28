@@ -13,6 +13,7 @@ import { Problem } from '../http/problem';
 import type { Services } from '../services';
 import { isOfficial } from './access';
 import { getNexusRules, plannedFor } from './rules';
+import type { Author } from './steps';
 
 export type NexusSchedule = typeof nexusSchedules.$inferSelect;
 export type NexusRun = typeof nexusRuns.$inferSelect;
@@ -136,11 +137,15 @@ export async function getNexusSchedule({ database }: Services, id: string) {
   return schedule;
 }
 
-export async function createNexusSchedule(services: Services, request: NexusScheduleRequest) {
+export async function createNexusSchedule(
+  services: Services,
+  request: NexusScheduleRequest,
+  { id: userId, username }: Author,
+) {
   const id = crypto.randomUUID();
   await services.database
     .insert(nexusSchedules)
-    .values({ id, createdAt: services.now(), ...toValues(services, request) });
+    .values({ id, userId, username, createdAt: services.now(), ...toValues(services, request) });
   return id;
 }
 

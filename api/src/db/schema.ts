@@ -91,6 +91,7 @@ export const scheduleActions = ['deploy', 'create', 'both'] as const;
 export const scheduleLevels = ['recommended', 'patch', 'minor'] as const;
 export type ScheduleLevel = (typeof scheduleLevels)[number];
 export const nexusScheduleStatuses = ['active', 'paused', 'done'] as const;
+export const nexusStepKinds = ['create', 'deploy', 'skip', 'repeat'] as const;
 export const nexusRunStatuses = [
   'creating',
   'approval',
@@ -639,6 +640,8 @@ export const nexusSchedules = sqliteTable(
     requireApproval: integer('require_approval', { mode: 'boolean' }).notNull(),
     status: text('status', { enum: nexusScheduleStatuses }).notNull(),
     nextRunAt: integer('next_run_at', { mode: 'timestamp_ms' }).notNull(),
+    userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
+    username: text('username'),
     createdAt: createdAt(),
   },
   (table) => [index('nexus_schedules_due').on(table.status, table.nextRunAt)],
@@ -671,6 +674,25 @@ export const nexusRuns = sqliteTable(
   (table) => [
     uniqueIndex('nexus_runs_planned').on(table.scheduleId, table.plannedAt),
     index('nexus_runs_due').on(table.attemptAt),
+  ],
+);
+
+/** What people have done, with the name they had, which stays when the user is deleted. */
+export const nexusSteps = sqliteTable(
+  'nexus_steps',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind', { enum: nexusStepKinds }).notNull(),
+    version: text('version'),
+    deploymentId: text('deployment_id'),
+    runId: text('run_id').references(() => nexusRuns.id, { onDelete: 'set null' }),
+    userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
+    username: text('username').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('nexus_steps_version').on(table.version),
+    index('nexus_steps_date').on(table.createdAt),
   ],
 );
 
