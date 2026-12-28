@@ -68,7 +68,7 @@ export async function describeNexusSchedule(services: Services, id: string) {
 }
 
 /** Nexus went back when what is installed is older than what it deployed. */
-function describeRun({ release }: Services, run: NexusRun) {
+export function describeRun({ release }: Services, run: NexusRun) {
   const { scheduleId: _, startedAt, attemptAt, approved, status, version, ...rest } = run;
   const retired = status === 'deployed' && version && isNewer(version, release.version);
   return {
@@ -122,7 +122,7 @@ export async function deleteNexusSchedule({ database }: Services, { id }: NexusS
   await database
     .update(nexusRuns)
     .set({ status: 'skipped', attemptAt: null })
-    .where(pendingRunOf(id));
+    .where(and(eq(nexusRuns.scheduleId, id), inArray(nexusRuns.status, [...PENDING, 'review'])));
   await database.delete(nexusSchedules).where(eq(nexusSchedules.id, id));
 }
 

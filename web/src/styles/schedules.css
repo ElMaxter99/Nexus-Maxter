@@ -211,11 +211,8 @@ nx-schedule-run {
   gap: 10px;
 }
 
-.past-runs li {
+.past-runs .row {
   min-height: 52px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
 }
 
 .past-runs .muted {
@@ -267,6 +264,40 @@ nx-schedule-run {
   font-size: 14px;
 }
 
+nx-history-list,
+nx-past-runs {
+  display: contents;
+}
+
+.history-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.history-filters .wide {
+  grid-column: 1 / -1;
+}
+
+.history-rows {
+  transition: opacity var(--fast);
+}
+
+.history-rows[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+.centered .more-entries {
+  padding-top: 4px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+}
+
+.run-links .row {
+  min-height: 60px;
+}
+
 @media (max-width: 767px) {
   .tabs {
     max-width: none;
@@ -300,15 +331,54 @@ nx-schedule-run {
   .rules {
     gap: 16px;
   }
+
+  .history-filters {
+    display: flex;
+    gap: 12px;
+  }
+
+  .history-filters nx-filter-select {
+    width: 170px;
+    flex: none;
+  }
+
+  .history-filters .wide {
+    width: 220px;
+  }
 }
 
 @media (max-width: 1099px) {
-  .schedule-table {
+  .schedule-table,
+  .table.history {
     display: none !important;
   }
 }
 
 @media (min-width: 1100px) {
+  .history-rows .list {
+    display: none;
+  }
+
+  .table.history :is(th, td) {
+    vertical-align: middle;
+  }
+
+  .table.history :is(th, td):nth-child(1) {
+    width: 25%;
+  }
+
+  .table.history :is(th, td):nth-child(3) {
+    width: 13%;
+  }
+
+  .table.history :is(th, td):nth-child(4) {
+    width: 10%;
+  }
+
+  .table.history.of-nexus :is(th, td) {
+    width: 25%;
+  }
+
   .schedule-cards {
     display: none;
   }

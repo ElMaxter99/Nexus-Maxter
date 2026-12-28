@@ -1,6 +1,5 @@
-import { type Context, Hono } from 'hono';
-import type { z } from 'zod';
-import { Problem } from '../http/problem';
+import { Hono } from 'hono';
+import { readQuery } from '../http/request';
 import type { Services } from '../services';
 import { activityQuery, describeActivity, listActivity } from './activity';
 import { describeMail, listMails, mailQuery, retryMail } from './mails';
@@ -29,10 +28,4 @@ export function auditRoutes(services: Services) {
   );
 
   return routes;
-}
-
-function readQuery<Schema extends z.ZodType>(context: Context, schema: Schema): z.infer<Schema> {
-  const query = schema.safeParse(context.req.query());
-  if (!query.success) throw new Problem('invalidRequest');
-  return query.data;
 }

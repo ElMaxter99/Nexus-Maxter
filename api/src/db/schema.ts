@@ -571,6 +571,8 @@ export const schedules = sqliteTable(
     lastRunAt: integer('last_run_at', { mode: 'timestamp_ms' }),
     lastDeploymentId: text('last_deployment_id'),
     createdAt: createdAt(),
+    /** It stays for its history, which goes on without it. */
+    deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.id] }),
@@ -582,7 +584,7 @@ export const schedules = sqliteTable(
   ],
 );
 
-/** Each time that a schedule creates a version, from its rehearsal until it is deployed. */
+/** Each time that a schedule has run: a version from its rehearsal on, or how a deployment went. */
 export const scheduleRuns = sqliteTable(
   'schedule_runs',
   {
@@ -590,6 +592,9 @@ export const scheduleRuns = sqliteTable(
     id: text('id').notNull(),
     scheduleId: text('schedule_id').notNull(),
     componentId: text('component_id').notNull(),
+    action: text('action', { enum: scheduleActions }),
+    environment: text('environment', { enum: environmentNames }),
+    content: text('content'),
     status: text('status', { enum: runStatuses }).notNull(),
     plannedAt: integer('planned_at', { mode: 'timestamp_ms' }).notNull(),
     deployAt: integer('deploy_at', { mode: 'timestamp_ms' }),
@@ -642,6 +647,7 @@ export const nexusRuns = sqliteTable(
   {
     id: text('id').primaryKey(),
     scheduleId: text('schedule_id').references(() => nexusSchedules.id, { onDelete: 'set null' }),
+    action: text('action', { enum: scheduleActions }),
     status: text('status', { enum: nexusRunStatuses }).notNull(),
     plannedAt: integer('planned_at', { mode: 'timestamp_ms' }).notNull(),
     deployAt: integer('deploy_at', { mode: 'timestamp_ms' }),

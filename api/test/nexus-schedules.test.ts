@@ -3,6 +3,7 @@ import { createTestDatabase } from '#test-database';
 import { openSession } from '../src/auth/sessions';
 import { nexusRuns } from '../src/db/schema';
 import { saveIntegration } from '../src/integrations/settings';
+import { purgeNexusRuns } from '../src/nexus/history';
 import { installedMigrations } from '../src/nexus/releases';
 import { runNexusSchedules } from '../src/nexus/schedule-runs';
 import type { Services } from '../src/services';
@@ -490,5 +491,65 @@ describe('managing the schedules of Nexus', () => {
     expect(deployments).toHaveLength(1);
     await runFrom('2026-12-28T09:00:00Z');
     expect(deployments).toHaveLength(2);
+  });
+});
+
+describe('the history of Nexus', () => {
+  const history = async (query = '') => {
+    await signInAgain();
+    return (await admin.get(`/admin/nexus/schedules/runs${query}`)).body;
+  };
+
+  it('starts with nothing, and only for the superadmin', async () => {
+    expect(await history()).toEqual({ entries: [], total: 0, any: false });
+    const ana = await signIn(services, 'ana');
+    expect((await ana.get('/admin/nexus/schedules/runs')).status).toBe(403);
+  });
+
+  it('tells what ran, even without its schedule', async () => {
+    const id = await program();
+    await runFrom(EIGHT);
+    await runFrom(NINE);
+    await endDeployment('success');
+    await runFrom('2026-12-28T08:05:00Z');
+    const { entries, total } = await history();
+    expect(total).toBe(1);
+    expect(entries).toMatchObject([{ action: 'both', state: 'deployed', version: 'v1.5.0' }]);
+    expect((await history('?result=succeeded')).total).toBe(1);
+    expect(await history('?result=failed')).toEqual({ entries: [], total: 0, any: true });
+    expect((await history('?since=2026-12-29T00:00:00.000Z')).total).toBe(0);
+    const path = `/${entries[0].id}`;
+    expect(await history(path)).toMatchObject({ schedule: { id }, current: true });
+
+    await admin.delete(`/admin/nexus/schedules/${id}`);
+    expect(await history(path)).toMatchObject({
+      run: { action: 'both', state: 'deployed' },
+      schedule: null,
+      current: false,
+    });
+    expect((await admin.get('/admin/nexus/schedules/runs/other')).status).toBe(404);
+  });
+
+  it('waits for nobody once its schedule is deleted', async () => {
+    sql = 'DROP TABLE `users`;';
+    const id = await program();
+    await runFrom(EIGHT);
+    expect((await history('?result=waiting')).total).toBe(1);
+    await admin.delete(`/admin/nexus/schedules/${id}`);
+    expect((await history('?result=waiting')).total).toBe(0);
+  });
+
+  it('lasts for a year, except for the versions that it created', async () => {
+    await program();
+    await runFrom(EIGHT);
+    const [run] = await services.database.select().from(nexusRuns);
+    if (!run) throw new Error('Nothing ran');
+    await services.database
+      .insert(nexusRuns)
+      .values({ ...run, id: 'old', scheduleId: null, attemptAt: null, createdVersionAt: null });
+    await services.database.update(nexusRuns).set({ attemptAt: null });
+    at('2028-01-01T00:00:00Z');
+    await purgeNexusRuns(services);
+    expect(await services.database.select().from(nexusRuns)).toMatchObject([{ id: run.id }]);
   });
 });

@@ -12,6 +12,15 @@ export async function readBody<Schema extends z.ZodType>(
   return result.data;
 }
 
+export function readQuery<Schema extends z.ZodType>(
+  context: Context,
+  schema: Schema,
+): z.infer<Schema> {
+  const query = schema.safeParse(context.req.query());
+  if (!query.success) throw new Problem('invalidRequest');
+  return query.data;
+}
+
 const base64 = (bytes: number) => {
   const length = Math.ceil((bytes * 4) / 3);
   const padding = '='.repeat((4 - (length % 4)) % 4);

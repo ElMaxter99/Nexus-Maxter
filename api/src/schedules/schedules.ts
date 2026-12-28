@@ -1,4 +1,4 @@
-import { and, asc, eq, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, or, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   components,
@@ -7,6 +7,7 @@ import {
   operations,
   projects,
   scheduleLevels,
+  scheduleRuns,
   schedules,
 } from '../db/schema';
 import { nextRun, repetitions, type Timetable } from '../domain/calendar';
@@ -68,7 +69,7 @@ type ScheduleRequest = z.infer<typeof scheduleRequest>;
 
 export async function listSchedules(services: Services, userId: string) {
   const [found, runs] = await Promise.all([
-    readSchedules(services, userId),
+    readSchedules(services, userId, isNull(schedules.deletedAt)),
     currentRuns(services, userId),
   ]);
   return Promise.all(
@@ -80,9 +81,23 @@ export async function listSchedules(services: Services, userId: string) {
 }
 
 export async function describeSchedule(services: Services, userId: string, id: string) {
-  const [found] = await readSchedules(services, userId, eq(schedules.id, id));
+  const [found] = await readSchedules(
+    services,
+    userId,
+    and(eq(schedules.id, id), isNull(schedules.deletedAt)),
+  );
   if (!found) throw new Problem('notFound');
   return { ...(await describe(services, found)), ...(await describeRun(services, found.schedule)) };
+}
+
+/** The schedule that a run comes from, even if it has been deleted since then. */
+export async function describeOwner(services: Services, userId: string, id: string) {
+  const [found] = await readSchedules(services, userId, eq(schedules.id, id));
+  if (!found) throw new Problem('notFound');
+  return {
+    ...(await describe(services, found)),
+    deleted: found.schedule.deletedAt !== null,
+  };
 }
 
 async function readSchedules({ database }: Services, userId: string, condition?: SQL) {
@@ -127,6 +142,7 @@ async function describe(
     latest,
     lastRunAt,
     lastDeploymentId,
+    deletedAt,
     ...rest
   } = schedule;
   const { status, blockedBy, nextRunAt } = schedule;
@@ -212,15 +228,29 @@ export async function resumeSchedule(services: Services, schedule: Schedule) {
   return change(services, schedule, activation(schedule, services.now()));
 }
 
-export async function deleteSchedule({ database }: Services, { userId, id }: Schedule) {
-  await database.delete(schedules).where(and(eq(schedules.userId, userId), eq(schedules.id, id)));
+/** What it has done stays in the history. */
+export async function deleteSchedule({ database, now }: Services, { userId, id }: Schedule) {
+  await database
+    .update(schedules)
+    .set({ status: 'done', deletedAt: now() })
+    .where(and(eq(schedules.userId, userId), eq(schedules.id, id)));
+  await database
+    .update(scheduleRuns)
+    .set({ status: 'skipped', attemptAt: null })
+    .where(
+      and(
+        eq(scheduleRuns.userId, userId),
+        eq(scheduleRuns.scheduleId, id),
+        or(isNotNull(scheduleRuns.attemptAt), inArray(scheduleRuns.status, ['approval', 'review'])),
+      ),
+    );
 }
 
 export async function getSchedule({ database }: Services, userId: string, id: string) {
   const [schedule] = await database
     .select()
     .from(schedules)
-    .where(and(eq(schedules.userId, userId), eq(schedules.id, id)));
+    .where(and(eq(schedules.userId, userId), eq(schedules.id, id), isNull(schedules.deletedAt)));
   if (!schedule) throw new Problem('notFound');
   return schedule;
 }

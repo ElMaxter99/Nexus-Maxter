@@ -33,6 +33,7 @@ type RunState =
 
 export type NexusRun = {
   id: string;
+  action: Action | null;
   state: RunState;
   unfinished: boolean;
   plannedAt: string;
@@ -66,6 +67,8 @@ export type NexusSchedule = {
 export type NexusScheduleWithRuns = NexusSchedule & { runs: NexusRun[] };
 
 const DAY = 86_400_000;
+const REFRESH_WHILE_STILL = 30_000;
+const REFRESH_WHILE_RUNNING = 5_000;
 const LATEST = 'Última publicada';
 const ownReasons: Record<Exclude<Reason, Blocker>, string> = {
   taken: 'El tag ya existe',
@@ -150,10 +153,11 @@ export function badgeOf(run: NexusRun, now = Date.now()): BadgeText {
 }
 
 /** In a list of what has happened, the reason says more than the failure. */
-export const outcomeOf = (run: NexusRun): BadgeText =>
-  run.state === 'failed' && run.reason
-    ? { kind: 'bad', label: reasonName(run.reason) }
-    : badgeOf(run);
+export function outcomeOf(run: NexusRun): BadgeText {
+  if (run.state !== 'failed') return badgeOf(run);
+  if (run.returned) return { kind: 'bad', label: 'No responde' };
+  return run.reason ? { kind: 'bad', label: reasonName(run.reason) } : badgeOf(run);
+}
 
 export const shortDayOf = ({ plannedAt }: NexusRun, now = new Date()) =>
   capitalize(dayName(plannedAt, now));
@@ -249,3 +253,6 @@ function deployment(run: NexusRun, alone: boolean, now: number): Progress {
       return NOT_DONE;
   }
 }
+
+export const refreshOf = ({ state }: NexusRun) =>
+  state === 'waiting' || state === 'approval' ? REFRESH_WHILE_STILL : REFRESH_WHILE_RUNNING;

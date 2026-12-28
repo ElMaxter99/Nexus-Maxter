@@ -1,10 +1,12 @@
 import type { OperationStatus } from '../deploy/deployment';
 import type { DotStatus } from '../deploy/dot';
 import {
+  type Action,
   type BadgeText,
   type Blocker,
   blockerNames,
   clockTime,
+  type EnvironmentName,
   type Schedule,
   waits,
 } from './schedule';
@@ -48,6 +50,8 @@ type LaunchedStep = {
 };
 
 export type Run = RunSummary & {
+  action: Action | null;
+  environment: EnvironmentName;
   previousTag: string | null;
   staging: LaunchedStep | null;
   deployment: LaunchedStep | null;
@@ -59,7 +63,15 @@ export type Run = RunSummary & {
 export type PastRun = Pick<
   RunSummary,
   'id' | 'state' | 'plannedAt' | 'tag' | 'taggedAt' | 'reason'
->;
+> & { action?: Action | null };
+
+/** A run on its own, with the schedule that it comes from. */
+export type RunDetails = {
+  run: Run;
+  schedule: Schedule & { deleted: boolean };
+  /** Whether something can still be decided about it. */
+  current: boolean;
+};
 
 export type ScheduleWithRuns = Omit<Schedule, 'run'> & { run: Run | null; runs: PastRun[] };
 
@@ -80,7 +92,8 @@ export function badgeOfRun({
   state,
   deployAt,
   taggedAt,
-}: Pick<RunSummary, 'state' | 'deployAt' | 'taggedAt'>): BadgeText {
+  action,
+}: Pick<RunSummary, 'state' | 'deployAt' | 'taggedAt'> & Pick<PastRun, 'action'>): BadgeText {
   switch (state) {
     case 'waiting':
       return {
@@ -96,7 +109,7 @@ export function badgeOfRun({
     case 'created':
       return { kind: 'ok', label: 'Creada' };
     case 'failed':
-      return { kind: 'bad', label: taggedAt ? 'Fallida' : 'No creada' };
+      return { kind: 'bad', label: taggedAt || action === 'deploy' ? 'Fallida' : 'No creada' };
     case 'retired':
       return { kind: 'off', icon: 'minus', label: 'Retirada' };
     case 'unchanged':
@@ -109,22 +122,23 @@ export function badgeOfRun({
 }
 
 /** In a list of what has happened, the reason says more than the failure. */
-export function outcomeOf(run: PastRun): BadgeText {
+export function outcomeOf(run: Omit<PastRun, 'id' | 'tag'>): BadgeText {
   if (run.state !== 'failed' || !run.reason) return badgeOfRun({ ...run, deployAt: null });
   return { kind: 'bad', label: reasonName(run.reason) };
 }
 
 export function noteOfRun(run: Run): { kind: 'bad' | 'wait'; text: string } | undefined {
-  const { state, tag, taggedAt, previousTag, reason, branches, deployment } = run;
+  const { state, tag, taggedAt, previousTag, reason, branches, deployment, action } = run;
   if (state === 'review') return { kind: 'wait', text: `${tag} es un cambio grande` };
   if (state !== 'failed') return undefined;
   if (deployment) {
-    const active = previousTag ? `. PRO sigue en ${previousTag}` : '';
+    const active = previousTag ? `. ${run.environment.toUpperCase()} sigue en ${previousTag}` : '';
     return { kind: 'bad', text: `${tag} ha fallado${active}` };
   }
   const [into, from] = branches ?? [];
   const why = into && from ? `${into} choca con ${from}` : reason && reasonName(reason);
-  const what = taggedAt ? `${tag} no se ha desplegado` : `${tag ?? 'La versión'} no se ha creado`;
+  const done = taggedAt || action === 'deploy' ? 'desplegado' : 'creado';
+  const what = `${tag ?? 'La versión'} no se ha ${done}`;
   return { kind: 'bad', text: why ? `${what}: ${why}` : what };
 }
 
@@ -135,17 +149,21 @@ const NOT_DONE = { status: 'waiting', detail: 'No' } as const;
 export function stepsOf(run: Run, schedule: Pick<Schedule, 'action' | 'requirePre'>): RunStep[] {
   if (run.state === 'unchanged') return [];
   const { rollback } = run;
+  const back = rollback
+    ? [{ name: `Volver a ${rollback.version ?? run.previousTag ?? ''}`, ...launched(rollback) }]
+    : [];
+  if (run.action === 'deploy') {
+    return [{ name: `Desplegar en ${run.environment.toUpperCase()}`, ...deployment(run) }, ...back];
+  }
   return [
     { name: run.tag ? `Crear ${run.tag}` : 'Crear versión', ...creation(run) },
     ...(run.staging || (schedule.requirePre && run.deployAt)
       ? [{ name: 'Desplegar en PRE', ...staging(run) }]
       : []),
-    ...(schedule.action === 'both' || run.deployment
+    ...((run.action ?? schedule.action) === 'both' || run.deployment
       ? [{ name: 'Desplegar en PRO', ...deployment(run) }]
       : []),
-    ...(rollback
-      ? [{ name: `Volver a ${rollback.version ?? run.previousTag ?? ''}`, ...launched(rollback) }]
-      : []),
+    ...back,
   ];
 }
 
@@ -167,11 +185,14 @@ function staging({ state, staging: step }: Run): Omit<RunStep, 'name'> {
 }
 
 function deployment(run: Run): Omit<RunStep, 'name'> {
-  const { state, deployment: step, deployAt, taggedAt, reason } = run;
+  const { action, state, deployment: step, deployAt, taggedAt, plannedAt, reason } = run;
   const planned = deployAt ? clockTime(deployAt) : '';
   if (step) return launched(step);
   if (state === 'waiting') return { status: 'approval', detail: planned };
   if (state === 'creating' || state === 'staging') return { status: 'waiting', detail: planned };
+  if (state === 'failed' && action === 'deploy') {
+    return { status: 'failed', detail: clockTime(plannedAt) };
+  }
   if (state === 'failed' && taggedAt && reason !== 'preFailed') {
     return { status: 'failed', detail: planned };
   }

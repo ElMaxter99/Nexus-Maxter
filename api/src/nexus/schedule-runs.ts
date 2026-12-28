@@ -76,6 +76,7 @@ async function open({ database, now }: Services, schedule: NexusSchedule) {
     .values({
       id: crypto.randomUUID(),
       scheduleId,
+      action,
       status: action === 'deploy' ? 'waiting' : 'creating',
       plannedAt: nextRunAt,
       deployAt: deployTime ? laterThatDay(nextRunAt, deployTime) : null,

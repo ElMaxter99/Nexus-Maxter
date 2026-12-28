@@ -1,5 +1,5 @@
-import { and, eq } from 'drizzle-orm';
-import { projects, scheduleRuns } from '../db/schema';
+import { and, eq, isNull, ne } from 'drizzle-orm';
+import { projects, scheduleRuns, schedules } from '../db/schema';
 import { componentLabel, versionLabel } from '../domain/names';
 import type { Blocker, RunReason } from '../domain/rules';
 import type { AlertContent } from '../mail/messages';
@@ -86,7 +86,18 @@ async function returnPath(
   const [run] = await database
     .select({ scheduleId: scheduleRuns.scheduleId })
     .from(scheduleRuns)
-    .where(and(eq(scheduleRuns.userId, userId), eq(scheduleRuns.operationId, id)));
+    .innerJoin(
+      schedules,
+      and(eq(schedules.userId, scheduleRuns.userId), eq(schedules.id, scheduleRuns.scheduleId)),
+    )
+    .where(
+      and(
+        eq(scheduleRuns.userId, userId),
+        eq(scheduleRuns.operationId, id),
+        ne(scheduleRuns.action, 'deploy'),
+        isNull(schedules.deletedAt),
+      ),
+    );
   return run
     ? `/schedules/${run.scheduleId}`
     : `/components/${componentId}/history?environment=pro`;

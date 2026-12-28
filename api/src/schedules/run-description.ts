@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { operations, scheduleRuns, type schedules } from '../db/schema';
 import { laterThatDay } from '../domain/calendar';
 import { listVersions } from '../domain/versions';
@@ -22,13 +22,15 @@ export type RunState =
   | 'returning'
   | 'retired';
 
-/** What has happened in PRO with the version that the run launched. */
-export type Launched = {
-  deployment: Operation | null;
-  rollback: Operation | null;
-};
+/** What has happened with what the run launched. */
+export type Launched<Found = Operation> = { deployment: Found | null; rollback: Found | null };
 
-export function stateOfRun(run: Pick<Run, 'status'>, { deployment, rollback }: Launched): RunState {
+type Outcome = Pick<Operation, 'status'>;
+
+export function stateOfRun(
+  run: Pick<Run, 'status'>,
+  { deployment, rollback }: Launched<Outcome>,
+): RunState {
   if (run.status !== 'launched') return run.status;
   if (!deployment || deployment.status === 'running') return 'deploying';
   if (deployment.status === 'waiting') return 'pending';
@@ -48,7 +50,7 @@ export async function currentRuns(services: Services, userId: string) {
   const runs = await services.database
     .select()
     .from(scheduleRuns)
-    .where(eq(scheduleRuns.userId, userId))
+    .where(and(eq(scheduleRuns.userId, userId), isVersion))
     .orderBy(desc(scheduleRuns.plannedAt));
   const latest = new Map<string, Run>();
   for (const run of runs) if (!latest.has(run.scheduleId)) latest.set(run.scheduleId, run);
@@ -76,7 +78,9 @@ export async function currentRuns(services: Services, userId: string) {
 }
 
 async function readLaunched(services: Services, userId: string, runs: Run[]) {
-  const ids = [...new Set(runs.filter(({ commit }) => commit).map((run) => run.componentId))];
+  const ids = [
+    ...new Set(runs.filter(({ operationId }) => operationId).map((run) => run.componentId)),
+  ];
   const found =
     ids.length > 0
       ? await services.database
@@ -86,20 +90,48 @@ async function readLaunched(services: Services, userId: string, runs: Run[]) {
             and(
               eq(operations.userId, userId),
               inArray(operations.componentId, ids),
-              eq(operations.environment, 'pro'),
+              inArray(operations.environment, [...new Set(runs.map(placeOf))]),
             ),
           )
           .orderBy(desc(operations.createdAt))
       : [];
-  return ({ componentId, commit, operationId }: Run): Launched => {
-    const own = found.filter((operation) => operation.componentId === componentId);
-    const first = own.find(({ id }) => id === operationId);
+  return launchedBy(found);
+}
+
+type Findable = Pick<
+  Operation,
+  | 'id'
+  | 'componentId'
+  | 'environment'
+  | 'kind'
+  | 'trigger'
+  | 'status'
+  | 'commit'
+  | 'replacedCommit'
+  | 'externalId'
+  | 'createdAt'
+>;
+
+/** Looks among the operations, from the last one, for those that have to do with each run. */
+export function launchedBy<Found extends Findable>(found: Found[]) {
+  return ({ action, operationId }: Pick<Run, 'action' | 'operationId'>): Launched<Found> => {
+    const first = operationId ? found.find(({ id }) => id === operationId) : undefined;
     if (!first) return { deployment: null, rollback: null };
+    const { commit, externalId } = first;
+    const own = found.filter(
+      ({ componentId, environment }) =>
+        componentId === first.componentId && environment === first.environment,
+    );
+    /** Anyone can deploy the same commit by hand, but a version that is deployed again is the same. */
+    const isAgain = (operation: Found) =>
+      action !== 'deploy' || (externalId !== null && operation.externalId === externalId);
     const deployment =
       own.find(
         (operation) =>
           operation.kind === 'deploy' &&
           operation.commit === commit &&
+          operation.trigger !== 'schedule' &&
+          isAgain(operation) &&
           operation.createdAt >= first.createdAt,
       ) ?? first;
     const rollback =
@@ -116,9 +148,8 @@ async function readLaunched(services: Services, userId: string, runs: Run[]) {
 
 /** The last run with its steps, and how the previous ones ended. */
 export async function describeRun(services: Services, schedule: Schedule) {
-  const { userId, id: scheduleId, componentId } = schedule;
-  const { database } = services;
-  const runs = await database
+  const { userId, id: scheduleId } = schedule;
+  const runs = await services.database
     .select()
     .from(scheduleRuns)
     .where(and(eq(scheduleRuns.userId, userId), eq(scheduleRuns.scheduleId, scheduleId)))
@@ -127,58 +158,72 @@ export async function describeRun(services: Services, schedule: Schedule) {
   const [run] = runs;
   if (!run) return { run: null, runs: [] };
 
-  await followRunning(services, run);
-  const launched = await readLaunched(services, userId, runs);
-  const { deployment, rollback } = launched(run);
-  const [staging] = run.preOperationId
-    ? await database
-        .select()
-        .from(operations)
-        .where(and(eq(operations.userId, userId), eq(operations.id, run.preOperationId)))
-    : [];
-  const { component, environments } = await getComponent(services, userId, componentId);
-  const pro = environments.find(({ name }) => name === 'pro');
-  const state = stateOfRun(run, { deployment, rollback });
-  const previous =
-    pro && state === 'deployed' && deployment?.commit === pro.deployedCommit
-      ? listVersions(
-          component.target,
-          await listReleases(services, pro),
-          pro.deployedCommit,
-          services.now(),
-        ).find(({ commit, returnMethod }) => returnMethod && commit === deployment.replacedCommit)
-      : undefined;
-  const [numbered] = deployment ? await withNumbers(services, component, [deployment]) : [];
-  const { id, plannedAt, deployAt, taggedAt, tag, previousTag, reason, branches } = run;
+  const shown = run.action !== 'deploy';
+  const details = shown ? await detailsOfRun(services, run, { last: true }) : null;
+  const past = shown ? runs.slice(1) : runs.slice(0, SHOWN_RUNS);
+  const launched = await readLaunched(services, userId, past);
   return {
-    run: {
-      id,
-      state,
-      unfinished: isUnfinished(state),
-      plannedAt,
-      deployAt,
-      tag,
-      previousTag: numbered
-        ? (numbered.replacedVersion ?? previousTag)
-        : (pro?.deployedVersion ?? previousTag),
-      reason,
-      branches,
-      taggedAt,
-      staging: staging ? stepOf(staging) : null,
-      deployment: deployment && stepOf(deployment),
-      rollback: rollback && { ...stepOf(rollback), version: rollback.version },
-      returnTo: previous?.externalId ?? null,
-    },
-    runs: runs.slice(1).map((one) => ({
+    run: details,
+    runs: past.map((one) => ({
       id: one.id,
+      action: one.action,
       plannedAt: one.plannedAt,
-      tag: one.taggedAt ? one.tag : null,
+      tag: one.taggedAt ? one.tag : one.content,
       taggedAt: one.taggedAt,
       state: stateOfRun(one, launched(one)),
       reason: one.reason,
     })),
   };
 }
+
+/** A run with its steps, and with what is still possible to go back to. */
+export async function detailsOfRun(services: Services, run: Run, { last }: { last: boolean }) {
+  const { userId, componentId } = run;
+  await followRunning(services, run);
+  const { deployment, rollback } = (await readLaunched(services, userId, [run]))(run);
+  const [staging] = run.preOperationId
+    ? await services.database
+        .select()
+        .from(operations)
+        .where(and(eq(operations.userId, userId), eq(operations.id, run.preOperationId)))
+    : [];
+  const { component, environments } = await getComponent(services, userId, componentId);
+  const place = environments.find(({ name }) => name === placeOf(run));
+  const state = stateOfRun(run, { deployment, rollback });
+  const previous =
+    place && state === 'deployed' && deployment?.commit === place.deployedCommit
+      ? listVersions(
+          component.target,
+          await listReleases(services, place),
+          place.deployedCommit,
+          services.now(),
+        ).find(({ commit, returnMethod }) => returnMethod && commit === deployment.replacedCommit)
+      : undefined;
+  const [numbered] = deployment ? await withNumbers(services, component, [deployment]) : [];
+  const { id, action, plannedAt, deployAt, taggedAt, previousTag, reason, branches } = run;
+  const before = last ? (place?.deployedVersion ?? previousTag) : previousTag;
+  return {
+    id,
+    action,
+    environment: placeOf(run),
+    state,
+    unfinished: isUnfinished(state),
+    plannedAt,
+    deployAt,
+    tag: run.tag ?? run.content ?? deployment?.version ?? null,
+    previousTag: numbered ? (numbered.replacedVersion ?? previousTag) : before,
+    reason,
+    branches,
+    taggedAt,
+    staging: staging ? stepOf(staging) : null,
+    deployment: deployment && stepOf(deployment),
+    rollback: rollback && { ...stepOf(rollback), version: rollback.version },
+    returnTo: previous?.externalId ?? null,
+  };
+}
+
+const isVersion = or(isNull(scheduleRuns.action), ne(scheduleRuns.action, 'deploy'));
+const placeOf = ({ environment }: Pick<Run, 'environment'>) => environment ?? 'pro';
 
 const stepOf = ({ id, status, createdAt, finishedAt, url, externalId }: Operation) => ({
   id,
@@ -189,8 +234,8 @@ const stepOf = ({ id, status, createdAt, finishedAt, url, externalId }: Operatio
   repeatable: externalId !== null,
 });
 
-async function followRunning(services: Services, { userId, componentId, tag }: Run) {
-  if (!tag) return;
+async function followRunning(services: Services, { userId, componentId, tag, operationId }: Run) {
+  if (!tag && !operationId) return;
   const running = await services.database
     .select({ id: operations.id })
     .from(operations)

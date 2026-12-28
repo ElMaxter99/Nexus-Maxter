@@ -19,6 +19,8 @@ const target = (changes: object = {}) => ({
 });
 const run = (changes: object = {}) => ({
   id: 'monday',
+  action: 'both',
+  environment: 'pro',
   state: 'waiting',
   unfinished: true,
   plannedAt: at('08:00'),
@@ -365,6 +367,165 @@ test('rests between one time and the next', async ({ nexus, page }) => {
   await showing(page, 'Conflicto');
   await showing(page, 'Lunes, 4 ene');
   await showing(page, 'Antes en PRE');
+  await nexus.expectAccessible();
+  await expect(page.getByRole('link', { name: /Conflicto/ })).toHaveAttribute(
+    'href',
+    '/schedules/history/three',
+  );
+  await expect(page.getByRole('link', { name: 'Ver todas' })).toHaveAttribute(
+    'href',
+    '/schedules/history?component=api&period=year',
+  );
+});
+
+const entry = (id: string, changes: object = {}) => ({
+  id,
+  component: 'Castellón · API',
+  target: 'server',
+  action: 'both',
+  environment: 'pro',
+  tag: 'v2.11.0',
+  plannedAt: at('08:00'),
+  deployAt: at('09:00'),
+  taggedAt: at('08:01'),
+  endedAt: at('09:03'),
+  reason: null,
+  state: 'deployed',
+  ...changes,
+});
+const history = (entries: object[], total = entries.length) => ({
+  entries,
+  total,
+  any: true,
+  components: [
+    { id: 'api', name: 'Castellón · API' },
+    { id: 'web', name: 'GasolinaRadar-API' },
+  ],
+});
+const entries = [
+  entry('monday'),
+  entry('ci', {
+    component: 'GasolinaRadar-API',
+    tag: 'v1.8.3',
+    state: 'failed',
+    reason: 'ciFailed',
+    endedAt: at('08:00'),
+  }),
+  entry('admin', {
+    component: 'gasolinaradar-admin',
+    target: 'vercel',
+    action: 'deploy',
+    environment: 'pre',
+    tag: 'main',
+    endedAt: at('07:02'),
+  }),
+  entry('app', {
+    component: 'GasolinaRadar-app',
+    target: 'mobile',
+    action: 'create',
+    environment: null,
+    tag: 'v3.4.0',
+    state: 'created',
+    endedAt: '2026-12-25T17:01:00Z',
+  }),
+  entry('same', { tag: null, state: 'unchanged', endedAt: '2026-12-14T07:00:00Z' }),
+];
+
+test('keeps the history of what was planned', async ({ nexus, page }) => {
+  const asked: string[] = [];
+  await answer(nexus, {
+    'GET /schedules': [schedule()],
+    'GET /schedules/runs': (request: Request) => {
+      const query = new URL(request.url()).searchParams;
+      asked.push(query.toString());
+      if (query.get('result') === 'waiting') return history([]);
+      if (query.get('component')) return history(entries.slice(0, 1));
+      return query.get('before')
+        ? history([entry('older', { tag: 'v2.10.2' })], 6)
+        : history(entries, 6);
+    },
+    'GET /schedules/runs/monday': {
+      run: run({
+        state: 'deployed',
+        unfinished: false,
+        deployment: step('succeeded', '09:03'),
+        returnTo: 'release-1',
+      }),
+      schedule: { ...schedule(), deleted: false },
+      current: true,
+    },
+  });
+  await page.goto('/schedules');
+  await page.getByRole('link', { name: 'Historial' }).click();
+  await showing(page, 'Hoy, 09:03');
+  await showing(page, 'Viernes, 18:01');
+  await showing(page, 'CI con fallos');
+  await nexus.expectAccessible();
+  await page.getByRole('button', { name: 'Ver más' }).click();
+  await showing(page, 'v2.10.2');
+  await expect(page.getByRole('button', { name: 'Ver más' })).toHaveCount(0);
+  expect(asked.at(-1)).toContain('before=same');
+
+  await page.getByRole('combobox', { name: 'Resultado' }).selectOption('Te espera');
+  await showing(page, 'Sin resultados');
+  await nexus.expectAccessible();
+  await page.getByRole('button', { name: 'Quitar filtros' }).click();
+  await page.getByRole('combobox', { name: 'Componente' }).selectOption('Castellón · API');
+  await expect(page.getByText('Viernes, 18:01').filter({ visible: true })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Castellón · API' }).filter({ visible: true }).click();
+
+  await showing(page, 'Hoy, 28 dic');
+  await expect(page.getByRole('link', { name: /Cada lunes, 08:00 y 09:00/ })).toHaveAttribute(
+    'href',
+    '/schedules/weekly',
+  );
+  await expect(page.getByRole('link', { name: /v2.11.0 en PRO/ })).toHaveAttribute(
+    'href',
+    '/operations/operation-09:03',
+  );
+  await expect(button(page, 'Volver a v2.10.2')).toBeVisible();
+  await nexus.expectAccessible();
+  await page
+    .getByRole('link', { name: /^(Volver|Historial)$/ })
+    .filter({ visible: true })
+    .click();
+  await expect(page).toHaveURL('/schedules/history?component=api');
+});
+
+test('only looks at what came from a schedule that is gone', async ({ nexus, page }) => {
+  await answer(nexus, {
+    'GET /schedules/runs/old': {
+      run: run({
+        id: 'old',
+        state: 'failed',
+        reason: 'conflict',
+        branches: ['develop', 'main'],
+        taggedAt: null,
+        staging: null,
+        unfinished: false,
+      }),
+      schedule: { ...schedule({ status: 'done' }), deleted: true },
+      current: false,
+    },
+  });
+  await page.goto('/schedules/history/old');
+  await showing(page, 'v2.11.0 no se ha creado: develop choca con main');
+  await showing(page, 'Borrado');
+  await expect(page.getByRole('link', { name: /Programado Borrado/ })).toHaveCount(0);
+  await expect(button(page, 'Volver a ensayar')).toHaveCount(0);
+  await nexus.expectAccessible();
+});
+
+test('has nothing in the history yet, or cannot read it', async ({ nexus, page }) => {
+  await answer(nexus, {
+    'GET /schedules/runs': { entries: [], total: 0, any: false, components: [] },
+  });
+  await page.goto('/schedules/history');
+  await showing(page, 'Nada ejecutado');
+  await expect(page.getByRole('combobox')).toHaveCount(0);
+  await nexus.expectAccessible();
+  await page.goto('/schedules/history/unknown');
+  await showing(page, 'No se ha podido cargar');
   await nexus.expectAccessible();
 });
 
