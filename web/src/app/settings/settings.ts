@@ -6,7 +6,7 @@ import { RecoveryCodes } from '../access/recovery-codes';
 import { FirstSteps } from '../connections/first-steps';
 import { Brand } from '../shell/brand';
 import { Page } from '../shell/page';
-import { groups } from './groups';
+import { groupPage, groups } from './groups';
 import { NewCodes } from './new-codes';
 import { SettingsData } from './settings-data';
 import { SettingsMenu } from './settings-menu';
@@ -23,7 +23,7 @@ import { SettingsMenu } from './settings-menu';
         </button>
       </nx-page>
     } @else {
-      <nx-page [heading]="heading()" [back]="heading() === 'Ajustes' ? undefined : settings">
+      <nx-page [heading]="heading()" [back]="back()">
         <div [class.settings-columns]="!data.narrow()">
           @if (!data.narrow()) {
             <nx-settings-menu [current]="group()?.id ?? 'account'" />
@@ -41,7 +41,6 @@ export class Settings {
   private readonly router = inject(Router);
   protected readonly newCodes = inject(NewCodes);
   protected readonly data = inject(SettingsData);
-  protected readonly settings = { path: '/settings', label: 'Ajustes' };
   private readonly url = toSignal(
     this.router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
@@ -53,9 +52,15 @@ export class Settings {
     const id = this.url().split(/[?#]/)[0]?.split('/')[2];
     return groups.find((group) => group.id === id);
   });
-  protected readonly heading = computed(() =>
-    this.data.narrow() ? (this.group()?.label ?? 'Ajustes') : 'Ajustes',
-  );
+  private readonly inDevices = computed(() => this.url().startsWith('/settings/alerts/app'));
+  protected readonly heading = computed(() => {
+    if (!this.data.narrow()) return 'Ajustes';
+    return this.inDevices() ? 'Avisos en la app' : (this.group()?.label ?? 'Ajustes');
+  });
+  protected readonly back = computed(() => {
+    if (this.heading() === 'Ajustes') return undefined;
+    return this.inDevices() ? groupPage('alerts') : { path: '/settings', label: 'Ajustes' };
+  });
 
   constructor() {
     inject(FirstSteps).finish();

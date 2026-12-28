@@ -1,5 +1,6 @@
 import { and, desc, eq, gt, lte, ne } from 'drizzle-orm';
 import { type firstFactors, passwords, type sessionStages, sessions, users } from '../db/schema';
+import { dropOtherDevices, dropSessionDevices } from '../push/devices';
 import { randomToken } from '../security/random';
 import type { Services } from '../services';
 import type { User } from './users';
@@ -122,7 +123,13 @@ export async function listSessions({ database, now }: Services, userId: string) 
     .orderBy(desc(sessions.lastSeenAt));
 }
 
-export async function closeSession({ database }: Services, userId: string, id: string) {
+export async function closeSession(services: Services, userId: string, id: string) {
+  await dropSessionDevices(services, userId, id);
+  return endSession(services, userId, id);
+}
+
+/** Its device keeps getting alerts, as when the same account signs in on it again. */
+export async function endSession({ database }: Services, userId: string, id: string) {
   const closed = await database
     .delete(sessions)
     .where(and(eq(sessions.userId, userId), eq(sessions.id, id)))
@@ -130,11 +137,13 @@ export async function closeSession({ database }: Services, userId: string, id: s
   return closed.length > 0;
 }
 
-export async function closeSessions({ database, now }: Services, userId: string, exceptId = '') {
+export async function closeSessions(services: Services, userId: string, exceptId = '') {
+  const { database, now } = services;
   const closed = await database
     .delete(sessions)
     .where(and(eq(sessions.userId, userId), ne(sessions.id, exceptId)))
     .returning();
+  await dropOtherDevices(services, userId, exceptId);
   return closed.filter(({ stage, expiresAt }) => stage === 'active' && expiresAt > now()).length;
 }
 

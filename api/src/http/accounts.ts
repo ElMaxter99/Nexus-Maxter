@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { recordActivity } from '../audit/activity';
-import { closeSession, findSession, type Session } from '../auth/sessions';
+import { closeSession, endSession, findSession, type Session } from '../auth/sessions';
 import type { Services } from '../services';
 import { describeClient, forgetCookie, keepCookie, sessionToken } from './session';
 
@@ -51,7 +51,7 @@ export async function makeRoomFor(services: Services, context: Context, userId: 
   if (accounts.length === 0) return;
   const isRepeated = ({ session }: OpenAccount) => session.userId === userId;
   for (const { session } of accounts.filter(isRepeated)) {
-    await closeSession(services, session.userId, session.id);
+    await endSession(services, session.userId, session.id);
   }
   keepOthers(
     context,

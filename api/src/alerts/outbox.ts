@@ -6,6 +6,9 @@ import { readIntegration } from '../integrations/settings';
 import { type AlertContent, alertMessage } from '../mail/messages';
 import { sendMail } from '../mail/settings';
 import { sendMessage } from '../providers/telegram';
+import { listDevices, readPushPreferences } from '../push/devices';
+import { pushText } from '../push/message';
+import { pushToDevices } from '../push/send';
 import type { Services } from '../services';
 import {
   findAccount,
@@ -58,9 +61,11 @@ export async function queueAlert(services: Services, alert: Alert): Promise<Stor
 
 async function channelsFor(services: Services, { userId, projectId, content }: Alert) {
   const preference = preferenceFor(content);
-  const [mail, telegram] = await Promise.all([
+  const [mail, telegram, push, devices] = await Promise.all([
     readPreferences(services, userId),
     findAccount(services, userId),
+    readPushPreferences(services, userId),
+    listDevices(services, userId),
   ]);
   const always = content.kind === 'success' && content.automatic;
   const channels: Channel[] = always || mail[preference] ? ['mail'] : [];
@@ -72,6 +77,7 @@ async function channelsFor(services: Services, { userId, projectId, content }: A
   ) {
     channels.push('telegram');
   }
+  if (devices.length > 0 && (always || push[preference])) channels.push('push');
   return channels;
 }
 
@@ -154,12 +160,24 @@ const send: Record<Channel, (services: Services, delivery: Delivery) => Promise<
     const { html, button } = telegramMessage(content, services);
     await writeTo(services, account, html, button);
   },
+
+  async push(services, { user, alert: { key, content } }) {
+    if (user) await pushToDevices(services, user.id, pushText(content, key, services));
+  },
 };
 
 export async function sendTelegramTest(services: Services, userId: string) {
   const account = await findAccount(services, userId);
   if (account && isReachable(account)) await writeTo(services, account, '<b>Aviso de prueba</b>');
 }
+
+export const sendPushTest = (services: Services, userId: string) =>
+  pushToDevices(services, userId, {
+    title: 'Aviso de prueba',
+    body: 'Nexus',
+    path: '/settings/alerts',
+    tag: 'test',
+  });
 
 async function writeTo(
   services: Services,

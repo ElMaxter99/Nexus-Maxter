@@ -178,6 +178,12 @@ export const routes: Routes = [
             loadComponent: () => import('./settings/alerts-group').then((file) => file.AlertsGroup),
           },
           {
+            path: 'alerts/app',
+            title: 'Avisos en la app',
+            canActivate: [inStage('active', 'user')],
+            loadComponent: () => import('./settings/app-devices').then((file) => file.AppDevices),
+          },
+          {
             path: 'app',
             title: 'App',
             loadComponent: () => import('./settings/app-group').then((file) => file.AppGroup),

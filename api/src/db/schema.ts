@@ -24,7 +24,7 @@ export const userRoles = ['user', 'superadmin'] as const;
 export const userStatuses = ['invited', 'active', 'disabled'] as const;
 export const providers = ['github', 'vercel', 'render', 'npm'] as const;
 export const integrationProviders = ['github', 'vercel', 'telegram'] as const;
-export const alertChannels = ['mail', 'telegram'] as const;
+export const alertChannels = ['mail', 'telegram', 'push'] as const;
 export const telegramStatuses = ['open', 'muted', 'blocked'] as const;
 export const targets = ['server', 'vercel', 'render', 'npm', 'mobile'] as const;
 export const secondFactors = ['app', 'email'] as const;
@@ -771,6 +771,35 @@ export const alerts = sqliteTable(
     index('alerts_due').on(table.attemptAt),
   ],
 );
+
+export const pushDevices = sqliteTable(
+  'push_devices',
+  {
+    userId: ownerId(),
+    id: text('id').notNull(),
+    sessionId: text('session_id').notNull(),
+    name: text('name').notNull(),
+    endpoint: text('endpoint').notNull(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.id] }),
+    index('push_devices_session').on(table.sessionId),
+  ],
+);
+
+export const pushPreferences = sqliteTable('push_preferences', {
+  userId: ownerId().primaryKey(),
+  alerts: text('alerts', { mode: 'json' }).$type<Preferences>().notNull(),
+});
+
+export const pushKeys = sqliteTable('push_keys', {
+  id: text('id').primaryKey(),
+  publicKey: text('public_key').notNull(),
+  encryptedKey: text('encrypted_key').notNull(),
+});
 
 export const telegramAccounts = sqliteTable(
   'telegram_accounts',

@@ -6,7 +6,7 @@ import { recordAction, requireRole, requireStage, type SessionVariables } from '
 import { testMessage } from '../mail/messages';
 import { sendMail } from '../mail/settings';
 import type { Services } from '../services';
-import { sendTelegramTest } from './outbox';
+import { sendPushTest, sendTelegramTest } from './outbox';
 import { preferencesRequest, readPreferences, savePreferences } from './preferences';
 
 export function alertRoutes(services: Services) {
@@ -35,6 +35,7 @@ export function alertRoutes(services: Services) {
     const results = await Promise.allSettled([
       sendMail(services, { userId: user.id, to: email, kind: 'test' }, async () => testMessage()),
       sendTelegramTest(services, user.id),
+      sendPushTest(services, user.id),
     ]);
     const failed = results.find((result) => result.status === 'rejected');
     if (failed) throw failed.reason;
