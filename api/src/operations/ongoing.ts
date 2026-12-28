@@ -104,6 +104,7 @@ async function findOutside(services: Services, known: ComponentTree) {
   const component = isFresh(services, known) ? known : await lookAgain(services, known);
   const environment = runningEnvironment(component);
   if (!environment) return undefined;
+  if (environment.checkFailure) return { componentId: component.id, status: 'unknown' as const };
   const [deployment] = await services.database
     .select()
     .from(deployments)
@@ -136,7 +137,7 @@ async function findOutside(services: Services, known: ComponentTree) {
 }
 
 const runningEnvironment = ({ environments }: ComponentTree) =>
-  environments.find(({ lastStatus, checkFailure }) => lastStatus === 'running' && !checkFailure);
+  environments.find(({ lastStatus }) => lastStatus === 'running');
 
 const isFresh = ({ now }: Services, { environments }: ComponentTree) =>
   environments.some(

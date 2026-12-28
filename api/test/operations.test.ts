@@ -791,7 +791,7 @@ describe('what is under way', () => {
     ]);
   });
 
-  it('includes what was launched outside Nexus while its provider answers', async () => {
+  it('includes what was launched outside Nexus, and admits when its provider does not answer', async () => {
     await addComponent('vercel');
     await addDeployments('pro', [OLD]);
     await services.database.insert(deployments).values({
@@ -816,8 +816,11 @@ describe('what is under way', () => {
     expect(calls).toEqual([]);
 
     wait(60_000);
-    expect(await underWay()).toEqual([]);
+    expect(await underWay()).toEqual([{ componentId: 'api', status: 'unknown' }]);
     expect(calls).not.toEqual([]);
+
+    await change({ lastStatus: 'succeeded', checkFailure: null });
+    expect(await underWay()).toEqual([]);
   });
 });
 

@@ -4,7 +4,7 @@ import { Api, ApiProblem } from '../core/api';
 import { Connection } from '../core/connection';
 import { SessionStore } from '../core/session';
 import { poll } from '../deploy/poll';
-import type { Ongoing, RequiredCi } from './status';
+import { type KnownCi, type Ongoing, type RequiredCi, usualKey } from './status';
 
 const WHILE_DEPLOYING = 3_000;
 const WHILE_WAITING = 10_000;
@@ -99,7 +99,7 @@ export class StatusWatch {
     if (!found) return;
     this.ci.set(found);
     for (const ci of found) {
-      if (ci.status !== 'unknown' && isActive(ci)) void this.askUsual(ci.componentId, ci.commit);
+      if (ci.status !== 'unknown' && isActive(ci)) void this.askUsual(ci);
     }
   }
 
@@ -131,19 +131,22 @@ export class StatusWatch {
     });
   }
 
-  private async askUsual(componentId: string, commit: string) {
-    if (this.asked.has(commit)) return;
-    this.asked.add(commit);
+  private async askUsual(ci: KnownCi) {
+    const key = usualKey(ci);
+    if (this.asked.has(key)) return;
+    this.asked.add(key);
     const { total } = await this.api
-      .get<UsualDurations>(`/components/${componentId}/version/ci/usual?commit=${commit}`)
+      .get<UsualDurations>(`/components/${ci.componentId}/version/ci/usual?commit=${ci.commit}`)
       .catch(() => ({ total: null }));
-    this.usual.update((usual) => ({ ...usual, [commit]: total }));
+    this.usual.update((usual) => ({ ...usual, [key]: total }));
   }
 }
 
 function changedBetween(before: Ongoing[], after: Ongoing[]) {
-  const keyOf = ({ componentId, id, environment, status }: Ongoing) =>
-    [componentId, id, environment, status].join(' ');
+  const keyOf = (one: Ongoing) =>
+    one.status === 'unknown'
+      ? one.componentId
+      : [one.componentId, one.id, one.environment, one.status].join(' ');
   const [old, current] = [before.map(keyOf), after.map(keyOf)];
   const moved = [
     ...before.filter((one) => !current.includes(keyOf(one))),

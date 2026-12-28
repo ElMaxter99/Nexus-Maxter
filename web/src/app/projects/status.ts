@@ -14,7 +14,9 @@ import type { EnvironmentName, StageStatus } from '../deploy/deployment';
 import { environmentLabel, inSentence, longDuration, versionName } from '../deploy/wording';
 import type { Target } from '../ui/target-icon';
 
-export type Ongoing = {
+export type Ongoing = Deploying | { componentId: string; status: 'unknown' };
+
+export type Deploying = {
   componentId: string;
   /** Null when it was launched outside Nexus. */
   id: string | null;
@@ -37,6 +39,10 @@ export type KnownCi = CiSummary & {
 };
 export type RequiredCi = KnownCi | { componentId: string; status: 'unknown' };
 
+/** Components of the same repository may not wait for the same workflows. */
+export const usualKey = ({ componentId, commit }: Pick<KnownCi, 'componentId' | 'commit'>) =>
+  `${componentId} ${commit}`;
+
 type Tracked = { id: string; name: string; target: Target };
 
 export type StatusRow = Omit<Situation, 'state'> & {
@@ -52,7 +58,7 @@ export type Known = {
   ongoing: Ongoing[] | null;
   /** Null when GitHub could not be asked. */
   ci: RequiredCi[] | null;
-  /** In seconds, by commit. */
+  /** In seconds, by `usualKey`. */
   usual: Partial<Record<string, number | null>>;
   /** The version that is ready to be created. */
   ready?: string | null | undefined;
@@ -90,7 +96,9 @@ export function describeStatus(components: Tracked[], known: Known): StatusRow[]
       ...(isWhole && row.state === 'free' && { detail: describeFree(known) }),
       names: listed(names),
       label:
-        isWhole && row.state === 'unknown' && known.ongoing
+        isWhole &&
+        row.state === 'unknown' &&
+        known.ongoing?.every(({ status }) => status !== 'unknown')
           ? 'Sin datos de la CI'
           : labels[row.state][names.length > 1 ? 1 : 0],
     }));
@@ -103,7 +111,7 @@ export const waitsForCi = (ci: RequiredCi[] | null | undefined) =>
 function describeComponent(component: Tracked, { ongoing, ci, usual, now }: Known): Row {
   const { id, name, target } = component;
   const deployment = ongoing?.find(({ componentId }) => componentId === id);
-  if (deployment) {
+  if (deployment && deployment.status !== 'unknown') {
     const isWaiting = deployment.status === 'waiting';
     const describe = isWaiting ? describeApproval : describeDeployment;
     return {
@@ -114,7 +122,7 @@ function describeComponent(component: Tracked, { ongoing, ci, usual, now }: Know
     };
   }
   const own = ci?.find(({ componentId }) => componentId === id);
-  if (own?.status === 'unknown' || !ongoing || (!ci && usesCi.includes(target))) {
+  if (deployment || own?.status === 'unknown' || !ongoing || (!ci && usesCi.includes(target))) {
     return {
       ...calm,
       state: 'unknown',
@@ -128,7 +136,7 @@ function describeComponent(component: Tracked, { ongoing, ci, usual, now }: Know
   }
   if (own && own.status !== 'passed') {
     return {
-      ...describeCi(own, { branch: own.branch, usual: usual[own.commit] ?? null, now }),
+      ...describeCi(own, { branch: own.branch, usual: usual[usualKey(own)] ?? null, now }),
       link:
         target === 'npm' ? ['/libraries', id, 'publish'] : ['/components', id, 'versions', 'new'],
       rank: isActive(own) ? ranks.ci : ranks.blocked,
@@ -157,7 +165,7 @@ function describeFree({ ci, ready, now }: Known) {
   return last ? passedText(last, now) : '';
 }
 
-function describeApproval(deployment: Ongoing, target: Target, now: number): Situation {
+function describeApproval(deployment: Deploying, target: Target, now: number): Situation {
   const when = elapsed(deployment.startedAt, new Date(now));
   return {
     ...calm,
@@ -170,7 +178,7 @@ function describeApproval(deployment: Ongoing, target: Target, now: number): Sit
   };
 }
 
-function describeDeployment(deployment: Ongoing, target: Target, now: number): Situation {
+function describeDeployment(deployment: Deploying, target: Target, now: number): Situation {
   const { kind, version, commit, stages, startedAt, usual } = deployment;
   const action =
     target === 'npm' ? 'Publicando' : kind === 'rollback' ? 'Volviendo a' : 'Desplegando';
@@ -204,15 +212,15 @@ function timePercent(startedAt: string, usual: number | null, now: number) {
   return Math.min(ALMOST, Math.round((seconds / usual) * 100));
 }
 
-const nameOf = (deployment: Ongoing, target: Target) =>
+const nameOf = (deployment: Deploying, target: Target) =>
   target === 'npm' && deployment.version
     ? `v${deployment.version.replace(/^v/, '')}`
     : versionName(deployment, target);
 
-const placeOf = ({ environment }: Ongoing, target: Target) =>
+const placeOf = ({ environment }: Deploying, target: Target) =>
   target === 'npm' ? 'en npm' : `en ${environmentLabel(environment)}`;
 
-function linkOf({ id, componentId }: Ongoing, target: Target) {
+function linkOf({ id, componentId }: Deploying, target: Target) {
   if (!id) return null;
   return target === 'npm' ? ['/libraries', componentId, 'publications', id] : ['/operations', id];
 }

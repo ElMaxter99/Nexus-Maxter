@@ -1,5 +1,5 @@
 import type { Target } from '../ui/target-icon';
-import { describeStatus, type Known, type Ongoing, type RequiredCi, waitsForCi } from './status';
+import { type Deploying, describeStatus, type Known, type RequiredCi, waitsForCi } from './status';
 
 const START = '2026-12-28T17:00:00Z';
 const after = (minutes: number, seconds = 0) => Date.parse(START) + (minutes * 60 + seconds) * 1000;
@@ -25,7 +25,7 @@ const ci = (componentId: string, changes: object = {}): RequiredCi => ({
   failed: [],
   ...changes,
 });
-const deployment = (componentId: string, changes: Partial<Ongoing> = {}): Ongoing => ({
+const deployment = (componentId: string, changes: Partial<Deploying> = {}): Deploying => ({
   componentId,
   id: 'run',
   environment: 'pro',
@@ -45,7 +45,7 @@ const deployment = (componentId: string, changes: Partial<Ongoing> = {}): Ongoin
 const known = (changes: Partial<Known> = {}): Known => ({
   ongoing: [],
   ci: [],
-  usual: { ['a'.repeat(40)]: 460 },
+  usual: { [`api ${'a'.repeat(40)}`]: 460 },
   now: after(2, 40),
   ...changes,
 });
@@ -148,6 +148,15 @@ describe('the status of a project', () => {
     expect(describeStatus([api, web], known({ ongoing: null }))).toMatchObject([
       { names: '', label: 'Sin datos' },
     ]);
+  });
+
+  it('does not call free what its provider does not answer about', () => {
+    const lost = known({ ongoing: [{ componentId: 'web', status: 'unknown' }] });
+    expect(describeStatus([api, web], lost)).toMatchObject([
+      { names: 'Web', label: 'Sin datos' },
+      { names: 'API', label: 'Libre' },
+    ]);
+    expect(describeStatus([web], lost)).toMatchObject([{ names: '', label: 'Sin datos' }]);
   });
 
   it('measures by its time a deployment without steps', () => {
