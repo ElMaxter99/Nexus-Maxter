@@ -20,7 +20,6 @@ export const upToDate = {
   obstacle: null,
   definitive: true,
   installedAt: '2026-12-18T10:03:00Z',
-  running: null,
   available: null,
   previous: { version: 'v0.9.0', installedAt: '2026-12-02T10:03:00Z', notes },
   unreleased: null,
@@ -105,6 +104,24 @@ export const ciJobs = () => [
   { name: 'web', status: 'running', startedAt: ago(6), finishedAt: null },
   { name: 'safari', status: 'running', startedAt: ago(6), finishedAt: null },
 ];
+export const ciOnly = (status: string, changes: object = {}) => ({
+  deployment: null,
+  ci: {
+    commit: nextVersion.commit,
+    status,
+    startedAt: ago(6),
+    finishedAt: null,
+    failed: [],
+    ...changes,
+  },
+});
+export const deploying = (done: number, changes: object = {}) => {
+  const { id, version, phases, startedAt } = deployment(done);
+  return {
+    deployment: { id, version, phases, startedAt, returning: false, usual: 180, ...changes },
+    ci: null,
+  };
+};
 export const usualCi = { total: 1020, jobs: { api: 180, web: 960, safari: 720 } };
 
 export const step = (kind: string, at: string, changes: object = {}) => ({
@@ -143,6 +160,7 @@ export class NexusApi {
   static async start(page: Page, replies: Record<string, Reply>) {
     const api = new NexusApi({
       'GET /new-version': { version: null },
+      'GET /activity': { deployment: null, ci: null },
       'GET /schedules': [],
       'GET /history': { official: true, entries: [] },
       'GET /rules': noRules,

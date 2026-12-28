@@ -111,7 +111,6 @@ describe('an installation of Nexus', () => {
       official: false,
       obstacle: null,
       installedAt: '2026-12-18T10:03:00Z',
-      running: null,
       available: {
         version: 'v1.3.0',
         migrations: 2,
@@ -216,7 +215,6 @@ describe('an installation of Nexus', () => {
         workflow_runs: [run(8, 'Desplegar Nexus v1.3.0', null)],
       },
     });
-    expect((await admin.get('/admin/nexus')).body.running).toBe('8');
     const { body } = await admin.post('/admin/nexus/deployments', { version: 'v1.3.0' });
     expect(body.code).toBe('deploymentInProgress');
   });
@@ -565,6 +563,92 @@ describe('the CI of the official repository', () => {
     expect(sent('POST', `${url}/cancel`)).toEqual([]);
     services.release.repository = 'lucia/nexus';
     expect((await admin.post('/admin/nexus/ci/7/cancel', {})).body.code).toBe('notSupported');
+  });
+});
+
+describe('what Nexus is doing', () => {
+  const activity = async () => (await admin.get('/admin/nexus/activity')).body;
+  const deployments = (...runs: object[]) => ({ workflow_runs: runs });
+  const steps = [
+    { name: 'Comprobar la versión', status: 'completed', conclusion: 'success' },
+    { name: 'Preparar Nexus', status: 'in_progress', conclusion: null },
+  ];
+  const deploying = (repository: string, version: string, installed: string) => ({
+    [`GET ${repository}/actions/workflows/deploy.yml/runs`]: deployments(
+      run(9, `Desplegar Nexus ${version}`, null),
+      run(8, 'Desplegar Nexus v1.2.5', 'failure'),
+      run(7, `Desplegar Nexus ${installed}`),
+    ),
+    [`GET ${repository}/actions/runs/9`]: run(9, `Desplegar Nexus ${version}`, null),
+    [`GET ${repository}/actions/runs/9/jobs`]: {
+      jobs: [{ name: 'deploy', status: 'in_progress', conclusion: null, steps }],
+    },
+  });
+  const ci = (status: string, conclusion: string | null) => ({
+    [`GET ${OFFICIAL}/actions/workflows/ci.yml/runs`]: deployments({
+      id: 1,
+      path: '.github/workflows/ci.yml',
+      event: 'push',
+      display_title: 'Historial',
+      head_branch: 'master',
+      head_sha: HEAD,
+      status,
+      conclusion,
+      run_started_at: '2026-12-28T07:00:00Z',
+      updated_at: '2026-12-28T07:17:00Z',
+      html_url: 'https://github.com/ElMaxter99/Nexus-Maxter/actions/runs/1',
+    }),
+  });
+
+  it('is nothing when no deployment is running', async () => {
+    expect(await activity()).toEqual({ deployment: null, ci: null });
+  });
+
+  it('tells the deployment that is running and how long they take', async () => {
+    answer(deploying(COPY, 'v1.3.0', 'v1.2.0'));
+    expect((await activity()).deployment).toMatchObject({
+      id: '9',
+      version: 'v1.3.0',
+      returning: false,
+      startedAt: '2026-12-18T10:00:00Z',
+      usual: 180,
+      phases: [
+        { name: 'check', status: 'succeeded' },
+        { name: 'prepare', status: 'running' },
+        { status: 'waiting' },
+        { status: 'waiting' },
+        { status: 'waiting' },
+      ],
+    });
+    answer(deploying(COPY, 'v1.1.0', 'v1.2.0'));
+    expect((await activity()).deployment).toMatchObject({ version: 'v1.1.0', returning: true });
+  });
+
+  it('follows the CI of master in the official repository', async () => {
+    services.release = { version: 'v1.3.0', repository: 'ElMaxter99/Nexus-Maxter' };
+    answer(ci('in_progress', null));
+    expect((await activity()).ci).toEqual({
+      commit: HEAD,
+      status: 'running',
+      startedAt: '2026-12-28T07:00:00Z',
+      finishedAt: null,
+      failed: [],
+    });
+    answer({
+      ...ci('completed', 'failure'),
+      [`GET ${OFFICIAL}/actions/runs/1/jobs`]: {
+        jobs: [
+          { name: 'api', status: 'completed', conclusion: 'success' },
+          { name: 'safari', status: 'completed', conclusion: 'failure' },
+        ],
+      },
+    });
+    expect((await activity()).ci).toMatchObject({ status: 'failed', failed: ['safari'] });
+  });
+
+  it('is only for the superadmin', async () => {
+    const lucia = await signIn(services, 'lucia');
+    expect((await lucia.get('/admin/nexus/activity')).status).toBe(403);
   });
 });
 

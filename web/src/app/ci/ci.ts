@@ -32,6 +32,8 @@ const LATE_AFTER = 1.2;
 const ALMOST = 96;
 const names: Partial<Record<string, string>> = { api: 'API', web: 'Web', safari: 'Safari' };
 
+export const jobName = (name: string) => names[name] ?? name;
+
 export const isActive = ({ status }: Pick<CiRun, 'status'>) =>
   status === 'queued' || status === 'running';
 
@@ -57,7 +59,11 @@ export const stateDots: Record<CiState, DotStatus> = {
   cancelled: 'none',
 };
 
-export function progressOf(run: CiRun, usual: number | null, now: number) {
+export function progressOf(
+  run: Pick<CiRun, 'status' | 'startedAt' | 'finishedAt'>,
+  usual: number | null,
+  now: number,
+) {
   const seconds = Math.max(0, (now - Date.parse(run.startedAt)) / 1000);
   const elapsed = longDuration(run.startedAt, run.finishedAt, now);
   const expected = usual ? `Suele tardar ${minutes(usual)}` : '';
@@ -81,7 +87,7 @@ export function progressOf(run: CiRun, usual: number | null, now: number) {
 
 export function describeJob(job: CiJob, run: CiRun, usual: number | undefined, now: number) {
   const { status, startedAt, finishedAt } = job;
-  const name = names[job.name] ?? job.name;
+  const name = jobName(job.name);
   const expected = usual ? minutes(usual) : '';
   if (status === 'waiting') return { name, dot: 'queued' as const, time: expected };
   if (status === 'skipped') {
@@ -103,4 +109,5 @@ export function otherTime(run: CiRun, usual: number | null, now: number) {
 
 const minutes = (seconds: number) => `${Math.max(1, Math.round(seconds / 60))} min`;
 
-const remainingText = (count: number) => (count === 1 ? 'Queda 1 min' : `Quedan unos ${count} min`);
+export const remainingText = (count: number) =>
+  count === 1 ? 'Queda 1 min' : `Quedan unos ${count} min`;

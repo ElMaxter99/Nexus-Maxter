@@ -17,12 +17,12 @@ import type { Services } from '../services';
 import { BRANCH, isOfficial, OFFICIAL_REPOSITORY, requireAccess } from './access';
 
 const WORKFLOW = 'ci.yml';
-const RUNS = `/actions/workflows/${WORKFLOW}/runs`;
+export const CI_RUNS = `/actions/workflows/${WORKFLOW}/runs`;
 const RECENT = 30;
 const SAMPLES = 3;
 
 const ofCommit = (commit: string) =>
-  `${RUNS}?head_sha=${commit}&branch=${BRANCH}&event=push&per_page=1`;
+  `${CI_RUNS}?head_sha=${commit}&branch=${BRANCH}&event=push&per_page=1`;
 
 export async function checkCi(token: string, commit: string): Promise<ChecksState> {
   const { workflow_runs } = await read(
@@ -43,7 +43,7 @@ export async function describeCi(services: Services, commit: string) {
   const token = await officialToken(services, 'read');
   const [own, recent] = await Promise.all([
     readRuns(token, OFFICIAL_REPOSITORY, ofCommit(commit)),
-    readRuns(token, OFFICIAL_REPOSITORY, `${RUNS}?per_page=${RECENT}`),
+    readRuns(token, OFFICIAL_REPOSITORY, `${CI_RUNS}?per_page=${RECENT}`),
   ]);
   const [current] = own;
   return {
@@ -64,7 +64,7 @@ export async function usualDurations(services: Services) {
   const runs = await readRuns(
     token,
     OFFICIAL_REPOSITORY,
-    `${RUNS}?branch=${BRANCH}&event=push&status=success&per_page=${SAMPLES}`,
+    `${CI_RUNS}?branch=${BRANCH}&event=push&status=success&per_page=${SAMPLES}`,
   );
   return usualOf(await Promise.all(runs.map(({ id }) => readJobs(token, OFFICIAL_REPOSITORY, id))));
 }

@@ -1,5 +1,6 @@
 import { InjectionToken, inject } from '@angular/core';
 import { SwUpdate } from '@angular/service-worker';
+import { isOlder, type NexusDeployment } from './nexus';
 
 const LONGEST_WAIT = 10_000;
 
@@ -19,3 +20,13 @@ export const goAfterDeploying = new InjectionToken('goAfterDeploying', {
     };
   },
 });
+
+/** Where the page goes to tell how it ended. */
+export function deployedAddress(
+  { version, from }: Pick<NexusDeployment, 'version' | 'from'>,
+  forward: 'deployed' | 'updated',
+) {
+  if (!version) return '/nexus';
+  const done = from && isOlder(version, from) ? 'returned' : forward;
+  return `/nexus?${new URLSearchParams({ done, version })}`;
+}

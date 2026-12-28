@@ -18,7 +18,6 @@ type Previous = { version: string; installedAt: string; notes: ReleaseNotes | nu
 type Known = {
   definitive: boolean;
   installedAt: string | null;
-  running: string | null;
   available: Awaited<ReturnType<typeof describeAvailable>> | null;
   previous: Previous | null;
   unreleased: ReleaseNotes | null;
@@ -36,7 +35,6 @@ export type NexusStatus = {
 const unknown: Known = {
   definitive: false,
   installedAt: null,
-  running: null,
   available: null,
   previous: null,
   unreleased: null,
@@ -68,7 +66,6 @@ export async function describeNexus(services: Services): Promise<NexusStatus> {
       obstacle: null,
       definitive: releases.some((found) => found.version === version && found.definitive),
       installedAt: installationOf(version, deployments)?.finishedAt ?? null,
-      running: deployments.find(({ outcome }) => outcome === 'running')?.id ?? null,
       available,
       previous: before && { ...before, notes },
       unreleased,
@@ -121,6 +118,14 @@ async function describeAvailable(
 
 const installationOf = (version: string, deployments: Deployments) =>
   deployments.find((run) => run.outcome === 'succeeded' && run.version === version);
+
+/** The version that was installed when a deployment started. */
+export function replacedBy(id: string, deployments: Deployments) {
+  const position = deployments.findIndex((run) => run.id === id);
+  return deployments
+    .slice(position + 1)
+    .find(({ outcome, version }) => outcome === 'succeeded' && version)?.version;
+}
 
 export function previousTo(
   version: string,
