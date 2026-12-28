@@ -220,3 +220,24 @@ test('marks an expired connection without opening its group', async ({ nexus, pa
   await expect(page.getByRole('link', { name: /Vercel/ })).toContainText('Caducada');
   await nexus.expectAccessible();
 });
+
+test('does not count a connection that lost its access', async ({ nexus, page }) => {
+  await nexus.signIn(
+    await nexus.account({ username: 'maxter', password: PASSWORD, secondFactor: 'app' }),
+  );
+  await page.route('**/api/connections', (route) =>
+    route.fulfill({
+      json: [
+        { provider: 'github', account: 'tienda', accounts: 1, integrationConfigured: true },
+        { provider: 'vercel', account: 'tienda', lostAccess: true },
+      ],
+    }),
+  );
+  await page.goto('/settings');
+  const group = page.getByRole('link', { name: /Conexiones/ });
+  await expect(group).toContainText('1 de 3');
+  await expect(group).toHaveAccessibleName(/Sin acceso/);
+  await group.click();
+  await expect(page.getByRole('link', { name: /Vercel/ })).toContainText('Sin acceso');
+  await nexus.expectAccessible();
+});

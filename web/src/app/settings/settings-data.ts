@@ -38,13 +38,20 @@ export class SettingsData {
   });
 
   readonly expired = computed(() => this.links.value()?.connections.filter(hasExpired).length ?? 0);
-  readonly lostTelegram = computed(() => !!this.links.value()?.telegram.account?.lostAccess);
+  readonly lostAccess = computed(() => {
+    const links = this.links.value();
+    if (!links) return false;
+    return (
+      !!links.telegram.account?.lostAccess ||
+      links.connections.some(({ account, lostAccess }) => account && lostAccess)
+    );
+  });
   readonly connected = computed(() => {
     const links = this.links.value();
     if (!links) return undefined;
     const { connections, telegram } = links;
     const working = connections.filter(
-      (connection) => connection.account && !hasExpired(connection),
+      (connection) => connection.account && !connection.lostAccess && !hasExpired(connection),
     ).length;
     return {
       count: working + (telegram.account && !telegram.account.lostAccess ? 1 : 0),

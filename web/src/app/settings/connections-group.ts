@@ -73,8 +73,9 @@ export class ConnectionsGroup {
   protected statusOf(connection: Connection) {
     if (!connection.account) return notConnected;
     const expiry = expiryOf(connection);
-    if (!expiry || expiry.kind === 'ok') return { kind: 'ok', label: 'Conectado' } as const;
-    return expiry.kind === 'bad' ? ({ kind: 'bad', label: 'Caducada' } as const) : expiry;
+    if (expiry?.kind === 'bad') return { kind: 'bad', label: 'Caducada' } as const;
+    if (connection.lostAccess) return { kind: 'bad', label: 'Sin acceso' } as const;
+    return expiry?.kind === 'wait' ? expiry : ({ kind: 'ok', label: 'Conectado' } as const);
   }
 
   protected describe({ provider, account, accounts }: Connection) {

@@ -71,7 +71,7 @@ export class SettingsMenu {
   protected readonly trouble = computed(() => {
     const expired = this.data.expired();
     if (expired) return plural(expired, 'caducada', 'caducadas');
-    return this.data.lostTelegram() ? 'Sin acceso' : undefined;
+    return this.data.lostAccess() ? 'Sin acceso' : undefined;
   });
 
   protected readonly summaries = computed((): Record<GroupId, Summary> => {
