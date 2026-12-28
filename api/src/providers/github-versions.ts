@@ -43,23 +43,6 @@ export async function commitVersion(
   return commitFiles(token, repository, parent, message, [...files, ...others]);
 }
 
-export async function createTagObject(
-  token: string,
-  repository: string,
-  { tag, message, commit }: { tag: string; message: string; commit: string },
-): Promise<string> {
-  const { sha } = await read(
-    await request(token, 'POST', `/repos/${repository}/git/tags`, {
-      tag,
-      message,
-      object: commit,
-      type: 'commit',
-    }),
-    z.object({ sha: z.string() }),
-  );
-  return sha;
-}
-
 export type RefUpdate = { name: string; before: string | null; after: string };
 
 const mutation = `mutation($input: UpdateRefsInput!) {

@@ -332,7 +332,7 @@ describe('the creation', () => {
     expect(status).toBe(202);
     expect(body).toMatchObject({ status: 'created', operation: { status: 'running' } });
     expect(git.heads).toMatchObject({ main: develop, develop });
-    expect(git.tags['v1.3.0']).toMatchObject({ commit: develop, message: 'Version 1.3.0' });
+    expect(git.tags['v1.3.0']).toEqual({ commit: develop });
     expect(git.commits[git.heads.staging ?? '']?.message).toBe(
       'Alineado staging con la versión v1.3.0 [skip ci]',
     );

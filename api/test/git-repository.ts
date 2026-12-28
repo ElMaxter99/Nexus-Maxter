@@ -10,8 +10,7 @@ export function gitRepository(fullName: string, { files }: { files: Record<strin
   const base = `https://api.github.com/repos/${fullName}`;
   const commits: Record<string, Commit> = {};
   const heads: Heads = {};
-  const tags: Record<string, { commit: string; message: string }> = {};
-  const tagObjects: Record<string, { tag: string; commit: string; message: string }> = {};
+  const tags: Record<string, { commit: string }> = {};
   const state = { conflicts: false, isProtected: false, temporary: [] as string[] };
   let count = 0;
 
@@ -98,9 +97,12 @@ export function gitRepository(fullName: string, { files }: { files: Record<strin
       ({ name, beforeOid }) => (current(name) ?? '0'.repeat(40)) !== beforeOid,
     );
     if (state.isProtected || stale) return { errors: [{ message: 'Reference update failed' }] };
+    if (updates.some(({ afterOid }) => !commits[afterOid])) {
+      return { errors: [{ message: 'Invalid object type tag, expected commit' }] };
+    }
     for (const { name, afterOid } of updates) {
-      const tag = tagObjects[afterOid];
-      if (tag) tags[tag.tag] = tag;
+      if (name.startsWith('refs/tags/'))
+        tags[name.replace('refs/tags/', '')] = { commit: afterOid };
       else heads[name.replace('refs/heads/', '')] = afterOid;
     }
     return {};
@@ -123,11 +125,6 @@ export function gitRepository(fullName: string, { files }: { files: Record<strin
     if (route === 'POST /git/commits') {
       const sha = add(body.message, body.parents, body.tree);
       return { sha, tree: { sha: body.tree } };
-    }
-    if (route === 'POST /git/tags') {
-      const sha = `tag-${body.tag}`;
-      tagObjects[sha] = { tag: body.tag, commit: body.object, message: body.message };
-      return { sha };
     }
     if (route === 'POST /git/refs') {
       const name = body.ref.replace('refs/heads/', '');
