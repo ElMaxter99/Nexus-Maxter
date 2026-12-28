@@ -247,12 +247,14 @@ test('a version goes through PRE and its approval to PRO, and back', async ({ ne
 test('Vercel and Render go to PRO and back', async ({ nexus, page }) => {
   const { web, payments } = await openShop(nexus, page);
   const goBack = button(page, 'Volver a esta versión');
+  const goBackTo = (version: string) =>
+    page.locator('tr, li').filter({ hasText: version }).locator(goBack);
   await page.goto(web);
   await expect(goBack).toHaveCount(1);
   await button(page, 'Pasar a PRO').click();
   await confirmPro(page, 'Pasar a PRO');
   await expect(environment(page, 'PRO')).toContainText('N.º 4', RUN);
-  await goBack.first().click();
+  await goBackTo('N.º 3').click();
   await confirmPro(page, 'Volver a esta versión');
   await expect(environment(page, 'PRO')).toContainText('N.º 3', RUN);
   await expect(page.getByText('Despliegue automático en pausa')).toBeVisible();
@@ -274,7 +276,7 @@ test('Vercel and Render go to PRO and back', async ({ nexus, page }) => {
   await expect(environment(page, 'PRO')).toContainText('N.º 3', RUN);
 
   await page.unroute('**/deployments');
-  await goBack.first().click();
+  await goBackTo('N.º 2').click();
   await confirmPro(page, 'Volver a esta versión');
   await expect(page.getByRole('progressbar')).toBeVisible();
   await page.keyboard.press('Escape');
