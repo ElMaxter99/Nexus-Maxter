@@ -11,10 +11,17 @@ import {
   requireStage,
   type SessionVariables,
 } from '../http/session';
+import { retryRequest } from '../operations/ci-runs';
 import { requireProConfirmation } from '../operations/routes';
 import { refreshComponent } from '../projects/refresh';
 import type { Services } from '../services';
-import { cancelProjectCi, describeProjectCi, retryProjectCi, usualProjectDurations } from './ci';
+import {
+  cancelProjectCi,
+  describeProjectCi,
+  retryProjectCi,
+  retryProjectCiJob,
+  usualProjectDurations,
+} from './ci';
 import { advanceVersion, createVersion, describeVersion } from './creation';
 import { describeNext, listPrepared, startRehearsal } from './rehearsal';
 import { describeSettings, findSettings, saveSettings, settingsChanges } from './settings';
@@ -99,10 +106,22 @@ export function componentVersionRoutes(services: Services) {
   routes.post('/:id/version/ci/:commit/retry', async (context) => {
     const { userId } = context.get('session');
     const { id, commit } = context.req.param();
-    const repeated = await retryProjectCi(services, userId, id, requireCommit(commit));
+    const { scope } = await readBody(context, retryRequest);
+    const repeated = await retryProjectCi(services, userId, id, requireCommit(commit), scope);
     await recordAction(services, context, {
       action: 'project',
       summary: `CI de «${repeated.title}» repetida en ${await labelOf(services, repeated.component)}`,
+    });
+    return context.body(null, 202);
+  });
+
+  routes.post('/:id/version/ci/:commit/jobs/:job/retry', async (context) => {
+    const { userId } = context.get('session');
+    const { id, commit, job } = context.req.param();
+    const repeated = await retryProjectCiJob(services, userId, id, requireCommit(commit), job);
+    await recordAction(services, context, {
+      action: 'project',
+      summary: `CI de «${repeated.title}» repetida en ${await labelOf(services, repeated.component)}: ${repeated.job}`,
     });
     return context.body(null, 202);
   });

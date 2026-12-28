@@ -86,7 +86,7 @@ export const deployment = (done: number, changes: object = {}) => ({
   ...changes,
 });
 
-const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+export const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 export const ciRun = (id: string, changes: object = {}) => ({
   id,
   title: 'Historial de lo programado',
@@ -99,10 +99,21 @@ export const ciRun = (id: string, changes: object = {}) => ({
   isCuttable: true,
   ...changes,
 });
+export const ciJob = (name: string, status: string, from: number, to?: number, changes = {}) => ({
+  id: name,
+  name,
+  status,
+  isCut: false,
+  isRetryable: false,
+  startedAt: ago(from),
+  finishedAt: to === undefined ? null : ago(to),
+  steps: [],
+  ...changes,
+});
 export const ciJobs = () => [
-  { name: 'api', status: 'succeeded', startedAt: ago(6), finishedAt: ago(3) },
-  { name: 'web', status: 'running', startedAt: ago(6), finishedAt: null },
-  { name: 'safari', status: 'running', startedAt: ago(6), finishedAt: null },
+  ciJob('api', 'succeeded', 6, 3),
+  ciJob('web', 'running', 6),
+  ciJob('safari', 'running', 6),
 ];
 export const ciOnly = (status: string, changes: object = {}) => ({
   deployment: null,
@@ -122,7 +133,7 @@ export const deploying = (done: number, changes: object = {}) => {
     ci: null,
   };
 };
-export const usualCi = { total: 1020, jobs: { api: 180, web: 960, safari: 720 } };
+export const usualCi = { total: 1020, jobs: { api: 180, web: 960, safari: 720 }, steps: {} };
 
 export const step = (kind: string, at: string, changes: object = {}) => ({
   kind,

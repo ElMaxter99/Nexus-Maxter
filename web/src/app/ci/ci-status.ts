@@ -3,7 +3,16 @@ import { Dot } from '../deploy/dot';
 import { shortCommit } from '../deploy/wording';
 import { Dialog } from '../ui/dialog';
 import { Icon } from '../ui/icon';
-import { type CiRun, describeJob, isActive, progressOf, stateDots, stateTexts } from './ci';
+import {
+  type CiRun,
+  expectedTime,
+  isActive,
+  progressOf,
+  retryableJobs,
+  stateDots,
+  stateTexts,
+} from './ci';
+import { CiJobs } from './ci-jobs';
 import { CiWatch } from './ci-watch';
 
 const fallbackTexts = {
@@ -15,7 +24,7 @@ const fallbackTexts = {
 
 @Component({
   selector: 'nx-ci-status',
-  imports: [Dialog, Dot, Icon],
+  imports: [CiJobs, Dialog, Dot, Icon],
   template: `
     @if (known() === 'passed') {
       <div class="ci-line">
@@ -61,15 +70,7 @@ const fallbackTexts = {
           </div>
         </div>
         @if (run.jobs.length) {
-          <ul class="ci-jobs" aria-label="Trabajos">
-            @for (job of run.jobs; track $index) {
-              <li>
-                <nx-dot [status]="job.dot" />
-                <span class="lines">{{ job.name }}</span>
-                <span class="muted">{{ job.time }}</span>
-              </li>
-            }
-          </ul>
+          <nx-ci-jobs [run]="run" />
         }
         <div class="actions ci-actions">
           @if (run.isCuttable && isActive(run)) {
@@ -83,14 +84,31 @@ const fallbackTexts = {
               {{ watch.isCutting(run.id) ? 'Cortando' : 'Cortar CI' }}
             </button>
           } @else if (run.isCuttable) {
+            @let repeating = watch.repeating(run.id);
+            @if (run.unfinished > 1) {
+              <button
+                class="button"
+                type="button"
+                [disabled]="!!repeating"
+                (click)="watch.retry(run, 'unfinished')"
+              >
+                <nx-icon [name]="repeating === 'unfinished' ? 'spinner' : 'reload'" [size]="18" />
+                Repetir {{ run.unfinished }} trabajos
+              </button>
+            }
             <button
               class="button"
               type="button"
-              [disabled]="watch.isRetrying(run.id)"
+              [class.ghost]="run.unfinished > 1"
+              [disabled]="!!repeating"
               (click)="watch.retry(run)"
             >
-              <nx-icon [name]="watch.isRetrying(run.id) ? 'spinner' : 'reload'" [size]="18" />
-              Repetir CI
+              @if (repeating === 'all') {
+                <nx-icon name="spinner" [size]="18" />
+              } @else if (run.unfinished < 2) {
+                <nx-icon name="reload" [size]="18" />
+              }
+              Repetir todo
             </button>
           }
           <a class="button ghost" [href]="run.url" target="_blank" rel="noopener">
@@ -147,12 +165,10 @@ export class CiStatus {
   protected readonly view = computed(() => {
     const run = this.watch.current();
     if (!run) return null;
-    const { total, jobs } = this.watch.usual();
-    const now = this.watch.now();
     return {
       ...run,
-      progress: progressOf(run, total, now),
-      jobs: run.jobs.map((job) => describeJob(job, run, jobs[job.name], now)),
+      progress: progressOf(run, expectedTime(run, this.watch.usual()), this.watch.now()),
+      unfinished: retryableJobs(run).length,
     };
   });
 

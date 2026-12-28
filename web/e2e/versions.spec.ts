@@ -258,6 +258,15 @@ test('rehearses a version, creates it and follows it until PRO', async ({ nexus,
   await expect(page).toHaveURL(/\/components\/api$/);
 });
 
+const ciJob = (...[name, status, from, to]: Parameters<typeof step>) => ({
+  ...step(name, status, from, to),
+  id: name,
+  isCut: false,
+  isRetryable: status === 'failed',
+  steps: [],
+  jobs: [],
+  url: null,
+});
 const ciRun = (changes: object = {}) => ({
   id: COMMIT,
   title: 'Precios por provincia',
@@ -269,13 +278,13 @@ const ciRun = (changes: object = {}) => ({
   url: `https://github.com/tienda/api/commit/${COMMIT}/checks`,
   isCuttable: true,
   jobs: [
-    step('Lint', 'succeeded', 130, 82),
-    step('Tests', 'running', 130),
-    step('Build', 'waiting'),
+    ciJob('Lint', 'succeeded', 130, 82),
+    ciJob('Tests', 'running', 130),
+    ciJob('Build', 'waiting'),
   ],
   ...changes,
 });
-const usualCi = { total: 480, jobs: { Lint: 60, Tests: 360, Build: 120 } };
+const usualCi = { total: 480, jobs: { Lint: 60, Tests: 360, Build: 120 }, steps: {} };
 const CI = '/components/api/version/ci';
 
 test('follows the CI of a project, cuts it and repeats it', async ({ nexus, page }) => {
@@ -318,7 +327,7 @@ test('follows the CI of a project, cuts it and repeats it', async ({ nexus, page
   await expect(again).toBeEnabled();
   await nexus.expectAccessible();
 
-  await page.getByRole('button', { name: 'Repetir CI' }).click();
+  await page.getByRole('button', { name: 'Repetir todo' }).click();
   answers['POST /versions/next/advance'] = waiting;
   const queued = { status: 'queued', startedAt: secondsAgo(0), jobs: [] };
   answers[`GET ${CI}`] = { current: ciRun(queued), others: [] };
@@ -335,6 +344,56 @@ test('follows the CI of a project, cuts it and repeats it', async ({ nexus, page
   await expect(page.getByLabel('Escribe PRO')).toBeEnabled();
 });
 
+test('repeats the jobs that failed in several workflows', async ({ nexus, page }) => {
+  const failed = version({ checks: checks({ ci: 'failed' }) });
+  const jobs = [
+    {
+      ...ciJob('CI', 'failed', 320, 0),
+      isRetryable: false,
+      jobs: [ciJob('Lint', 'succeeded', 320, 272), ciJob('Tests', 'failed', 255, 0)],
+    },
+    { ...ciJob('Seguridad', 'succeeded', 320, 228), isRetryable: false },
+    {
+      ...ciJob('SonarCloud', 'failed', 320, 250),
+      isRetryable: false,
+      url: 'https://sonarcloud.io/project',
+    },
+  ];
+  const ended = { status: 'failed', startedAt: secondsAgo(320), finishedAt: secondsAgo(0) };
+  const requests: string[] = [];
+  const accept = (request: Request) => {
+    requests.push([request.url().split('/ci/')[1], request.postData()].filter(Boolean).join(' '));
+    return {};
+  };
+  const answers = await answer(nexus, {
+    'POST /components/api/version/rehearsals': failed,
+    'POST /versions/next/advance': failed,
+    [`GET ${CI}`]: { current: ciRun({ ...ended, jobs }), others: [] },
+    [`GET ${CI}/usual`]: { total: null, jobs: {}, steps: {} },
+    [`POST ${CI}/${COMMIT}/jobs/Tests/retry`]: accept,
+    [`POST ${CI}/${COMMIT}/retry`]: accept,
+  });
+  await page.goto('/components/api/versions/new');
+  const workflows = page.getByRole('list', { name: 'Workflows' }).locator('> li');
+  await expect(workflows).toHaveText([/CI/, /SonarCloud/, /Seguridad/]);
+  await expect(page.getByRole('list', { name: 'Trabajos de CI' })).toContainText('Tests');
+  await expect(page.getByRole('link', { name: 'Ver SonarCloud' })).toHaveAttribute(
+    'href',
+    'https://sonarcloud.io/project',
+  );
+  await expect(page.getByRole('button', { name: /trabajos$/ })).toBeHidden();
+  await nexus.expectAccessible();
+  await page.getByRole('button', { name: 'Repetir Tests' }).click();
+  await expect.poll(() => requests).toEqual([`${COMMIT}/jobs/Tests/retry`]);
+
+  const both = [ciJob('Lint', 'failed', 320, 272), ciJob('Tests', 'failed', 255, 0)];
+  answers[`GET ${CI}`] = { current: ciRun({ ...ended, jobs: both }), others: [] };
+  await page.reload();
+  await page.getByRole('button', { name: 'Repetir 2 trabajos' }).click();
+  await expect.poll(() => requests.at(-1)).toBe(`${COMMIT}/retry {"scope":"unfinished"}`);
+  await nexus.expectAccessible();
+});
+
 test('cuts a CI that the version of a project does not need', async ({ nexus, page }) => {
   const other = '7'.repeat(40);
   const waiting = version({ checks: checks({ ci: 'running' }) });
@@ -346,7 +405,7 @@ test('cuts a CI that the version of a project does not need', async ({ nexus, pa
       current: external,
       others: [ciRun({ id: other, title: 'Buscador de municipios', branch: 'fix/municipios' })],
     },
-    [`GET ${CI}/usual`]: { total: null, jobs: {} },
+    [`GET ${CI}/usual`]: { total: null, jobs: {}, steps: {} },
     [`POST ${CI}/${other}/cancel`]: {},
   });
   await page.goto('/components/api/versions/new');
