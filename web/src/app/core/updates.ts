@@ -1,12 +1,14 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { effect, Injectable, inject, signal, untracked } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { SwUpdate } from '@angular/service-worker';
 import { filter } from 'rxjs';
+import { Api } from './api';
 import { PAGE_COPY } from './page-copy';
 import { Unfinished } from './unfinished';
+import { version } from './version';
 
-const CHECK_EVERY = 5 * 60_000;
-const CHECK_AGAIN_AFTER = 30_000;
+const CHECK_EVERY = 60_000;
+const CHECK_AGAIN_AFTER = 10_000;
 const LONG_AWAY = 60 * 60_000;
 const LONGEST_WAIT = 10_000;
 const SHOWN_FOR = 1_000;
@@ -49,6 +51,10 @@ export class Updates {
         this.leftAlone = false;
         if (this.due) setTimeout(() => void this.settle());
       });
+    const { server } = inject(Api);
+    effect(() => {
+      if (server().version !== version) untracked(() => void this.check());
+    });
     document.addEventListener('visibilitychange', () => this.changeVisibility());
     window.addEventListener('online', () => void this.check());
     setInterval(() => void this.check(), CHECK_EVERY);
@@ -89,7 +95,7 @@ export class Updates {
   private async settle() {
     if (this.leaving) return;
     this.due = this.waits();
-    if (this.due) return;
+    if (this.due) return this.uncover();
     if (this.broken) return this.recover();
     if (happenedJustNow(RELOADED) || !(await this.isBehind())) return this.uncover();
     this.leaving = true;
@@ -106,6 +112,7 @@ export class Updates {
   }
 
   private async recover() {
+    if (!navigator.onLine) return;
     if (happenedJustNow(REPAIRED)) this.state.set('failed');
     else await this.repair();
   }

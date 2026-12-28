@@ -27,7 +27,7 @@ export class Unfinished {
     return (
       this.chrome.focusedTask() ||
       ACCESS_STEP.test(this.router.url) ||
-      document.querySelector('dialog[open]') !== null
+      document.querySelector('dialog[open]:not(.update-view)') !== null
     );
   }
 

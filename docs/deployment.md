@@ -67,7 +67,7 @@ Como superadmin, en *Integraciones*, con los datos de [Dar de alta las integraci
 
 ## Actualizar Nexus
 
-Como superadmin, en *Nexus*, Nexus avisa cuando hay una versión nueva y la instala con *Actualizar*. Nada se instala solo.
+Como superadmin, en *Nexus*, Nexus avisa cuando hay una versión nueva y la instala con *Actualizar*. Nada se instala solo. Una vez instalada, cada dispositivo que tenga Nexus abierto pasa a ella sin preguntar, y espera si hay algo a medias.
 
 La primera actualización hay que lanzarla en GitHub, porque la versión instalada aún no tiene el botón. En adelante hace falta que la GitHub App vea el repositorio que despliega Nexus: si no lo ve, *Dar acceso en GitHub* abre la página para añadirlo.
 

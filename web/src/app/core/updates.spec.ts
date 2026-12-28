@@ -1,10 +1,13 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NavigationEnd, Router } from '@angular/router';
 import { SwUpdate } from '@angular/service-worker';
 import { Subject } from 'rxjs';
+import { Api } from './api';
 import { PAGE_COPY } from './page-copy';
 import { Unfinished } from './unfinished';
 import { Updates } from './updates';
+import { version } from './version';
 
 const HOUR = 60 * 60_000;
 
@@ -26,17 +29,19 @@ function open({ stored = true, old = false, busy = false } = {}) {
     isOld: vi.fn(async () => old),
   };
   const unfinished = { any: vi.fn((_: { leftAlone: boolean }) => busy) };
+  const server = signal({ version });
   TestBed.configureTestingModule({
     providers: [
       { provide: SwUpdate, useValue: worker },
       { provide: PAGE_COPY, useValue: page },
       { provide: Unfinished, useValue: unfinished },
+      { provide: Api, useValue: { server } },
       { provide: Router, useValue: { events } },
     ],
   });
   const updates = TestBed.inject(Updates);
   const navigate = () => events.next(new NavigationEnd(1, '/', '/'));
-  return { updates, worker, page, unfinished, navigate, versionUpdates, unrecoverable };
+  return { updates, server, worker, page, unfinished, navigate, versionUpdates, unrecoverable };
 }
 
 function setHidden(hidden: boolean) {
@@ -82,6 +87,16 @@ describe('Updates', () => {
     expect(page.reload).toHaveBeenCalledOnce();
   });
 
+  it('updates as soon as another version of Nexus answers', async () => {
+    const { server, worker, page } = open();
+    await pass(15_000);
+    worker.activateUpdate.mockResolvedValue(true);
+    server.set({ version: 'v0.0.0' });
+    TestBed.tick();
+    await pass();
+    expect(page.reload).toHaveBeenCalledOnce();
+  });
+
   it('waits for the work in progress and updates on leaving it', async () => {
     const { updates, worker, page, unfinished, navigate } = open({ old: true, busy: true });
     await pass();
@@ -112,6 +127,21 @@ describe('Updates', () => {
     expect(updates.status()).toBe('updating');
     await pass(10_000);
     expect(updates.status()).toBe('idle');
+  });
+
+  it('gives the page back when something is typed during the download', async () => {
+    const { updates, worker, unfinished, versionUpdates } = open();
+    await pass();
+    setHidden(true);
+    await pass(HOUR);
+    worker.checkForUpdate.mockReturnValue(new Promise(() => {}));
+    setHidden(false);
+    versionUpdates.next({ type: 'VERSION_DETECTED' });
+    unfinished.any.mockReturnValue(true);
+    versionUpdates.next({ type: 'VERSION_READY' });
+    await pass(0);
+    expect(updates.status()).toBe('idle');
+    expect(worker.activateUpdate).toHaveBeenCalledOnce();
   });
 
   it('repairs a broken copy once and then says so', async () => {

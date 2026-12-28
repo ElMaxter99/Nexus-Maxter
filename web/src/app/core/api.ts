@@ -1,6 +1,7 @@
 import { computed, Injectable, InjectionToken, inject, signal } from '@angular/core';
 import { Connection } from './connection';
 import { Copies, isCopied } from './copies';
+import { version } from './version';
 
 export type ProblemCode =
   | 'accessRequestExpired'
@@ -60,6 +61,9 @@ export class Api {
   private readonly connection = inject(Connection);
   private readonly copies = inject(Copies);
   private readonly writes = signal(0);
+  private readonly answeredBy = signal({ version });
+  /** The version of Nexus behind the latest answer. */
+  readonly server = this.answeredBy.asReadonly();
   readonly writing = computed(() => this.writes() > 0);
 
   async get<Result>(path: string): Promise<Result> {
@@ -139,6 +143,8 @@ export class Api {
       throw new ApiProblem('offline');
     }
     this.connection.answered();
+    const answeredBy = response.headers.get('X-Nexus-Version');
+    if (answeredBy) this.answeredBy.set({ version: answeredBy });
     if (response.ok) return result as Result;
     throw new ApiProblem(code ?? 'unexpected', details);
   }

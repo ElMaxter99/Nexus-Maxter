@@ -627,6 +627,39 @@ a.card.project:hover {
   gap: 18px;
 }
 
+.update-view {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: 24px;
+  border: 0;
+  background: var(--background);
+  color: var(--text);
+  text-align: center;
+}
+
+.update-view[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 32px;
+  animation: fade 200ms ease-out;
+}
+
+.update-view h1 {
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+
+.update-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
 .actions {
   display: flex;
   gap: 10px;
@@ -888,6 +921,10 @@ a.card.project:hover {
 
   .dialog[open] {
     animation-name: appear;
+  }
+
+  .update-view .soldier {
+    width: 160px;
   }
 
   .phone-only {
