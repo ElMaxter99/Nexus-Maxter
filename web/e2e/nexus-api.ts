@@ -97,6 +97,7 @@ export const ciRun = (id: string, changes: object = {}) => ({
   startedAt: ago(6),
   finishedAt: null,
   url: `https://github.com/ElMaxter99/Nexus-Maxter/actions/runs/${id}`,
+  isCuttable: true,
   ...changes,
 });
 export const ciJobs = [

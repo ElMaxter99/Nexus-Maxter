@@ -1,5 +1,9 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
+import { isActive } from '../ci/ci';
+import { CiStatus } from '../ci/ci-status';
+import { CiWatch } from '../ci/ci-watch';
+import { OtherCis } from '../ci/other-cis';
 import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { Toasts } from '../core/toasts';
@@ -11,8 +15,6 @@ import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { Note } from '../ui/note';
 import { VersionChoice, type VersionOption } from '../ui/version-choice';
-import { CiStatus } from './ci-status';
-import { CiWatch } from './ci-watch';
 import { ConfirmVersion, databaseText, type VersionChange } from './confirm-version';
 import { DeploymentCard } from './deployment-card';
 import {
@@ -23,7 +25,6 @@ import {
   type Phase,
   waitingPhases,
 } from './nexus';
-import { OtherCis } from './other-cis';
 import { VersionNotes } from './version-notes';
 
 const LONGEST_CREATION = 45_000;
@@ -204,10 +205,12 @@ export class CreatePage {
 
   private follow(commit: string) {
     void this.ci.follow(
+      '/admin/nexus/ci',
       commit,
       (run) => {
         const known = this.next.value()?.ci ?? 'none';
         if (!run) return known === 'passed' || known === 'failed';
+        if (isActive(run)) return true;
         return known === (run.status === 'passed' ? 'passed' : 'failed');
       },
       () => this.next.load(),

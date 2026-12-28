@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { Dot } from '../deploy/dot';
 import { Icon } from '../ui/icon';
 import { otherTime } from './ci';
@@ -9,12 +9,12 @@ import { CiWatch } from './ci-watch';
   imports: [Dot, Icon],
   template: `
     @if (runs().length) {
-      <section class="card other-cis">
+      <section class="other-cis" [class.card]="!framed()" [class.column]="framed()">
         <div class="other-cis-heading">
           <h2>Otras CI en marcha</h2>
           <span class="muted">{{ running() }}</span>
         </div>
-        <ul>
+        <ul [class.list]="framed()">
           @for (run of runs(); track run.id) {
             <li>
               <nx-dot [status]="run.dot" />
@@ -58,6 +58,7 @@ import { CiWatch } from './ci-watch';
   `,
 })
 export class OtherCis {
+  readonly framed = input(false);
   protected readonly watch = inject(CiWatch);
   protected readonly running = computed(
     () => this.runs().filter(({ cut }) => cut !== 'cut').length,

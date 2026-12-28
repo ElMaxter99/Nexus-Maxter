@@ -2,12 +2,18 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   inject,
   input,
   linkedSignal,
   signal,
+  untracked,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { isActive } from '../ci/ci';
+import { CiStatus } from '../ci/ci-status';
+import { CiWatch } from '../ci/ci-watch';
+import { OtherCis } from '../ci/other-cis';
 import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { SessionStore } from '../core/session';
@@ -36,7 +42,9 @@ const RECHECK_EVERY = 15_000;
 const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', major: 'Grande' };
 
 @Component({
+  providers: [CiWatch],
   imports: [
+    CiStatus,
     Dot,
     Field,
     Icon,
@@ -44,6 +52,7 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
     Merges,
     NeedsConnection,
     Note,
+    OtherCis,
     Page,
     Progress,
     RouterLink,
@@ -118,17 +127,21 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
                     <h2>Comprobaciones</h2>
                     <ul class="list checks">
                       @for (check of checks(); track check.name) {
-                        <li>
-                          <nx-dot [status]="check.dot" />
-                          <span class="lines" [class.muted]="check.dot === 'none' || check.dot === 'unknown'">
-                            {{ check.text }}
-                          </span>
-                          @if (check.name === 'ci' && check.pending) {
-                            <a class="button ghost" [href]="ciUrl()" target="_blank" rel="noopener">Ver</a>
-                          } @else if (check.choosesWorkflow) {
-                            <a class="button ghost" [routerLink]="settingsPath()">Elegir</a>
-                          }
-                        </li>
+                        @if (check.name === 'ci' && ci(); as known) {
+                          <li class="ci-check">
+                            <nx-ci-status [known]="known" [version]="current.tag" />
+                          </li>
+                        } @else {
+                          <li>
+                            <nx-dot [status]="check.dot" />
+                            <span class="lines" [class.muted]="check.dot === 'none' || check.dot === 'unknown'">
+                              {{ check.text }}
+                            </span>
+                            @if (check.choosesWorkflow) {
+                              <a class="button ghost" [routerLink]="settingsPath()">Elegir</a>
+                            }
+                          </li>
+                        }
                       }
                     </ul>
                   </section>
@@ -138,6 +151,9 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
                     <h2>Ensayo de ramas</h2>
                     <nx-merges [merges]="current.merges" [rehearsing]="rehearsing()" />
                   </section>
+                }
+                @if (!conflict() && ci() && ci() !== 'passed') {
+                  <nx-other-cis [framed]="true" />
                 }
                 @if (conflict()?.files; as files) {
                   @if (files.length) {
@@ -243,6 +259,10 @@ export class NewVersion {
   protected readonly typed = signal('');
   protected readonly creating = signal(false);
   private readonly failure = signal<unknown>(undefined);
+  private readonly ciWatch = inject(CiWatch);
+  private readonly ciCommit = computed(() =>
+    this.ci() ? this.version()?.checkedCommit : undefined,
+  );
   private attempt = 0;
 
   protected readonly levels = computed(() => {
@@ -277,10 +297,14 @@ export class NewVersion {
         ? 'approval'
         : check.status) as DotStatus,
       text: versionCheckText(check, tag),
-      pending: check.status === 'failed' || check.status === 'running',
       choosesWorkflow:
         ['tagWorkflow', 'noTagWorkflow'].includes(check.name) && check.status === 'failed',
     }));
+  });
+  /** Nothing to follow while GitHub does not answer or when the repository has no CI. */
+  protected readonly ci = computed(() => {
+    const status = this.version()?.checks.find(({ name }) => name === 'ci')?.status;
+    return status === 'running' || status === 'failed' || status === 'passed' ? status : undefined;
   });
   protected readonly total = computed(() => {
     const { checks = [1, 2, 3, 4], merges = [] } = this.version() ?? {};
@@ -315,9 +339,6 @@ export class NewVersion {
     if (this.waitsForCi()) return 'Esperando a la CI';
     return this.creating() ? 'Creando' : `Crear ${this.version()?.tag}`;
   });
-  protected readonly ciUrl = computed(
-    () => `${this.repositoryUrl()}/commit/${this.version()?.checkedCommit}/checks`,
-  );
   protected readonly compareUrl = computed(
     () => `${this.repositoryUrl()}/compare/${this.conflict()?.into}...${this.conflict()?.from}`,
   );
@@ -328,6 +349,10 @@ export class NewVersion {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.attempt++);
+    effect(() => {
+      const commit = this.ciCommit();
+      if (commit) untracked(() => this.followCi(commit));
+    });
   }
 
   protected choose(level: Level) {
@@ -338,6 +363,7 @@ export class NewVersion {
   /** Tries the merges one by one, until another rehearsal takes its place. */
   protected async rehearse() {
     const attempt = ++this.attempt;
+    this.ciWatch.stop();
     this.version.set(undefined);
     this.failure.set(undefined);
     this.typed.set('');
@@ -390,6 +416,24 @@ export class NewVersion {
       if (version.status === 'created' || version.status === 'refused') await this.follow(id);
       else this.version.set(version);
     } catch {}
+  }
+
+  private followCi(commit: string) {
+    void this.ciWatch.follow(
+      `${this.path()}/version/ci`,
+      commit,
+      (run) => {
+        const known = this.ci();
+        if (this.version()?.status !== 'ready' || !known) return true;
+        if (!run) return known !== 'running';
+        if (isActive(run)) return known === 'running';
+        return known === (run.status === 'passed' ? 'passed' : 'failed');
+      },
+      async () => {
+        await this.recheck();
+        this.watch();
+      },
+    );
   }
 
   private async recheck() {
