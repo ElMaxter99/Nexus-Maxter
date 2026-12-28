@@ -23,6 +23,7 @@ import { rulesFor } from './rules';
 import type { Run } from './run-description';
 import type { DeploymentGateway } from './runner';
 import { GRACE_MINUTES, matchesTag, type Schedule } from './schedules';
+import { findPending } from './undeployed';
 
 const MINUTE = 60_000;
 const LEASE_MINUTES = 5;
@@ -205,7 +206,12 @@ async function rehearse(step: Step) {
     userId,
     componentId,
   );
-  if (unchanged) return finish(step, { status: 'unchanged', previousTag: latest });
+  if (unchanged) {
+    const pending = run.deployAt && (await findPending(services, run, latest));
+    return pending
+      ? prepare(step, pending)
+      : finish(step, { status: 'unchanged', previousTag: latest });
+  }
   const level =
     schedule.level === 'patch' || schedule.level === 'minor' ? schedule.level : recommended;
   const number = prepared ?? choices[level];
@@ -219,7 +225,7 @@ async function rehearse(step: Step) {
 }
 
 async function created(step: Step, version: Version) {
-  const { services, schedule, run } = step;
+  const { services, run } = step;
   const commit = tipOf(version, version.target);
   const values = { tag: version.tag, commit, taggedAt: version.finishedAt, reason: null };
   if (deploysWithTag(version)) {
@@ -230,10 +236,16 @@ async function created(step: Step, version: Version) {
     return finish(step, { ...values, status: 'launched', operationId: operation?.id ?? null });
   }
   if (!run.deployAt) return finish(step, { ...values, status: 'created' });
+  return prepare(step, values);
+}
+
+/** The version exists, so what is left is to deploy it. */
+async function prepare(step: Step, values: Changes) {
+  const { services, schedule, run } = step;
   const { requirePre } = await conditionsOf(services, schedule);
   return requirePre && (await deploysToPre(services, run))
     ? soon(step, { ...values, status: 'staging', startedAt: services.now() })
-    : save(step, { ...values, ...waitFor(services, run.deployAt) });
+    : save(step, { ...values, ...waitFor(services, run.deployAt ?? services.now()) });
 }
 
 const deploysToPre = (services: Services, { userId, componentId }: Run) =>

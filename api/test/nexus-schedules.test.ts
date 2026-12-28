@@ -278,6 +278,67 @@ describe('the schedules of Nexus', () => {
     expect(outbox).toEqual([]);
   });
 
+  describe('when somebody left a version without deploying', () => {
+    const daily = { ...both, time: '06:00', deployTime: '08:00', repeat: 'daily' };
+    const SIX = '2026-12-28T05:00:00Z';
+
+    beforeEach(() => {
+      releases.unshift({ version: 'v1.4.1', prerelease: true });
+      answer();
+    });
+
+    it('deploy it at their time, with nothing new to create', async () => {
+      changes = [];
+      const id = await program(daily);
+      await runFrom(SIX, 3);
+      expect(releases).toHaveLength(2);
+      expect((await read(id)).run).toMatchObject({
+        action: 'deploy',
+        state: 'waiting',
+        version: 'v1.4.1',
+        previousVersion: 'v1.4.0',
+        createdVersionAt: null,
+        deployAt: '2026-12-28T07:00:00.000Z',
+      });
+      await runFrom(EIGHT);
+      expect(deployments[0]).toMatchObject({ version: 'v1.4.1' });
+      await endDeployment('success');
+      await runFrom('2026-12-28T07:04:00Z');
+      expect((await read(id)).run).toMatchObject({ state: 'deployed', version: 'v1.4.1' });
+    });
+
+    it('deploy a newer one when there is something new', async () => {
+      const id = await program(daily);
+      await runFrom(SIX, 3);
+      expect((await read(id)).run).toMatchObject({ action: 'both', version: 'v1.5.0' });
+      await runFrom(EIGHT);
+      expect(deployments.map(({ version }) => version)).toEqual(['v1.5.0', 'v1.4.0']);
+    });
+
+    it('leave it alone when they only create', async () => {
+      changes = [];
+      const { deployTime: _, ...request } = daily;
+      const id = await program({ ...request, action: 'create' });
+      await runFrom(SIX, 3);
+      expect((await read(id)).run).toMatchObject({ state: 'unchanged' });
+    });
+
+    it('do not insist on one that failed or that nobody wanted', async () => {
+      changes = [];
+      const id = await program(daily);
+      await runFrom(SIX);
+      expect((await decide(id, 'skip')).status).toBe(200);
+      await runFrom('2026-12-29T05:00:00Z');
+      expect((await read(id)).run).toMatchObject({ state: 'unchanged' });
+
+      releases.unshift({ version: 'v1.4.2', prerelease: true });
+      deployments.unshift({ id: 2, version: 'v1.4.2', conclusion: 'failure', at: EIGHT });
+      answer();
+      await runFrom('2026-12-30T05:00:00Z');
+      expect((await read(id)).run).toMatchObject({ state: 'unchanged' });
+    });
+  });
+
   it('never create a big one', async () => {
     sql = 'DROP TABLE `users`;';
     const id = await program({ ...both, level: 'patch' });
