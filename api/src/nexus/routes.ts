@@ -4,9 +4,10 @@ import { VERSION } from '../domain/nexus-versions';
 import { Problem } from '../http/problem';
 import { readBody } from '../http/request';
 import { recordAction, type SessionVariables } from '../http/session';
+import { retryRequest } from '../operations/ci-runs';
 import type { Services } from '../services';
 import { describeActivity } from './activity';
-import { cancelCi, describeCi, retryCi, usualDurations } from './ci';
+import { cancelCi, describeCi, retryCi, retryCiJob, usualDurations } from './ci';
 import { createVersion, prepareVersion, versionRequest } from './creation';
 import { activityId, deployVersion, followDeployment, launchVersion } from './deployments';
 import { describeNexusHistory, describeNexusVersion } from './history';
@@ -91,10 +92,21 @@ export function nexusRoutes(services: Services) {
   });
 
   routes.post('/ci/:id/retry', async (context) => {
-    const title = await retryCi(services, context.req.param('id'));
+    const { scope } = await readBody(context, retryRequest);
+    const title = await retryCi(services, context.req.param('id'), scope);
     await recordAction(services, context, {
       action: 'nexus',
       summary: `CI de «${title}» repetida`,
+    });
+    return context.body(null, 202);
+  });
+
+  routes.post('/ci/:id/jobs/:job/retry', async (context) => {
+    const { id, job } = context.req.param();
+    const repeated = await retryCiJob(services, id, job);
+    await recordAction(services, context, {
+      action: 'nexus',
+      summary: `CI de «${repeated.title}» repetida: ${repeated.job}`,
     });
     return context.body(null, 202);
   });

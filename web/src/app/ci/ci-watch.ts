@@ -3,12 +3,14 @@ import { Api } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { Toasts } from '../core/toasts';
 import { poll } from '../deploy/poll';
-import { deploymentProblem } from '../deploy/wording';
 import { type Ci, type CiRun, hasEnded, isActive, type UsualDurations } from './ci';
 
 const RECHECK_EVERY = 10_000;
 const RECHECK_SOON_EVERY = 3_000;
 const CHECKS_AFTER_RETRYING = 10;
+
+/** All of it, only what did not pass or a single job. */
+export type Repeat = 'all' | 'unfinished' | { id: string; name: string };
 
 export type OtherCi = CiRun & { cut: 'no' | 'cutting' | 'cut' };
 
@@ -25,11 +27,11 @@ export class CiWatch {
 
   private readonly ci = signal<Ci | undefined>(undefined);
   private readonly cutting = signal<Record<string, CiRun>>({});
-  private readonly retrying = signal<Record<string, number>>({});
+  private readonly retrying = signal<Record<string, { what: string; checks: number }>>({});
 
   readonly now = signal(Date.now());
   readonly failed = signal(false);
-  readonly usual = signal<UsualDurations>({ total: null, jobs: {} });
+  readonly usual = signal<UsualDurations>({ total: null, jobs: {}, steps: {} });
   readonly loaded = computed(() => !!this.ci());
   readonly current = computed(() => this.ci()?.current ?? null);
   private readonly active = computed(() => {
@@ -92,6 +94,8 @@ export class CiWatch {
 
   isCutting = (id: string) => !!this.cutting()[id];
   isRetrying = (id: string) => id in this.retrying();
+  /** The job or the scope that is being repeated. */
+  repeating = (id: string) => this.retrying()[id]?.what;
 
   async cut(run: CiRun) {
     this.cutting.update((runs) => ({ ...runs, [run.id]: run }));
@@ -107,16 +111,24 @@ export class CiWatch {
     await this.refresh();
   }
 
-  async retry(run: CiRun) {
-    this.retrying.update((runs) => ({ ...runs, [run.id]: CHECKS_AFTER_RETRYING }));
+  async retry(run: CiRun, repeat: Repeat = 'all') {
+    const path = `${this.path}/${run.id}`;
+    const job = typeof repeat === 'string' ? undefined : repeat;
+    const what = typeof repeat === 'string' ? repeat : repeat.id;
+    this.retrying.update((runs) => ({
+      ...runs,
+      [run.id]: { what, checks: CHECKS_AFTER_RETRYING },
+    }));
     try {
       const done = await this.confirmation.guard(() =>
-        this.api.post(`${this.path}/${run.id}/retry`),
+        job
+          ? this.api.post(`${path}/jobs/${job.id}/retry`)
+          : this.api.post(`${path}/retry`, { scope: repeat }),
       );
       if (done === cancelled) this.stopRetrying(run.id);
-    } catch (error) {
+    } catch {
       this.stopRetrying(run.id);
-      this.toasts.show(deploymentProblem(error, 'GitHub'), 'bad');
+      this.toasts.show(`GitHub no ha repetido ${job?.name ?? 'la CI'}`, 'bad');
     }
     await this.refresh();
   }
@@ -157,10 +169,11 @@ export class CiWatch {
     const active = this.active();
     const run = this.current();
     if (run && !active.has(run.id)) this.forget(run.id);
-    for (const [id, checks] of Object.entries(this.retrying())) {
-      if (active.has(id)) this.forget(id);
-      if (active.has(id) || checks === 0) this.stopRetrying(id);
-      else this.retrying.update((runs) => ({ ...runs, [id]: checks - 1 }));
+    for (const [id, { what, checks }] of Object.entries(this.retrying())) {
+      const isBack = active.has(id) || (run?.id === id && !hasEnded(run));
+      if (isBack) this.forget(id);
+      if (isBack || checks === 0) this.stopRetrying(id);
+      else this.retrying.update((runs) => ({ ...runs, [id]: { what, checks: checks - 1 } }));
     }
   }
 
