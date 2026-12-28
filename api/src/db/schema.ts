@@ -11,7 +11,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 import type { Preferences } from '../alerts/preferences';
-import { repetitions } from '../domain/calendar';
+import { repetitions, ruleBreaks } from '../domain/calendar';
 import type { ReleaseNotes } from '../domain/release-notes';
 import { type Blocker, type RunReason, ruleKinds } from '../domain/rules';
 import type { Stage } from '../domain/stages';
@@ -102,6 +102,7 @@ export const nexusRunStatuses = [
   'review',
   'failed',
   'skipped',
+  'replaced',
 ] as const;
 export type NexusRunReason = RunReason | 'irreversible' | 'token';
 export const runStatuses = [
@@ -631,6 +632,8 @@ export const nexusSchedules = sqliteTable(
     date: text('date').notNull(),
     time: text('time').notNull(),
     deployTime: text('deploy_time'),
+    /** From 1, Monday, to 7. Without it, the same day that the version is created. */
+    deployDay: integer('deploy_day'),
     repeat: text('repeat', { enum: repetitions }).notNull(),
     requireIdle: integer('require_idle', { mode: 'boolean' }).notNull(),
     requireApproval: integer('require_approval', { mode: 'boolean' }).notNull(),
@@ -651,6 +654,9 @@ export const nexusRuns = sqliteTable(
     status: text('status', { enum: nexusRunStatuses }).notNull(),
     plannedAt: integer('planned_at', { mode: 'timestamp_ms' }).notNull(),
     deployAt: integer('deploy_at', { mode: 'timestamp_ms' }),
+    /** When it was going to be deployed, had a rule not moved it. */
+    movedFrom: integer('moved_from', { mode: 'timestamp_ms' }),
+    movedBy: text('moved_by', { enum: ruleBreaks }),
     startedAt: integer('started_at', { mode: 'timestamp_ms' }).notNull(),
     attemptAt: integer('attempt_at', { mode: 'timestamp_ms' }),
     approved: integer('approved', { mode: 'boolean' }).notNull().default(false),
@@ -667,6 +673,15 @@ export const nexusRuns = sqliteTable(
     index('nexus_runs_due').on(table.attemptAt),
   ],
 );
+
+/** A single row, and none until somebody changes them. */
+export const nexusRules = sqliteTable('nexus_rules', {
+  id: integer('id').primaryKey(),
+  avoidWeekends: integer('avoid_weekends', { mode: 'boolean' }).notNull(),
+  avoidHours: integer('avoid_hours', { mode: 'boolean' }).notNull(),
+  closesAt: text('closes_at').notNull(),
+  opensAt: text('opens_at').notNull(),
+});
 
 export const rules = sqliteTable(
   'rules',

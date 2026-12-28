@@ -77,6 +77,16 @@ export const repetitionNames: Record<Repetition, string> = {
   weekly: 'Cada semana',
 };
 
+export const weekdayNames = [
+  'lunes',
+  'martes',
+  'miércoles',
+  'jueves',
+  'viernes',
+  'sábado',
+  'domingo',
+];
+
 export const conditionNames: Record<keyof Conditions, string> = {
   requireCi: 'CI en verde',
   requirePre: 'PRE funciona',

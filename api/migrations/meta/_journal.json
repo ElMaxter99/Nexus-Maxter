@@ -162,6 +162,13 @@
       "when": 1798406539249,
       "tag": "0022_schedule_history",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1798452027297,
+      "tag": "0023_nexus_rules",
+      "breakpoints": true
     }
   ]
 }

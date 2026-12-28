@@ -15,6 +15,7 @@ const results = {
   succeeded: ['created', 'deployed', 'retired'],
   failed: ['failed'],
   unchanged: ['unchanged', 'skipped'],
+  replaced: ['replaced'],
   waiting: ['approval', 'waiting', 'pending', 'review'],
 } as const;
 const resultNames = Object.keys(results) as (keyof typeof results)[];

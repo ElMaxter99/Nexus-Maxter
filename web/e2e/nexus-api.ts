@@ -107,6 +107,20 @@ export const ciJobs = [
 ];
 export const usualCi = { total: 1020, jobs: { api: 180, web: 960, safari: 720 } };
 
+export const noRules = {
+  avoidWeekends: false,
+  avoidHours: false,
+  closesAt: '20:00',
+  opensAt: '08:00',
+};
+export const allRules = { ...noRules, avoidWeekends: true, avoidHours: true };
+export const moments = {
+  createAt: '2027-01-04T07:00:00Z',
+  deployAt: '2027-01-04T08:00:00Z',
+  movedFrom: null,
+  movedBy: null,
+};
+
 /** Answers as if this Nexus had a repository, with the versions that each test needs. */
 export class NexusApi {
   readonly requests: { route: string; body: unknown }[] = [];
@@ -116,6 +130,8 @@ export class NexusApi {
     const api = new NexusApi({
       'GET /new-version': { version: null },
       'GET /schedules': [],
+      'GET /rules': noRules,
+      'POST /schedules/preview': moments,
       'GET /ci': { current: null, others: [] },
       'GET /ci/usual': usualCi,
       ...replies,

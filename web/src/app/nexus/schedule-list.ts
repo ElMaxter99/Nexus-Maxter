@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
@@ -8,6 +8,7 @@ import { actionNames } from '../schedules/schedule';
 import { Icon } from '../ui/icon';
 import { createLoader } from '../ui/loader';
 import { Toggle } from '../ui/toggle';
+import { type NexusRules, RULES_PATH, ruleSummary } from './rules';
 import { badgeOf, momentOf, type NexusSchedule } from './schedule';
 
 @Component({
@@ -52,6 +53,15 @@ import { badgeOf, momentOf, type NexusSchedule } from './schedule';
             </li>
           }
           <li>
+            <a class="row" routerLink="/nexus/rules">
+              <span class="lines">
+                <span class="label-main">Reglas</span>
+                <span class="label-sub">{{ ruleSummary() }}</span>
+              </span>
+              <nx-icon class="chevron" name="chevron" [size]="18" />
+            </a>
+          </li>
+          <li>
             <a class="row" routerLink="/nexus/history">
               <span class="lines label-main">Historial</span>
               <nx-icon class="chevron" name="chevron" [size]="18" />
@@ -85,6 +95,12 @@ export class NexusSchedules {
   protected readonly schedules = createLoader(() =>
     this.api.get<NexusSchedule[]>('/admin/nexus/schedules'),
   );
+
+  private readonly rules = createLoader(() => this.api.get<NexusRules>(RULES_PATH));
+  protected readonly ruleSummary = computed(() => {
+    const rules = this.rules.value();
+    return rules && ruleSummary(rules);
+  });
 
   protected describe(schedule: NexusSchedule) {
     const { run } = schedule;

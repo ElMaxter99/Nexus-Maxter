@@ -21,6 +21,8 @@ export function localDate(moment: Date): string {
   return new Date(wallTime(moment)).toISOString().slice(0, 10);
 }
 
+const localTime = (moment: Date) => new Date(wallTime(moment)).toISOString().slice(11, 16);
+
 export function isWeekend(moment: Date): boolean {
   return isWeekendDay(localDate(moment));
 }
@@ -46,6 +48,46 @@ export function nextRun({ date, time, repeat }: Timetable, after: Date): Date | 
 }
 
 export const laterThatDay = (moment: Date, time: string) => momentAt(localDate(moment), time);
+
+/** Weekdays go from 1, Monday, to 7. */
+export function nextTime(time: string, day: number | null, after: Date): Date {
+  let date = localDate(after);
+  while ((day && weekday(date) !== day % 7) || momentAt(date, time) <= after) date = addDay(date);
+  return momentAt(date, time);
+}
+
+export type DeploymentRules = {
+  avoidWeekends: boolean;
+  avoidHours: boolean;
+  closesAt: string;
+  opensAt: string;
+};
+export const ruleBreaks = ['weekend', 'hours'] as const;
+export type RuleBreak = (typeof ruleBreaks)[number];
+
+/** The first moment that the rules allow, and the one that did not allow the moment asked for. */
+export function allowedFrom(
+  moment: Date,
+  { avoidWeekends, avoidHours, closesAt, opensAt }: DeploymentRules,
+): { at: Date; movedBy: RuleBreak | null } {
+  let day = localDate(moment);
+  let time = localTime(moment);
+  let movedBy: RuleBreak | null = null;
+  const overnight = closesAt > opensAt;
+  const isClosed = overnight
+    ? time >= closesAt || time < opensAt
+    : time >= closesAt && time < opensAt;
+  if (avoidHours && isClosed) {
+    if (overnight && time >= closesAt) day = addDay(day);
+    time = opensAt;
+    movedBy = 'hours';
+  }
+  if (avoidWeekends && isWeekendDay(day)) {
+    while (isWeekendDay(day)) day = addDay(day);
+    movedBy = 'weekend';
+  }
+  return { at: movedBy ? momentAt(day, time) : moment, movedBy };
+}
 
 function happensOn(day: string, start: string, repeat: Repetition) {
   if (repeat === 'weekdays') return !isWeekendDay(day);

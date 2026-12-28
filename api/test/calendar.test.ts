@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { momentAt, nextRun } from '../src/domain/calendar';
+import { allowedFrom, momentAt, nextRun, nextTime } from '../src/domain/calendar';
 
 describe('momentAt', () => {
   it.each([
@@ -29,5 +29,47 @@ describe('nextRun', () => {
     ['daily', '2027-03-20', '2027-03-27T06:00:00Z', '2027-03-28T05:00:00.000Z'],
   ] as const)('%s from %s after %s is %s', (repeat, date, after, expected) => {
     expect(run(repeat, date, after)).toBe(expected);
+  });
+});
+
+describe('nextTime', () => {
+  it.each([
+    ['the same day', '19:00', null, '2027-01-01T18:00:00.000Z'],
+    ['the day after when it has passed', '09:00', null, '2027-01-02T08:00:00.000Z'],
+    ['the next Monday', '09:00', 1, '2027-01-04T08:00:00.000Z'],
+    ['the next Sunday', '09:00', 7, '2027-01-03T08:00:00.000Z'],
+    ['a week later when it has passed', '09:00', 5, '2027-01-08T08:00:00.000Z'],
+  ])('is %s', (_, time, day, expected) => {
+    expect(nextTime(time, day, new Date('2027-01-01T17:00:00Z')).toISOString()).toBe(expected);
+  });
+});
+
+describe('allowedFrom', () => {
+  const rules = { avoidWeekends: true, avoidHours: true, closesAt: '20:00', opensAt: '08:00' };
+  const allowed = (moment: string, changes = {}) => {
+    const { at, movedBy } = allowedFrom(new Date(moment), { ...rules, ...changes });
+    return [at.toISOString(), movedBy];
+  };
+
+  it.each([
+    ['a Monday', '2026-12-28T08:00:00Z', '2026-12-28T08:00:00.000Z', null],
+    ['a Saturday', '2027-01-02T08:30:00Z', '2027-01-04T08:30:00.000Z', 'weekend'],
+    ['when it closes', '2026-12-28T19:00:00Z', '2026-12-29T07:00:00.000Z', 'hours'],
+    ['when it opens', '2026-12-28T07:00:00Z', '2026-12-28T07:00:00.000Z', null],
+    ['early in the morning', '2026-12-28T02:00:00Z', '2026-12-28T07:00:00.000Z', 'hours'],
+    ['a Friday night', '2027-01-01T20:00:00Z', '2027-01-04T07:00:00.000Z', 'weekend'],
+  ])('%s', (_, moment, expected, movedBy) => {
+    expect(allowed(moment)).toEqual([expected, movedBy]);
+  });
+
+  it('can close during the day', () => {
+    const day = { closesAt: '10:00', opensAt: '17:00' };
+    expect(allowed('2026-12-28T11:00:00Z', day)).toEqual(['2026-12-28T16:00:00.000Z', 'hours']);
+    expect(allowed('2026-12-28T17:00:00Z', day)).toEqual(['2026-12-28T17:00:00.000Z', null]);
+  });
+
+  it('allows everything without rules', () => {
+    const none = { avoidWeekends: false, avoidHours: false };
+    expect(allowed('2027-01-02T22:00:00Z', none)).toEqual(['2027-01-02T22:00:00.000Z', null]);
   });
 });

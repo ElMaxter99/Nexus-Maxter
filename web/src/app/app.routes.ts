@@ -306,6 +306,11 @@ export const routes: Routes = [
             loadComponent: () => import('./nexus/versions-page').then((file) => file.VersionsPage),
           },
           {
+            path: 'rules',
+            title: 'Reglas',
+            loadComponent: () => import('./nexus/rules-page').then((file) => file.NexusRulesPage),
+          },
+          {
             path: 'history',
             title: 'Historial',
             loadComponent: () => import('./nexus/history').then((file) => file.NexusHistory),

@@ -1,11 +1,18 @@
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { nexusRuns, nexusSchedules, scheduleLevels } from '../db/schema';
-import { laterThatDay, nextRun, repetitions, type Timetable } from '../domain/calendar';
+import {
+  type DeploymentRules,
+  nextRun,
+  nextTime,
+  repetitions,
+  type Timetable,
+} from '../domain/calendar';
 import { isNewer } from '../domain/nexus-versions';
 import { Problem } from '../http/problem';
 import type { Services } from '../services';
 import { isOfficial } from './access';
+import { getNexusRules, plannedFor } from './rules';
 
 export type NexusSchedule = typeof nexusSchedules.$inferSelect;
 export type NexusRun = typeof nexusRuns.$inferSelect;
@@ -27,10 +34,18 @@ const level = z.enum(scheduleLevels);
 export const nexusScheduleRequest = z
   .discriminatedUnion('action', [
     base.extend({ action: z.literal('create'), level }),
-    base.extend({ action: z.literal('both'), level, deployTime: time }),
+    base.extend({
+      action: z.literal('both'),
+      level,
+      deployTime: time,
+      deployDay: z.int().min(1).max(7).nullable().default(null),
+    }),
     base.extend({ action: z.literal('deploy') }),
   ])
-  .refine((request) => request.action !== 'both' || request.deployTime > request.time);
+  .refine(
+    (request) =>
+      request.action !== 'both' || request.deployDay || request.deployTime > request.time,
+  );
 
 type NexusScheduleRequest = z.infer<typeof nexusScheduleRequest>;
 
@@ -44,7 +59,7 @@ export async function listNexusSchedules(services: Services) {
   ]);
   return schedules
     .map((schedule) => {
-      const run = runs.find(({ scheduleId }) => scheduleId === schedule.id);
+      const run = mainOf(runs.filter(({ scheduleId }) => scheduleId === schedule.id));
       return { ...schedule, run: run ? describeRun(services, run) : null };
     })
     .filter(
@@ -54,17 +69,48 @@ export async function listNexusSchedules(services: Services) {
 }
 
 export async function describeNexusSchedule(services: Services, id: string) {
-  const [schedule, runs] = await Promise.all([
+  const [schedule, runs, rules] = await Promise.all([
     getNexusSchedule(services, id),
     services.database
       .select()
       .from(nexusRuns)
       .where(eq(nexusRuns.scheduleId, id))
-      .orderBy(desc(nexusRuns.plannedAt))
-      .limit(SHOWN_RUNS + 1),
+      .orderBy(desc(nexusRuns.plannedAt)),
+    getNexusRules(services),
   ]);
-  const [run = null, ...past] = runs.map((one) => describeRun(services, one));
-  return { ...schedule, run, runs: past };
+  const main = mainOf(runs);
+  const past = runs.filter((run) => run !== main).slice(0, SHOWN_RUNS);
+  return {
+    ...schedule,
+    run: main ? describeRun(services, main) : null,
+    runs: past.map((run) => describeRun(services, run)),
+    rules,
+    next: momentsOf(schedule, schedule.nextRunAt, rules),
+  };
+}
+
+/** Something may still wait for its day after others have ended without anything new. */
+export const mainOf = (latestFirst: NexusRun[]) =>
+  latestFirst.find(({ status }) => UNFINISHED.includes(status)) ?? latestFirst[0];
+
+type Plan = Pick<NexusSchedule, 'action' | 'deployTime' | 'deployDay'>;
+
+export function momentsOf(
+  { action, deployTime, deployDay }: Plan,
+  start: Date,
+  rules: DeploymentRules,
+) {
+  const createAt = action === 'deploy' ? null : start;
+  const wanted = deployTime ? nextTime(deployTime, deployDay, start) : start;
+  return action === 'create'
+    ? { createAt, deployAt: null, movedFrom: null, movedBy: null }
+    : { createAt, ...plannedFor(wanted, rules) };
+}
+
+/** What a schedule would do the first time, before saving it. */
+export async function previewNexusSchedule(services: Services, request: NexusScheduleRequest) {
+  const { nextRunAt, ...plan } = toValues(services, request);
+  return momentsOf(plan, nextRunAt, await getNexusRules(services));
 }
 
 /** Nexus went back when what is installed is older than what it deployed. */
@@ -104,7 +150,7 @@ export async function updateNexusSchedule(
   request: NexusScheduleRequest,
 ) {
   const values = toValues(services, request);
-  await retime(services, id, values.deployTime);
+  await retime(services, id, values);
   await change(services, id, values);
 }
 
@@ -132,26 +178,41 @@ const change = (
   values: Partial<typeof nexusSchedules.$inferInsert>,
 ) => database.update(nexusSchedules).set(values).where(eq(nexusSchedules.id, id));
 
-const pendingRunOf = (scheduleId: string) =>
+const pendingRunsOf = (scheduleId: string) =>
   and(eq(nexusRuns.scheduleId, scheduleId), inArray(nexusRuns.status, [...PENDING]));
 
-/** A version that is already created keeps up with the new time of its schedule. */
-async function retime({ database }: Services, scheduleId: string, deployTime: string | null) {
-  const [run] = await database.select().from(nexusRuns).where(pendingRunOf(scheduleId));
-  if (!run?.deployAt || run.status === 'approval') return;
-  const deployAt = deployTime && laterThatDay(run.plannedAt, deployTime);
-  const stopped = run.createdVersionAt ? 'created' : 'skipped';
-  await database
-    .update(nexusRuns)
-    .set(
-      deployAt
-        ? {
-            deployAt,
-            ...(run.status === 'waiting' && { startedAt: deployAt, attemptAt: deployAt }),
-          }
-        : { status: stopped, attemptAt: null },
-    )
-    .where(eq(nexusRuns.id, run.id));
+/** The versions that are already created keep up with the new time of their schedule. */
+async function retime(
+  services: Services,
+  scheduleId: string,
+  { deployTime, deployDay }: Omit<Plan, 'action'>,
+) {
+  const { database, now } = services;
+  const [runs, rules] = await Promise.all([
+    database.select().from(nexusRuns).where(pendingRunsOf(scheduleId)),
+    getNexusRules(services),
+  ]);
+  for (const run of runs) {
+    if (!run.deployAt || run.status === 'approval') continue;
+    if (run.action === 'deploy' && !deployTime) continue;
+    const after = new Date(Math.max(run.plannedAt.getTime(), now().getTime()));
+    const planned = deployTime && plannedFor(nextTime(deployTime, deployDay, after), rules);
+    const stopped = run.createdVersionAt ? 'created' : 'skipped';
+    await database
+      .update(nexusRuns)
+      .set(
+        planned
+          ? {
+              ...planned,
+              ...(run.status === 'waiting' && {
+                startedAt: planned.deployAt,
+                attemptAt: planned.deployAt,
+              }),
+            }
+          : { status: stopped, attemptAt: null },
+      )
+      .where(eq(nexusRuns.id, run.id));
+  }
 }
 
 function toValues(services: Services, request: NexusScheduleRequest) {
@@ -160,6 +221,7 @@ function toValues(services: Services, request: NexusScheduleRequest) {
     ...request,
     level: request.action === 'deploy' ? null : request.level,
     deployTime: request.action === 'both' ? request.deployTime : null,
+    deployDay: request.action === 'both' ? request.deployDay : null,
     ...activation(request, services.now()),
   };
 }

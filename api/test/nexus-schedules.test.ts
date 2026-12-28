@@ -494,6 +494,148 @@ describe('managing the schedules of Nexus', () => {
   });
 });
 
+describe('the rules of Nexus', () => {
+  const rules = { avoidWeekends: true, avoidHours: true, closesAt: '20:00', opensAt: '08:00' };
+  const friday = { ...both, date: '2027-01-01', time: '18:00', deployDay: 1 };
+  const FRIDAY = '2027-01-01T17:00:00Z';
+  const MONDAY = '2027-01-04T08:00:00.000Z';
+  const save = async (changes: object = {}) => {
+    await signInAgain();
+    return admin.put('/admin/nexus/rules', { ...rules, ...changes });
+  };
+
+  it('start off, and only the superadmin changes them', async () => {
+    const path = '/admin/nexus/rules';
+    expect((await admin.get(path)).body).toEqual({
+      ...rules,
+      avoidWeekends: false,
+      avoidHours: false,
+    });
+    expect((await save()).body).toEqual(rules);
+    expect((await save({ avoidHours: false })).body).toEqual({ ...rules, avoidHours: false });
+    expect((await save({ opensAt: '20:00' })).status).toBe(400);
+    const lucia = await signIn(services, 'lucia');
+    expect((await lucia.get(path)).status).toBe(403);
+    expect((await lucia.put(path, rules)).status).toBe(403);
+  });
+
+  it('let a version wait for another day', async () => {
+    const id = await program(friday);
+    await runFrom(FRIDAY);
+    expect((await read(id)).run).toMatchObject({ state: 'waiting', deployAt: MONDAY });
+    await runFrom('2027-01-02T08:00:00Z');
+    expect(deployments).toHaveLength(1);
+    await runFrom(MONDAY);
+    expect(deployments[0]).toMatchObject({ version: 'v1.5.0' });
+  });
+
+  it('move a deployment to the next moment they allow', async () => {
+    await save();
+    const id = await program({ ...friday, deployDay: 6 });
+    expect((await read(id)).next).toEqual({
+      createAt: '2027-01-01T17:00:00.000Z',
+      deployAt: MONDAY,
+      movedFrom: '2027-01-02T08:00:00.000Z',
+      movedBy: 'weekend',
+    });
+    await runFrom(FRIDAY);
+    expect((await read(id)).run).toMatchObject({ deployAt: MONDAY, movedBy: 'weekend' });
+    await runFrom('2027-01-02T08:00:00Z');
+    expect(deployments).toHaveLength(1);
+
+    await save({ avoidWeekends: false });
+    expect((await read(id)).run).toMatchObject({ deployAt: MONDAY });
+    await runFrom(MONDAY);
+    expect(deployments[0]).toMatchObject({ version: 'v1.5.0' });
+  });
+
+  it('change what still has to come', async () => {
+    const id = await program({ ...friday, deployDay: 6 });
+    await runFrom(FRIDAY);
+    expect((await read(id)).run).toMatchObject({ deployAt: '2027-01-02T08:00:00.000Z' });
+    await save();
+    expect((await read(id)).run).toMatchObject({ deployAt: MONDAY });
+    await save({ avoidWeekends: false });
+    expect((await read(id)).run).toMatchObject({
+      deployAt: '2027-01-02T08:00:00.000Z',
+      movedFrom: null,
+      movedBy: null,
+    });
+  });
+
+  it('move what only deploys, too', async () => {
+    await save();
+    releases.unshift({ version: 'v1.5.0', prerelease: false });
+    const id = await program({ ...deployOnly, date: '2027-01-02', time: '09:00', repeat: 'daily' });
+    await runFrom('2027-01-02T08:00:00Z');
+    expect((await read(id)).run).toMatchObject({ state: 'waiting', deployAt: MONDAY });
+    await runFrom('2027-01-03T08:00:00Z');
+    expect((await read(id)).runs).toMatchObject([{ state: 'replaced' }]);
+    expect(deployments).toHaveLength(1);
+    await runFrom(MONDAY, 3);
+    expect(deployments).toHaveLength(2);
+  });
+
+  it('stop what is late because it was waiting for another one', async () => {
+    await save();
+    const id = await program({ ...both, date: '2026-12-29', deployTime: '19:58' });
+    await runFrom('2026-12-29T07:00:00Z');
+    deployments.unshift({
+      id: 2,
+      version: 'v1.4.0',
+      conclusion: null,
+      at: '2026-12-29T18:50:00Z',
+    });
+    await runFrom('2026-12-29T18:58:00Z', 5);
+    expect((await read(id)).run).toMatchObject({
+      state: 'waiting',
+      deployAt: '2026-12-30T07:00:00.000Z',
+      movedBy: 'hours',
+    });
+  });
+
+  it('do not stop somebody who deploys now', async () => {
+    await save();
+    const id = await program(friday);
+    await runFrom(FRIDAY);
+    at('2027-01-02T22:00:00Z');
+    expect((await decide(id, 'deploy')).body.run).toMatchObject({ state: 'deploying' });
+  });
+
+  it('deploy only the last version of those that wait', async () => {
+    const id = await program({ ...friday, repeat: 'daily' });
+    await runFrom(FRIDAY);
+    changes = ['fix: Otra cosa'];
+    answer();
+    await runFrom('2027-01-02T17:00:00Z');
+    changes = [];
+    answer();
+    await runFrom('2027-01-03T17:00:00Z');
+    expect(await read(id)).toMatchObject({
+      run: { state: 'waiting', version: 'v1.5.1' },
+      runs: [{ state: 'unchanged' }, { state: 'replaced', version: 'v1.5.0' }],
+    });
+    const history = '/admin/nexus/schedules/runs';
+    expect((await admin.get(`${history}?result=replaced`)).body).toMatchObject({ total: 1 });
+    const { run } = await read(id);
+    expect((await admin.get(`${history}/${run.id}`)).body.current).toBe(true);
+    await runFrom(MONDAY);
+    expect(deployments).toHaveLength(2);
+    expect(deployments[0]).toMatchObject({ version: 'v1.5.1' });
+  });
+
+  it('tell the moments before they are saved', async () => {
+    await save();
+    const { body } = await admin.post('/admin/nexus/schedules/preview', {
+      ...friday,
+      deployDay: 3,
+      deployTime: '21:00',
+    });
+    expect(body).toMatchObject({ deployAt: '2027-01-07T07:00:00.000Z', movedBy: 'hours' });
+    expect((await admin.get('/admin/nexus/schedules')).body).toEqual([]);
+  });
+});
+
 describe('the history of Nexus', () => {
   const history = async (query = '') => {
     await signInAgain();
