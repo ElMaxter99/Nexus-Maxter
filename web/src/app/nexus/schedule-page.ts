@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api } from '../core/api';
+import { Api, type Identity } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { Toasts } from '../core/toasts';
 import { Dot } from '../deploy/dot';
@@ -326,10 +326,12 @@ export class NexusSchedulePage {
   }
 
   protected decide(decision: Decision) {
-    return this.act(decision, async () => {
+    return this.act(decision, async (identity) => {
       const { run } = this.schedule.value() ?? {};
       const changed = await this.api.post<NexusScheduleWithRuns>(
         `${this.path()}/runs/${run?.id}/${decision}`,
+        undefined,
+        { identity },
       );
       this.schedule.set(changed);
       const { state, deploymentId } = changed.run ?? {};
@@ -353,41 +355,51 @@ export class NexusSchedulePage {
   }
 
   protected async goBack(version: string) {
-    await this.act('return', async () => {
-      const { id } = await this.api.post<{ id: string }>('/admin/nexus/deployments', { version });
+    await this.act('return', async (identity) => {
+      const { id } = await this.api.post<{ id: string }>(
+        '/admin/nexus/deployments',
+        { version },
+        { identity },
+      );
       await this.follow(id);
     });
     this.returning.set(undefined);
   }
 
   protected pause() {
-    return this.act('pause', async () => {
-      this.schedule.set(await this.api.post<NexusScheduleWithRuns>(`${this.path()}/pause`));
+    return this.act('pause', async (identity) => {
+      this.schedule.set(
+        await this.api.post<NexusScheduleWithRuns>(`${this.path()}/pause`, undefined, { identity }),
+      );
       this.toasts.show('En pausa');
     });
   }
 
   protected resume() {
-    return this.act('resume', async () => {
-      this.schedule.set(await this.api.post<NexusScheduleWithRuns>(`${this.path()}/resume`));
+    return this.act('resume', async (identity) => {
+      this.schedule.set(
+        await this.api.post<NexusScheduleWithRuns>(`${this.path()}/resume`, undefined, {
+          identity,
+        }),
+      );
       this.toasts.show('Reanudado');
     });
   }
 
   protected async remove() {
-    await this.act('remove', async () => {
-      await this.api.delete(this.path());
+    await this.act('remove', async (identity) => {
+      await this.api.delete(this.path(), { identity });
       await this.router.navigateByUrl('/nexus');
       this.toasts.show('Programado borrado');
     });
     this.asking.set(false);
   }
 
-  private async act(busy: Busy, act: () => Promise<void>) {
+  private async act(busy: Busy, act: (identity?: Identity) => Promise<void>) {
     if (this.busy()) return;
     this.busy.set(busy);
     try {
-      if ((await this.confirmation.guard(act)) === cancelled) return;
+      if ((await this.confirmation.launch(act)) === cancelled) return;
     } catch (error) {
       this.toasts.show(nexusProblem(error), 'bad');
       void this.schedule.load();

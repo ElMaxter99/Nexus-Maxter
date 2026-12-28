@@ -341,12 +341,16 @@ export class DeployPage {
     this.launching.set(true);
     const environment = this.name();
     try {
-      const started = await this.confirmation.guard(() =>
-        this.api.post<{ operationId: string }>(`/components/${this.id()}/deployments`, {
-          environment,
-          ref: this.ref(),
-          ...(environment === 'pro' && { confirmation: 'PRO' }),
-        }),
+      const started = await this.confirmation.launch((identity) =>
+        this.api.post<{ operationId: string }>(
+          `/components/${this.id()}/deployments`,
+          {
+            environment,
+            ref: this.ref(),
+            ...(environment === 'pro' && { confirmation: 'PRO' }),
+          },
+          { identity },
+        ),
       );
       if (started !== cancelled) await this.router.navigate(['/operations', started.operationId]);
     } catch (error) {

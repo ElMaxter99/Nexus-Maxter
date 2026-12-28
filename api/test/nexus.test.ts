@@ -10,6 +10,8 @@ import { type Browser, createTestServices, signIn } from './support';
 const API = 'https://api.github.com';
 const OFFICIAL = `${API}/repos/ElMaxter99/Nexus-Maxter`;
 const COPY = `${API}/repos/lucia/nexus`;
+const REQUESTS_AT_ONCE = 50;
+const SQL_LEFT = 19;
 const HEAD = 'a'.repeat(40);
 
 let services: Services;
@@ -383,6 +385,32 @@ describe('the official repository', () => {
       body: '## Funciones\n\n- Auditoría',
     });
     expect(sent('PATCH', `${OFFICIAL}/releases/77`)).toEqual(['{"draft":false}']);
+  });
+
+  describe('and deploys it at once', () => {
+    const RUNS = `GET ${OFFICIAL}/actions/workflows/deploy.yml/runs`;
+    const DISPATCH = `${OFFICIAL}/actions/workflows/deploy.yml/dispatches`;
+    const both = () =>
+      admin.post('/admin/nexus/versions', { version: 'v1.4.0', commit: HEAD, deploy: true });
+
+    it('without waiting for anyone to ask for it', async () => {
+      official({ [RUNS]: { workflow_runs: [] }, [`POST ${DISPATCH}`]: { workflow_run_id: 9 } });
+      expect(await both()).toMatchObject({
+        status: 201,
+        body: { version: 'v1.4.0', deployment: { id: '9' } },
+      });
+      expect(JSON.parse(sent('POST', DISPATCH)[0] ?? '').inputs).toEqual({ version: 'v1.4.0' });
+      expect(calls.length).toBeLessThan(REQUESTS_AT_ONCE - SQL_LEFT);
+    });
+
+    it('and tells when it is only created', async () => {
+      official({ [RUNS]: { workflow_runs: [run(8, 'Desplegar Nexus v1.3.0', null)] } });
+      expect((await both()).body).toEqual({
+        version: 'v1.4.0',
+        problem: { code: 'deploymentInProgress', details: {} },
+      });
+      expect(sent('POST', DISPATCH)).toEqual([]);
+    });
   });
 
   it('leaves nothing behind when master moves', async () => {

@@ -289,11 +289,15 @@ export class ReleaseSheet {
     this.launching.set(true);
     this.problem.set(undefined);
     try {
-      const started = await this.confirmation.guard(() =>
-        this.api.post<{ operationId: string }>(this.path(), {
-          ...this.request(),
-          ...(this.environment() === 'pro' && { confirmation: 'PRO' }),
-        }),
+      const started = await this.confirmation.launch((identity) =>
+        this.api.post<{ operationId: string }>(
+          this.path(),
+          {
+            ...this.request(),
+            ...(this.environment() === 'pro' && { confirmation: 'PRO' }),
+          },
+          { identity },
+        ),
       );
       if (started === cancelled) return;
       this.operation.set(await this.api.get<Operation>(`/operations/${started.operationId}`));

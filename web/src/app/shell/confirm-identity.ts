@@ -140,7 +140,10 @@ export class ConfirmIdentity {
   }
 
   protected async usePasskey() {
-    const confirmed = await this.passkeyAttempt.run(() => this.passkeys.confirm());
+    const confirmed = await this.passkeyAttempt.run(async () => {
+      const answer = await this.passkeys.answer('/account/confirmation/passkey/options');
+      await this.confirmation.answer({ method: 'passkey', answer });
+    });
     if (confirmed || !this.session.current()) this.confirmation.finish(confirmed);
   }
 
@@ -158,7 +161,7 @@ export class ConfirmIdentity {
 
   protected async confirm() {
     const confirmed = await this.attempt.run(() =>
-      this.api.post('/account/confirmation', { method: this.method(), code: this.code() }),
+      this.confirmation.answer({ method: this.method(), code: this.code() }),
     );
     if (confirmed || !this.session.current()) this.confirmation.finish(confirmed);
   }

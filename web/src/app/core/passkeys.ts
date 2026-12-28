@@ -27,10 +27,6 @@ export class Passkeys {
     return this.use('/auth/passkey/options', '/auth/passkey/login');
   }
 
-  confirm() {
-    return this.use('/account/confirmation/passkey/options', '/account/confirmation/passkey');
-  }
-
   async create() {
     const optionsJSON = await this.api.post<PublicKeyCredentialCreationOptionsJSON>(
       '/account/passkeys/options',

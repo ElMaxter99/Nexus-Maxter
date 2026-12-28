@@ -1,4 +1,4 @@
-import { ApiProblem } from '../core/api';
+import { ApiProblem, type ProblemCode } from '../core/api';
 import { problemText } from '../core/text';
 import type { ReleaseNotes, StageStatus } from '../deploy/deployment';
 import type { IconName } from '../ui/icons';
@@ -42,6 +42,12 @@ export type NextVersion = {
   ci: 'passed' | 'failed' | 'running' | 'none';
   migrations: number;
   versions: { increment: Increment; version: string; free: boolean; compatible: boolean }[];
+};
+
+export type CreatedVersion = {
+  version: string;
+  deployment?: { id: string };
+  problem?: { code: ProblemCode; details: ApiProblem['details'] };
 };
 
 export type PhaseName = 'create' | 'check' | 'prepare' | 'database' | 'publish' | 'verify';

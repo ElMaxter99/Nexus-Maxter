@@ -170,7 +170,7 @@ test('creates a version and deploys it later', async ({ nexus, page }) => {
   await nexus.expectAccessible();
   expect(api.requests).toContainEqual({
     route: 'POST /versions',
-    body: { version: 'v1.1.0', commit: nextVersion.commit },
+    body: { version: 'v1.1.0', commit: nextVersion.commit, deploy: false },
   });
 
   await page.getByRole('button', { name: 'Desplegar' }).click();
@@ -182,8 +182,7 @@ test('creates a version and deploys it at once', async ({ nexus, page }) => {
   const api = await NexusApi.start(page, {
     'GET /': official,
     'GET /versions/next': nextVersion,
-    'POST /versions': { version: 'v2.0.0' },
-    'POST /deployments': { id: '9' },
+    'POST /versions': { version: 'v2.0.0', deployment: { id: '9' } },
     'GET /deployments/9': deployment(1, { version: 'v2.0.0' }),
   });
   await page.goto('/nexus/new');
@@ -198,6 +197,68 @@ test('creates a version and deploys it at once', async ({ nexus, page }) => {
   api.answer('GET /', { ...official, version: 'v2.0.0' });
   api.answer('GET /deployments/9', deployment(5, { version: 'v2.0.0', status: 'succeeded' }));
   await expect(page.getByText('v2.0.0 desplegada')).toBeVisible();
+  expect(api.requests.filter(({ route }) => route.startsWith('POST'))).toEqual([
+    {
+      route: 'POST /versions',
+      body: { version: 'v2.0.0', commit: nextVersion.commit, deploy: true },
+    },
+  ]);
+});
+
+test('tells when a version is created and not deployed', async ({ page }) => {
+  await NexusApi.start(page, {
+    'GET /': created,
+    'GET /versions/next': nextVersion,
+    'POST /versions': {
+      version: 'v1.1.0',
+      problem: { code: 'deploymentInProgress', details: {} },
+    },
+  });
+  await page.goto('/nexus/new');
+  await page.getByRole('button', { name: 'Crear y desplegar' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Crear y desplegar' }).click();
+  await expect(
+    page.getByText('v1.1.0 creada, sin desplegar. Ya hay otro despliegue en curso'),
+  ).toBeVisible();
+  await expect(page).toHaveURL('/nexus');
+});
+
+test('sends the code with the deployment', async ({ nexus, page }) => {
+  const launches: (string | undefined)[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'POST') return;
+    const { pathname } = new URL(request.url());
+    if (pathname.endsWith('/versions')) launches.push(request.headers()['x-identity']);
+    expect(pathname).not.toBe('/api/account/confirmation');
+  });
+  const answers = [
+    failure('confirmationRequired', {}, 403),
+    failure('invalidCode', { reason: 'identity', attemptsLeft: 4 }, 401),
+    () => ({ status: 201, body: { version: 'v1.1.0', deployment: { id: '9' } } }),
+  ];
+  await NexusApi.start(page, {
+    'GET /': official,
+    'GET /versions/next': nextVersion,
+    'POST /versions': () => answers.shift()?.() ?? {},
+    'GET /deployments/9': deployment(1),
+  });
+  await page.goto('/nexus/new');
+  await page.getByRole('button', { name: 'Crear y desplegar' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Crear y desplegar' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Confirma que eres tú' });
+  await dialog.getByLabel('Código').fill('111111');
+  await dialog.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(dialog).toContainText('Código incorrecto. Quedan 4 intentos');
+  await nexus.expectAccessible();
+  await dialog.getByLabel('Código').fill('222222');
+  await dialog.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(page).toHaveURL('/nexus/deployments/9?created=true');
+  await expect(dialog).toBeHidden();
+  expect(launches).toEqual([
+    undefined,
+    JSON.stringify({ method: 'app', code: '111111' }),
+    JSON.stringify({ method: 'app', code: '222222' }),
+  ]);
 });
 
 test('does not create a version that fails a check', async ({ nexus, page }) => {

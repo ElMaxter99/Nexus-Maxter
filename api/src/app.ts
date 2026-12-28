@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { confirmIdentity } from './account/confirmation';
 import { accountRoutes } from './account/routes';
 import { adminRoutes } from './admin/routes';
 import { alertRoutes } from './alerts/routes';
@@ -34,6 +35,13 @@ export function createApp(services: Services) {
 
   app.route('/api/telegram/webhook', telegramWebhook(services));
 
+  /** A Worker drops what it was doing when whoever asked for it leaves. */
+  app.use('/api/*', async (context, next) => {
+    const work = next();
+    services.runInBackground(context, work);
+    await work;
+  });
+
   app.use('/api/*', async (context, next) => {
     const reading = context.req.method === 'GET' || context.req.method === 'HEAD';
     if (!reading && context.req.header('origin') !== services.origin) {
@@ -47,6 +55,10 @@ export function createApp(services: Services) {
   app.use('/api/*', (context, next) =>
     (context.req.path === '/api/admin/telegram/profile' ? limitPhoto : limitBody)(context, next),
   );
+  app.use('/api/*', async (context, next) => {
+    await confirmIdentity(services, context);
+    await next();
+  });
   app.route('/api/auth', authRoutes(services));
   app.route('/api/account', accountRoutes(services));
   app.route('/api/connections', connectionRoutes(services));

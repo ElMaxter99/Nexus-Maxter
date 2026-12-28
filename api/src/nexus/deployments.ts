@@ -25,6 +25,16 @@ export async function deployVersion(services: Services, version: string) {
   return launchDeployment(access, version);
 }
 
+/** For a version that has just been created, which the list of releases may not have yet. */
+export async function launchVersion(services: Services, version: string) {
+  const access = await requireAccess(services, { actions: 'write', contents: 'read' });
+  const deployments = await listDeployments(access);
+  if (deployments.some(({ outcome }) => outcome === 'running')) {
+    throw new Problem('deploymentInProgress');
+  }
+  return launchDeployment(access, version);
+}
+
 export async function followDeployment(services: Services, id: string) {
   const access = await requireAccess(services, { actions: 'read' });
   const [current, deployments] = await Promise.all([
