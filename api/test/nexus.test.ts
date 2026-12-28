@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
+import { nexusSteps } from '../src/db/schema';
 import { nextVersions, onlyAdds } from '../src/domain/nexus-versions';
 import { saveIntegration } from '../src/integrations/settings';
 import { installedMigrations } from '../src/nexus/releases';
@@ -401,6 +402,11 @@ describe('the official repository', () => {
       });
       expect(JSON.parse(sent('POST', DISPATCH)[0] ?? '').inputs).toEqual({ version: 'v1.4.0' });
       expect(calls.length).toBeLessThan(REQUESTS_AT_ONCE - SQL_LEFT);
+      const steps = await services.database.select().from(nexusSteps).orderBy(nexusSteps.kind);
+      expect(steps).toMatchObject([
+        { kind: 'create', version: 'v1.4.0', deploymentId: null, username: 'root' },
+        { kind: 'deploy', version: 'v1.4.0', deploymentId: '9', username: 'root' },
+      ]);
     });
 
     it('and tells when it is only created', async () => {
