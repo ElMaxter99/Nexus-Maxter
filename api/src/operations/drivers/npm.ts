@@ -9,7 +9,8 @@ import { releaseStage } from '../publication';
 import { actionsDriver } from './actions';
 import type { Driver, Progress, Task } from './driver';
 
-const REJECTED_PUBLISHER = /npm error code (ENEEDAUTH|E401|E404)\b/;
+const REJECTED_PUBLISHER =
+  /npm error code (ENEEDAUTH|E401|E404)\b|npm error .*OIDC permission denied/;
 
 export const npmDriver: Driver = {
   async launch(task) {
