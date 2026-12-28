@@ -120,7 +120,7 @@ test('tells who created and deployed each version, week by week', async ({ nexus
   await expect(page.getByText('Sin resultados')).toBeVisible();
   await nexus.expectAccessible();
   await page.getByRole('button', { name: 'Quitar filtros' }).click();
-  await expect(page).toHaveURL('/nexus/history');
+  await expect(visible('v1.3.2')).toBeVisible();
   await page.getByLabel('Estado').selectOption('Sin cambios');
   await expect(
     page.locator('a[href^="/nexus/history/same"]').filter({ visible: true }),
