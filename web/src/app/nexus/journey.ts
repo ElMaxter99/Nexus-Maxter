@@ -84,7 +84,8 @@ const statesOf: Record<StateFilter, readonly State[]> = {
 
 export type HistoryFilters = { how?: string; state?: string; period?: string };
 
-const dateOf = ({ deployed, created }: Journey) => (deployed ?? created)?.at ?? '';
+const dateOf = ({ deployed, failure, created }: Journey) =>
+  (deployed ?? failure ?? created)?.at ?? '';
 
 function howOf({ created, deployed, planned }: Journey): How | undefined {
   const ways = [created, deployed ?? planned].flatMap((step) => step?.scheduled ?? []);

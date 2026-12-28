@@ -82,4 +82,15 @@ describe('the history of Nexus', () => {
       '2025-11-01T12:00:00Z',
     ]);
   });
+
+  it('puts a failure in its own week, not in the one of its version', () => {
+    const failed = entry('v1', {
+      state: 'failed',
+      created: step('2025-10-01T12:00:00Z'),
+      failure: step('2026-01-06T12:00:00Z', true),
+    });
+    expect(weeksOf(filterHistory([failed], {}, now), now)).toMatchObject([
+      { name: 'Esta semana', entries: [{ id: 'v1' }] },
+    ]);
+  });
 });

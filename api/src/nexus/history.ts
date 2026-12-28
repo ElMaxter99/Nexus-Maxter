@@ -104,13 +104,8 @@ export async function describeNexusVersion(services: Services, version: string) 
   };
 }
 
-const dateOf = ({
-  created,
-  deployed,
-}: {
-  created: JourneyStep | null;
-  deployed: JourneyStep | null;
-}) => Date.parse((deployed ?? created)?.at ?? '');
+const dateOf = (entry: Record<'created' | 'deployed' | 'failure', JourneyStep | null>) =>
+  Date.parse((entry.deployed ?? entry.failure ?? entry.created)?.at ?? '');
 
 /** Other installations only know the versions that reached them, or that still can. */
 const isShown = (facts: Facts, { version, definitive }: Release) =>
