@@ -1,5 +1,7 @@
 import { expect, PASSWORD, test } from './fixtures';
 import {
+  ciJobs,
+  ciRun,
   created,
   deployment,
   NexusApi,
@@ -287,6 +289,86 @@ test('does not create a version that fails a check', async ({ nexus, page }) => 
   await nexus.expectAccessible();
   await page.getByRole('button', { name: 'Volver a comprobar' }).click();
   await expect(page.getByRole('button', { name: 'Solo crear' })).toBeEnabled();
+});
+
+test('follows the CI, cuts it and repeats it', async ({ nexus, page }) => {
+  test.slow();
+  const waiting = { ...nextVersion, ci: 'running' };
+  const running = { current: { ...ciRun('1'), jobs: ciJobs }, others: [] };
+  const api = await NexusApi.start(page, {
+    'GET /versions/next': waiting,
+    'GET /ci': running,
+    'POST /ci/1/cancel': failure('providerRejected', {}, 502),
+    'POST /ci/1/retry': {},
+  });
+  await page.goto('/nexus/new');
+  await expect(page.getByText('CI en curso')).toBeVisible();
+  await expect(page.getByText('Quedan unos 11 min')).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Progreso de la CI' })).toBeVisible();
+  await expect(page.getByText(/^6 min \d+ s de 12 min$/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Crear y desplegar' })).toBeDisabled();
+  await nexus.expectAccessible();
+
+  const dialog = page.getByRole('dialog', { name: '¿Cortar la CI de master?' });
+  const cut = async () => {
+    await page.getByRole('button', { name: 'Cortar CI' }).click();
+    await expect(dialog).toContainText('Sin ella en verde no se puede crear v1.1.0');
+    await dialog.getByRole('button', { name: 'Cortar CI' }).click();
+  };
+  await cut();
+  await expect(page.getByText('GitHub no ha cortado la CI')).toBeVisible();
+
+  api.answer('POST /ci/1/cancel', {});
+  await cut();
+  await expect(page.getByRole('button', { name: 'Cortando' })).toBeDisabled();
+  api.answer('GET /versions/next', { ...nextVersion, ci: 'failed' });
+  const status = 'cancelled';
+  api.answer('GET /ci', {
+    current: { ...ciRun('1', { status, finishedAt: new Date().toISOString() }), jobs: [] },
+    others: [],
+  });
+  await expect(page.getByText('CI cortada')).toBeVisible();
+  await nexus.expectAccessible();
+
+  await page.getByRole('button', { name: 'Repetir CI' }).click();
+  await expect(page.getByRole('button', { name: 'Repetir CI' })).toBeDisabled();
+  api.answer('GET /ci', {
+    current: { ...ciRun('1', { status: 'queued', startedAt: new Date().toISOString() }), jobs: [] },
+    others: [],
+  });
+  await expect(page.getByText('CI en cola')).toBeVisible();
+  await expect(page.getByText('Suele tardar 17 min')).toBeVisible();
+
+  const passed = { status: 'passed', finishedAt: new Date().toISOString() };
+  api.answer('GET /ci', { current: { ...ciRun('1', passed), jobs: [] }, others: [] });
+  api.answer('GET /versions/next', nextVersion);
+  await expect(page.getByText('CI en verde')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'Crear y desplegar' })).toBeEnabled();
+});
+
+test('cuts a CI that the version does not need', async ({ nexus, page }) => {
+  const current = { ...ciRun('1'), jobs: ciJobs };
+  const other = ciRun('2', { title: 'Quitar el zoom', branch: 'fix/zoom' });
+  const api = await NexusApi.start(page, {
+    'GET /versions/next': { ...nextVersion, ci: 'running' },
+    'GET /ci': { current, others: [other] },
+    'POST /ci/2/cancel': {},
+    'POST /ci/2/retry': {},
+  });
+  await page.goto('/nexus/new');
+  await expect(page.getByRole('heading', { name: 'Otras CI en marcha' })).toBeVisible();
+  await expect(page.getByText('fix/zoom')).toBeVisible();
+  await nexus.expectAccessible();
+  api.answer('GET /ci', { current, others: [] });
+  await page.getByRole('button', { name: 'Cortar la CI de Quitar el zoom' }).click();
+  await expect(page.getByText('Cortada')).toBeVisible();
+  await expect(page.getByText('CI en curso')).toBeVisible();
+  expect(api.requests.map(({ route }) => route)).toContain('POST /ci/2/cancel');
+  expect(api.requests.map(({ route }) => route)).not.toContain('POST /ci/1/cancel');
+
+  await page.getByRole('button', { name: 'Repetir la CI de Quitar el zoom' }).click();
+  api.answer('GET /ci', { current, others: [other] });
+  await expect(page.getByRole('button', { name: 'Cortar la CI de Quitar el zoom' })).toBeEnabled();
 });
 
 test('lists the published versions with their changes', async ({ nexus, page }) => {

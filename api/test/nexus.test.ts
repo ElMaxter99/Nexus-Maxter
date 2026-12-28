@@ -442,6 +442,126 @@ describe('the official repository', () => {
   });
 });
 
+describe('the CI of the official repository', () => {
+  const RUNS = `${OFFICIAL}/actions/workflows/ci.yml/runs`;
+  const ci = (id: number, status: string, conclusion: string | null = null, changes = {}) => ({
+    id,
+    path: '.github/workflows/ci.yml',
+    event: 'push',
+    display_title: 'Merge pull request #76 from lucia/history',
+    head_branch: 'master',
+    head_sha: HEAD,
+    head_commit: { message: 'Merge pull request #76 from lucia/history\n\nfeat: Historial' },
+    status,
+    conclusion,
+    run_started_at: '2026-12-28T07:00:00Z',
+    updated_at: '2026-12-28T07:17:00Z',
+    html_url: `https://github.com/ElMaxter99/Nexus-Maxter/actions/runs/${id}`,
+    ...changes,
+  });
+  const job = (name: string, minutes: number | null, conclusion = 'success') => ({
+    name,
+    status: minutes === null ? 'in_progress' : 'completed',
+    conclusion: minutes === null ? null : conclusion,
+    started_at: '2026-12-28T07:00:00Z',
+    completed_at: minutes === null ? null : `2026-12-28T07:${String(minutes).padStart(2, '0')}:00Z`,
+  });
+  const runs =
+    (own: unknown[], recent: unknown[]) =>
+    ({ url }: Call) => ({ workflow_runs: url.includes('head_sha') ? own : recent });
+
+  beforeEach(() => {
+    services.release = { version: 'v1.3.0', repository: 'ElMaxter99/Nexus-Maxter' };
+  });
+
+  it('tells the one of the next version from the others', async () => {
+    const own = ci(1, 'in_progress');
+    answer({
+      [`GET ${RUNS}`]: runs(
+        [own],
+        [
+          own,
+          ci(2, 'queued', null, {
+            event: 'pull_request',
+            display_title: 'fix: quitar el zoom',
+            head_branch: 'fix/zoom',
+          }),
+          ci(3, 'completed', 'success'),
+        ],
+      ),
+      [`GET ${OFFICIAL}/actions/runs/1/jobs`]: { jobs: [job('api', 3), job('web', null)] },
+    });
+    const { status, body } = await admin.get(`/admin/nexus/ci?commit=${HEAD}`);
+    expect(status).toBe(200);
+    expect(body.current).toMatchObject({
+      id: '1',
+      title: 'Historial',
+      status: 'running',
+      finishedAt: null,
+      jobs: [
+        { name: 'api', status: 'succeeded' },
+        { name: 'web', status: 'running', finishedAt: null },
+      ],
+    });
+    expect(body.others).toHaveLength(1);
+    expect(body.others[0]).toMatchObject({
+      id: '2',
+      title: 'Quitar el zoom',
+      branch: 'fix/zoom',
+      status: 'queued',
+    });
+    expect((await admin.get('/admin/nexus/ci?commit=x')).body.code).toBe('invalidRequest');
+  });
+
+  it('takes the usual time from the last ones in green', async () => {
+    answer({
+      [`GET ${RUNS}`]: { workflow_runs: [1, 2, 3].map((id) => ci(id, 'completed', 'success')) },
+      [`GET ${OFFICIAL}/actions/runs/1/jobs`]: { jobs: [job('api', 3), job('web', 21)] },
+      [`GET ${OFFICIAL}/actions/runs/2/jobs`]: { jobs: [job('api', 2), job('web', 16)] },
+      [`GET ${OFFICIAL}/actions/runs/3/jobs`]: { jobs: [job('api', 4), job('web', 15)] },
+    });
+    expect((await admin.get('/admin/nexus/ci/usual')).body).toEqual({
+      total: 960,
+      jobs: { api: 180, web: 960 },
+    });
+    answer({ [`GET ${RUNS}`]: { workflow_runs: [] } });
+    expect((await admin.get('/admin/nexus/ci/usual')).body).toEqual({ total: null, jobs: {} });
+  });
+
+  it('cuts one that is running and repeats one that is not', async () => {
+    const url = `${OFFICIAL}/actions/runs/1`;
+    const accepted = () => new Response(null, { status: 202 });
+    const actions = {
+      [`POST ${url}/cancel`]: accepted,
+      [`POST ${url}/rerun`]: accepted,
+      [`POST ${url}/rerun-failed-jobs`]: accepted,
+    };
+    answer({ [`GET ${url}`]: ci(1, 'in_progress'), ...actions });
+    expect((await admin.post('/admin/nexus/ci/1/cancel', {})).status).toBe(202);
+    expect(sent('POST', `${url}/cancel`)).toHaveLength(1);
+    expect((await admin.post('/admin/nexus/ci/1/retry', {})).body.code).toBe('alreadyDone');
+    const { entries } = (await admin.get('/admin/audit/activity')).body;
+    expect(entries[0]).toMatchObject({ summary: 'CI de «Historial» cortada' });
+
+    answer({ [`GET ${url}`]: ci(1, 'completed', 'cancelled'), ...actions });
+    expect((await admin.post('/admin/nexus/ci/1/cancel', {})).body.code).toBe('alreadyDone');
+    expect((await admin.post('/admin/nexus/ci/1/retry', {})).status).toBe(202);
+    expect(sent('POST', `${url}/rerun`)).toHaveLength(1);
+    answer({ [`GET ${url}`]: ci(1, 'completed', 'failure'), ...actions });
+    expect((await admin.post('/admin/nexus/ci/1/retry', {})).status).toBe(202);
+    expect(sent('POST', `${url}/rerun-failed-jobs`)).toHaveLength(1);
+  });
+
+  it('touches no other workflow and no other installation', async () => {
+    const url = `${OFFICIAL}/actions/runs/7`;
+    answer({ [`GET ${url}`]: { ...ci(7, 'in_progress'), path: '.github/workflows/deploy.yml' } });
+    expect((await admin.post('/admin/nexus/ci/7/cancel', {})).status).toBe(404);
+    expect(sent('POST', `${url}/cancel`)).toEqual([]);
+    services.release.repository = 'lucia/nexus';
+    expect((await admin.post('/admin/nexus/ci/7/cancel', {})).body.code).toBe('notSupported');
+  });
+});
+
 describe('the rules of the versions', () => {
   const versionsAfter = (released: string | null, written: string) =>
     nextVersions(released, written).map(({ version }) => version);

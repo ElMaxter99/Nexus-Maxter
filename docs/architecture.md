@@ -199,6 +199,7 @@ El superadmin instala las versiones de Nexus desde Nexus (`api/src/nexus/`). No 
 
 - **De dónde salen:** de las *releases* del repositorio oficial. Las demás instalaciones solo ven las definitivas.
 - **Estado:** Nexus no guarda nada. Lee las ejecuciones de «Desplegar Nexus», cuyo título lleva la versión, y agrupa sus pasos por el principio del nombre. Si cambias esos nombres en `deploy.yml`, cambia también `api/src/nexus/runs.ts`.
+- **CI:** «Crear versión» muestra la CI del último commit de `master`, la única que bloquea la versión, y las demás ejecuciones de `ci.yml` en marcha. El tiempo normal es la mediana de las tres últimas en verde. Cortar o repetir una pide Actions, escritura, y solo vale para `ci.yml` (`api/src/nexus/ci.ts`).
 - **Compatibilidad:** entre versiones con el mismo número mayor, las migraciones solo añaden. Se comprueba al crear la versión, y por eso se puede volver atrás sin tocar la base.
 
 ## Plantillas

@@ -87,6 +87,25 @@ export const deployment = (done: number, changes: object = {}) => ({
   ...changes,
 });
 
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+export const ciRun = (id: string, changes: object = {}) => ({
+  id,
+  title: 'Historial de lo programado',
+  branch: 'master',
+  commit: nextVersion.commit,
+  status: 'running',
+  startedAt: ago(6),
+  finishedAt: null,
+  url: `https://github.com/ElMaxter99/Nexus-Maxter/actions/runs/${id}`,
+  ...changes,
+});
+export const ciJobs = [
+  { name: 'api', status: 'succeeded', startedAt: ago(6), finishedAt: ago(3) },
+  { name: 'web', status: 'running', startedAt: ago(6), finishedAt: null },
+  { name: 'safari', status: 'running', startedAt: ago(6), finishedAt: null },
+];
+export const usualCi = { total: 1020, jobs: { api: 180, web: 960, safari: 720 } };
+
 /** Answers as if this Nexus had a repository, with the versions that each test needs. */
 export class NexusApi {
   readonly requests: { route: string; body: unknown }[] = [];
@@ -96,6 +115,8 @@ export class NexusApi {
     const api = new NexusApi({
       'GET /new-version': { version: null },
       'GET /schedules': [],
+      'GET /ci': { current: null, others: [] },
+      'GET /ci/usual': usualCi,
       ...replies,
     });
     await page.route('**/api/admin/nexus**', (route) => api.answerTo(route));

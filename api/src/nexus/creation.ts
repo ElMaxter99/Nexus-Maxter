@@ -3,12 +3,12 @@ import type { ScheduleLevel } from '../db/schema';
 import { isReversible, nextVersions, onlyAdds } from '../domain/nexus-versions';
 import { describeNotes, type ReleaseNotes } from '../domain/release-notes';
 import { Problem } from '../http/problem';
-import type { ChecksState } from '../operations/github';
 import { branchHead, readPackage, request } from '../providers/github';
 import { commitVersion, updateRefs } from '../providers/github-versions';
 import { read, rejection } from '../providers/request';
 import type { Services } from '../services';
 import { BRANCH, isOfficial, OFFICIAL_REPOSITORY, requireAccess } from './access';
+import { checkCi } from './ci';
 import { changesIn, installedMigrations, listMigrations, listReleases, readFile } from './releases';
 
 const HEAD = `refs/heads/${BRANCH}`;
@@ -137,25 +137,6 @@ async function publish(token: string, release: string) {
 async function officialToken(services: Services, contents: 'read' | 'write') {
   if (!isOfficial(services)) throw new Problem('notSupported');
   return (await requireAccess(services, { contents, actions: 'read' })).token;
-}
-
-async function checkCi(token: string, commit: string): Promise<ChecksState> {
-  const query = `head_sha=${commit}&branch=${BRANCH}&event=push&per_page=1`;
-  const { workflow_runs } = await read(
-    await request(
-      token,
-      'GET',
-      `/repos/${OFFICIAL_REPOSITORY}/actions/workflows/ci.yml/runs?${query}`,
-    ),
-    z.object({
-      workflow_runs: z.array(
-        z.object({ status: z.string().nullable(), conclusion: z.string().nullable() }),
-      ),
-    }),
-  );
-  const [run] = workflow_runs;
-  if (run?.status !== 'completed') return 'running';
-  return run.conclusion === 'success' ? 'passed' : 'failed';
 }
 
 async function listVersionTags(token: string) {
