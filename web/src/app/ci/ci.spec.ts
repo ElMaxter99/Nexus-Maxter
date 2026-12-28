@@ -1,4 +1,15 @@
-import { type CiRun, describeJob, hasEnded, otherTime, progressOf } from './ci';
+import {
+  type CiPart,
+  type CiRun,
+  type CurrentCi,
+  describeJob,
+  describeParts,
+  expectedTime,
+  hasEnded,
+  otherTime,
+  progressOf,
+  retryableJobs,
+} from './ci';
 
 const run: CiRun = {
   id: '1',
@@ -10,6 +21,27 @@ const run: CiRun = {
   finishedAt: null,
   url: '',
 };
+const part = (name: string, changes: Partial<CiPart> = {}): CiPart => ({
+  id: name,
+  name,
+  status: 'succeeded',
+  isCut: false,
+  isRetryable: false,
+  startedAt: run.startedAt,
+  finishedAt: '2026-12-28T07:03:00Z',
+  steps: [],
+  ...changes,
+});
+const cutPart = (name: string, changes: Partial<CiPart> = {}) =>
+  part(name, { status: 'skipped', isCut: true, isRetryable: true, ...changes });
+const current = (jobs: CiPart[], changes: Partial<CurrentCi> = {}): CurrentCi => ({
+  ...run,
+  status: 'cancelled',
+  finishedAt: '2026-12-28T07:15:00Z',
+  isCuttable: true,
+  jobs,
+  ...changes,
+});
 const USUAL = 1020;
 const after = (minutes: number, seconds = 0) =>
   Date.parse(run.startedAt) + (minutes * 60 + seconds) * 1000;
@@ -27,10 +59,10 @@ describe('the CI', () => {
   });
 
   it('has not ended while a workflow is still running', () => {
-    const job = { name: 'CI', startedAt: run.startedAt, finishedAt: null };
-    const failed = { ...run, status: 'failed' as const, isCuttable: true };
-    expect(hasEnded({ ...failed, jobs: [{ ...job, status: 'running' }] })).toBe(false);
-    expect(hasEnded({ ...failed, jobs: [{ ...job, status: 'failed' }] })).toBe(true);
+    const failed = (status: CiPart['status']) =>
+      current([part('CI', { status })], { status: 'failed' });
+    expect(hasEnded(failed('running'))).toBe(false);
+    expect(hasEnded(failed('failed'))).toBe(true);
   });
 
   it('is late only well after the usual time', () => {
@@ -50,23 +82,70 @@ describe('the CI', () => {
     });
     const cut = { ...run, status: 'cancelled' as const, finishedAt: '2026-12-28T07:06:12Z' };
     expect(progressOf(cut, USUAL, after(30)).elapsed).toBe('A los 6 min 12 s');
-    const job = { name: 'web', status: 'skipped' as const, startedAt: null, finishedAt: null };
-    expect(describeJob(job, cut, 960, after(30)).time).toBe('Cortada');
+    expect(describeJob(cutPart('web'), 960, after(30)).time).toBe('Cortada · 3 min 00 s');
+    const unstarted = { startedAt: null, finishedAt: null };
+    expect(describeJob(cutPart('web', unstarted), 960, after(30)).time).toBe('Cortada');
+    const skipped = part('web', { status: 'skipped', ...unstarted });
+    expect(describeJob(skipped, 960, after(30)).time).toBe('Sin hacer');
   });
 
   it('compares each job and each other CI with its usual time', () => {
-    const job = {
-      name: 'safari',
-      status: 'running' as const,
-      startedAt: run.startedAt,
-      finishedAt: null,
-    };
-    expect(describeJob(job, run, 720, after(6))).toEqual({
+    const job = part('safari', { status: 'running', finishedAt: null });
+    expect(describeJob(job, 720, after(6))).toEqual({
       name: 'Safari',
       dot: 'running',
       time: '6 min 00 s de 12 min',
     });
-    expect(describeJob(job, run, 720, after(20)).dot).toBe('late');
+    expect(describeJob(job, 720, after(20)).dot).toBe('late');
     expect(otherTime(run, USUAL, after(3, 5))).toBe('3 min 05 s de 17 min');
+  });
+
+  it('puts first and opens what did not pass, with the step where it stopped', () => {
+    const step = (name: string, from: number, to: number, changes = {}) => ({
+      name,
+      status: 'succeeded' as const,
+      isCut: false,
+      startedAt: new Date(after(from)).toISOString(),
+      finishedAt: new Date(after(to)).toISOString(),
+      ...changes,
+    });
+    const safari = cutPart('Safari 2', {
+      steps: [
+        step('Set up job', 0, 0),
+        step('Run npm ci', 0, 1),
+        step('Run npm run e2e:safari', 1, 15, { status: 'skipped', isCut: true }),
+        step('Upload', 15, 15, { status: 'skipped' }),
+        step('Post Run actions/checkout@v7', 15, 15),
+      ],
+    });
+    const usual = {
+      total: 420,
+      jobs: {},
+      steps: { 'Safari 2': { 'Run npm ci': 50, 'Run npm run e2e:safari': 240 } },
+    };
+    const ci = current([part('api'), safari, cutPart('Web 1')]);
+    const parts = describeParts(ci, usual, after(30));
+    expect(parts.map(({ name, isOpen }) => [name, isOpen])).toEqual([
+      ['Safari 2', true],
+      ['Web 1', false],
+      ['API', false],
+    ]);
+    expect(parts[0]?.steps).toEqual([
+      { name: 'npm ci', dot: 'succeeded', time: '1 min 00 s', usual: '' },
+      { name: 'npm run e2e:safari', dot: 'none', time: '14 min 00 s', usual: 'Suele 4 min' },
+    ]);
+  });
+
+  it('counts the jobs to repeat, also inside the workflows', () => {
+    const workflow = part('CI', { jobs: [cutPart('Tests'), part('Lint')] });
+    expect(retryableJobs(current([workflow, cutPart('Web 1')]))).toHaveLength(2);
+  });
+
+  it('waits only for what is repeated', () => {
+    const usual = { total: 420, jobs: { api: 180, 'Safari 2': 280 }, steps: {} };
+    const safari = part('Safari 2', { status: 'running', finishedAt: null });
+    const again = { status: 'running' as const, startedAt: '2026-12-28T08:00:00Z' };
+    expect(expectedTime(current([part('api'), safari], again), usual)).toBe(280);
+    expect(expectedTime(current([part('api'), safari]), usual)).toBe(420);
   });
 });

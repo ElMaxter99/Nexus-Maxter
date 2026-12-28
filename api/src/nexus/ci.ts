@@ -5,9 +5,12 @@ import {
   describeJob,
   describeRun,
   isOver,
+  type RetryScope,
+  readJob,
   readJobs,
   readRuns,
-  retryKind,
+  retryActions,
+  retryJob,
   usualOf,
   workflowOf,
 } from '../operations/ci-runs';
@@ -51,7 +54,9 @@ export async function describeCi(services: Services, commit: string) {
       ? {
           ...describeRun(current),
           isCuttable: true,
-          jobs: (await readJobs(token, OFFICIAL_REPOSITORY, current.id)).map(describeJob),
+          jobs: (await readJobs(token, OFFICIAL_REPOSITORY, current.id)).map((job) =>
+            describeJob(job, isOver(current)),
+          ),
         }
       : null,
     others: recent.filter((found) => found.id !== current?.id && !isOver(found)).map(describeRun),
@@ -83,17 +88,26 @@ export async function cancelCi(services: Services, id: string) {
   return describeRun(found).title;
 }
 
-export async function retryCi(services: Services, id: string) {
+export async function retryCi(services: Services, id: string, scope: RetryScope) {
   const { token, found } = await findRun(services, id);
   if (!isOver(found)) throw new Problem('alreadyDone');
   const response = await repositoryRequest(
     token,
     OFFICIAL_REPOSITORY,
-    `/actions/runs/${id}/${retryKind(found)}`,
+    `/actions/runs/${id}/${retryActions[scope]}`,
     {},
   );
   if (!response.ok) throw rejection(response);
   return describeRun(found).title;
+}
+
+export async function retryCiJob(services: Services, id: string, jobId: string) {
+  const { token, found } = await findRun(services, id);
+  if (!isOver(found)) throw new Problem('alreadyDone');
+  const job = await readJob(token, OFFICIAL_REPOSITORY, jobId);
+  if (job.run_id !== found.id) throw new Problem('notFound');
+  await retryJob(token, OFFICIAL_REPOSITORY, job);
+  return { title: describeRun(found).title, job: job.name };
 }
 
 async function findRun(services: Services, id: string) {

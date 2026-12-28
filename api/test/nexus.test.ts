@@ -463,12 +463,15 @@ describe('the CI of the official repository', () => {
     html_url: `https://github.com/ElMaxter99/Nexus-Maxter/actions/runs/${id}`,
     ...changes,
   });
-  const job = (name: string, minutes: number | null, conclusion = 'success') => ({
+  const job = (name: string, minutes: number | null, conclusion = 'success', changes = {}) => ({
+    id: 11,
+    run_id: 1,
     name,
     status: minutes === null ? 'in_progress' : 'completed',
     conclusion: minutes === null ? null : conclusion,
     started_at: '2026-12-28T07:00:00Z',
     completed_at: minutes === null ? null : `2026-12-28T07:${String(minutes).padStart(2, '0')}:00Z`,
+    ...changes,
   });
   const runs =
     (own: unknown[], recent: unknown[]) =>
@@ -493,7 +496,9 @@ describe('the CI of the official repository', () => {
           ci(3, 'completed', 'success'),
         ],
       ),
-      [`GET ${OFFICIAL}/actions/runs/1/jobs`]: { jobs: [job('api', 3), job('web', null)] },
+      [`GET ${OFFICIAL}/actions/runs/1/jobs`]: {
+        jobs: [job('api', 3, 'success', { steps: [job('Run npm test', 2)] }), job('web', null)],
+      },
     });
     const { status, body } = await admin.get(`/admin/nexus/ci?commit=${HEAD}`);
     expect(status).toBe(200);
@@ -503,7 +508,13 @@ describe('the CI of the official repository', () => {
       status: 'running',
       finishedAt: null,
       jobs: [
-        { name: 'api', status: 'succeeded' },
+        {
+          id: '11',
+          name: 'api',
+          status: 'succeeded',
+          isRetryable: false,
+          steps: [{ name: 'Run npm test', status: 'succeeded' }],
+        },
         { name: 'web', status: 'running', finishedAt: null },
       ],
     });
@@ -520,16 +531,23 @@ describe('the CI of the official repository', () => {
   it('takes the usual time from the last ones in green', async () => {
     answer({
       [`GET ${RUNS}`]: { workflow_runs: [1, 2, 3].map((id) => ci(id, 'completed', 'success')) },
-      [`GET ${OFFICIAL}/actions/runs/1/jobs`]: { jobs: [job('api', 3), job('web', 21)] },
+      [`GET ${OFFICIAL}/actions/runs/1/jobs`]: {
+        jobs: [job('api', 3), job('web', 21, 'success', { steps: [job('Run e2e', 14)] })],
+      },
       [`GET ${OFFICIAL}/actions/runs/2/jobs`]: { jobs: [job('api', 2), job('web', 16)] },
       [`GET ${OFFICIAL}/actions/runs/3/jobs`]: { jobs: [job('api', 4), job('web', 15)] },
     });
     expect((await admin.get('/admin/nexus/ci/usual')).body).toEqual({
       total: 960,
       jobs: { api: 180, web: 960 },
+      steps: { api: {}, web: { 'Run e2e': 840 } },
     });
     answer({ [`GET ${RUNS}`]: { workflow_runs: [] } });
-    expect((await admin.get('/admin/nexus/ci/usual')).body).toEqual({ total: null, jobs: {} });
+    expect((await admin.get('/admin/nexus/ci/usual')).body).toEqual({
+      total: null,
+      jobs: {},
+      steps: {},
+    });
   });
 
   it('cuts one that is running and repeats one that is not', async () => {
@@ -552,8 +570,44 @@ describe('the CI of the official repository', () => {
     expect((await admin.post('/admin/nexus/ci/1/retry', {})).status).toBe(202);
     expect(sent('POST', `${url}/rerun`)).toHaveLength(1);
     answer({ [`GET ${url}`]: ci(1, 'completed', 'failure'), ...actions });
-    expect((await admin.post('/admin/nexus/ci/1/retry', {})).status).toBe(202);
+    const unfinished = { scope: 'unfinished' };
+    expect((await admin.post('/admin/nexus/ci/1/retry', unfinished)).status).toBe(202);
     expect(sent('POST', `${url}/rerun-failed-jobs`)).toHaveLength(1);
+    const unknown = await admin.post('/admin/nexus/ci/1/retry', { scope: 'x' });
+    expect(unknown.body.code).toBe('invalidRequest');
+  });
+
+  it('repeats only a job that did not pass, once its run is over', async () => {
+    const run = `GET ${OFFICIAL}/actions/runs/1`;
+    const repeat = (id = 11) => admin.post(`/admin/nexus/ci/1/jobs/${id}/retry`, {});
+    const replies = {
+      [`GET ${OFFICIAL}/actions/jobs/11`]: job('safari', 25, 'cancelled'),
+      [`GET ${OFFICIAL}/actions/jobs/12`]: job('api', 3, 'success', { id: 12 }),
+      [`GET ${OFFICIAL}/actions/jobs/13`]: job('safari', 3, 'failure', { id: 13, run_id: 2 }),
+      [`GET ${OFFICIAL}/actions/jobs/14`]: () => new Response(null, { status: 404 }),
+      [`POST ${OFFICIAL}/actions/jobs/11/rerun`]: () => new Response(null, { status: 201 }),
+    };
+    answer({ ...replies, [run]: ci(1, 'in_progress') });
+    expect((await repeat()).body.code).toBe('alreadyDone');
+
+    answer({
+      ...replies,
+      [run]: ci(1, 'completed', 'cancelled'),
+      [`GET ${RUNS}`]: runs([ci(1, 'completed', 'cancelled')], []),
+      [`GET ${run.slice(4)}/jobs`]: { jobs: [job('api', 3), job('safari', 25, 'cancelled')] },
+    });
+    const { current } = (await admin.get(`/admin/nexus/ci?commit=${HEAD}`)).body;
+    expect(current.jobs).toMatchObject([
+      { name: 'api', isCut: false, isRetryable: false },
+      { name: 'safari', isCut: true, isRetryable: true },
+    ]);
+    expect((await repeat()).status).toBe(202);
+    expect(sent('POST', `${OFFICIAL}/actions/jobs/11/rerun`)).toHaveLength(1);
+    const { entries } = (await admin.get('/admin/audit/activity')).body;
+    expect(entries[0]).toMatchObject({ summary: 'CI de «Historial» repetida: safari' });
+    expect((await repeat(12)).body.code).toBe('alreadyDone');
+    expect((await repeat(13)).body.code).toBe('notFound');
+    expect((await repeat(14)).body.code).toBe('notFound');
   });
 
   it('touches no other workflow and no other installation', async () => {
@@ -638,8 +692,8 @@ describe('what Nexus is doing', () => {
       ...ci('completed', 'failure'),
       [`GET ${OFFICIAL}/actions/runs/1/jobs`]: {
         jobs: [
-          { name: 'api', status: 'completed', conclusion: 'success' },
-          { name: 'safari', status: 'completed', conclusion: 'failure' },
+          { id: 11, run_id: 1, name: 'api', status: 'completed', conclusion: 'success' },
+          { id: 12, run_id: 1, name: 'safari', status: 'completed', conclusion: 'failure' },
         ],
       },
     });

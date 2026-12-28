@@ -194,10 +194,12 @@ describe('the CI of the next version', () => {
     html_url: `https://github.com/demo/api/actions/runs/${id}`,
     ...changes,
   });
-  const job = (name: string, minutes: number | null) => ({
+  const job = (name: string, minutes: number | null, conclusion = 'success', id = 11) => ({
+    id,
+    run_id: 1,
     name,
     status: minutes === null ? 'in_progress' : 'completed',
-    conclusion: minutes === null ? null : 'success',
+    conclusion: minutes === null ? null : conclusion,
     started_at: '2026-12-25T16:00:00Z',
     completed_at: minutes === null ? null : `2026-12-25T16:0${minutes}:00Z`,
   });
@@ -213,8 +215,8 @@ describe('the CI of the next version', () => {
   };
   const path = (end = '') => `/components/api/version/ci${end}`;
   const look = () => ana.get(path(`?commit=${git.heads.develop}`));
-  const change = (action: 'cancel' | 'retry', commit = git.heads.develop) =>
-    ana.post(path(`/${commit}/${action}`), {});
+  const change = (action: string, body = {}) =>
+    ana.post(path(`/${git.heads.develop}/${action}`), body);
   const posted = (end: string) =>
     calls.filter(({ method, url }) => method === 'POST' && url.endsWith(end));
   const accept = (...ends: string[]) => {
@@ -272,7 +274,13 @@ describe('the CI of the next version', () => {
       ci(2, 'completed', 'success', { name: 'Seguridad', path: '.github/workflows/security.yml' }),
     ]);
     answerExternal(
-      [{ ...job('SonarCloud', null), app: { slug: 'sonar' } }],
+      [
+        {
+          ...job('SonarCloud', null),
+          app: { slug: 'sonar' },
+          details_url: 'https://sonarcloud.io/project',
+        },
+      ],
       [
         {
           context: 'Vercel',
@@ -282,8 +290,11 @@ describe('the CI of the next version', () => {
         },
       ],
     );
+    others[`GET ${REPO}/actions/runs/1/jobs`] = { jobs: [job('Lint', 1), job('Tests', null)] };
     const { current } = (await look()).body;
-    expect(current).toMatchObject({ status: 'running', startedAt: '2026-12-25T15:59:00Z' });
+    expect(current.jobs[0].jobs).toMatchObject([{ name: 'Lint' }, { name: 'Tests' }]);
+    expect(current.jobs[2]).toMatchObject({ id: null, url: 'https://sonarcloud.io/project' });
+    expect(current).toMatchObject({ status: 'running', startedAt: '2026-12-25T16:00:00Z' });
     expect(current.jobs.map(({ name, status }: CiJob) => [name, status])).toEqual([
       ['CI', 'running'],
       ['Seguridad', 'succeeded'],
@@ -310,12 +321,16 @@ describe('the CI of the next version', () => {
     others[`GET ${REPO}/actions/workflows/ci.yml/runs`] = { workflow_runs: green };
     others[`GET ${REPO}/actions/runs/7/jobs`] = { jobs: [job('Lint', 1), job('Tests', 6)] };
     others[`GET ${REPO}/actions/runs/8/jobs`] = { jobs: [job('Lint', 2), job('Tests', 7)] };
-    expect((await usual()).body).toEqual({ total: 420, jobs: { Lint: 120, Tests: 420 } });
+    expect((await usual()).body).toEqual({
+      total: 420,
+      jobs: { Lint: 120, Tests: 420 },
+      steps: { Lint: {}, Tests: {} },
+    });
 
     const security = { name: 'Seguridad', path: '.github/workflows/security.yml' };
     answerRuns([ci(1, 'in_progress'), ci(2, 'in_progress', null, security)]);
     others[`GET ${REPO}/actions/workflows/security.yml/runs`] = { workflow_runs: [] };
-    expect((await usual()).body).toEqual({ total: 480, jobs: { CI: 480 } });
+    expect((await usual()).body).toEqual({ total: 480, jobs: { CI: 480 }, steps: {} });
   });
 
   it('cuts and repeats every workflow of the commit, but never a deployment', async () => {
@@ -326,7 +341,7 @@ describe('the CI of the next version', () => {
       ci(2, 'queued', null, security),
       ci(3, 'in_progress', null, deployment),
     ]);
-    accept('1/cancel', '2/cancel', '1/rerun', '2/rerun-failed-jobs');
+    accept('1/cancel', '2/cancel', '1/rerun', '2/rerun', '2/rerun-failed-jobs');
     expect((await change('cancel')).status).toBe(202);
     expect(posted('/cancel')).toHaveLength(2);
     expect((await change('retry')).body.code).toBe('alreadyDone');
@@ -337,14 +352,36 @@ describe('the CI of the next version', () => {
     expect(recorded).toBeDefined();
 
     answerRuns([
-      ci(1, 'completed', 'cancelled'),
+      ci(1, 'completed', 'success'),
       ci(2, 'completed', 'failure', security),
       ci(3, 'completed', 'failure', deployment),
     ]);
+    expect((await change('retry', { scope: 'unfinished' })).status).toBe(202);
+    expect(posted('2/rerun-failed-jobs')).toHaveLength(1);
+    expect(posted('/rerun')).toHaveLength(0);
     expect((await change('retry')).status).toBe(202);
     expect(posted('1/rerun')).toHaveLength(1);
-    expect(posted('2/rerun-failed-jobs')).toHaveLength(1);
+    expect(posted('2/rerun')).toHaveLength(1);
     expect((await change('cancel')).body.code).toBe('alreadyDone');
+  });
+
+  it('repeats only the job that was cut, but never one of a deployment', async () => {
+    const deployment = { path: '.github/workflows/deploy-pre.yml' };
+    const tests = job('Tests', 6, 'cancelled');
+    answerRuns([ci(1, 'completed', 'cancelled'), ci(3, 'completed', 'failure', deployment)]);
+    others[`GET ${REPO}/actions/runs/1/jobs`] = { jobs: [job('Lint', 1, 'success', 10), tests] };
+    others[`GET ${REPO}/actions/jobs/11`] = tests;
+    others[`GET ${REPO}/actions/jobs/12`] = { ...job('deploy', 2, 'failure', 12), run_id: 3 };
+    others[`POST ${REPO}/actions/jobs/11/rerun`] = () => new Response(null, { status: 201 });
+    expect((await look()).body.current.jobs).toMatchObject([
+      { name: 'Lint', isRetryable: false },
+      { id: '11', name: 'Tests', isCut: true, isRetryable: true },
+    ]);
+    expect((await change('jobs/11/retry')).status).toBe(202);
+    expect(posted('jobs/11/rerun')).toHaveLength(1);
+    expect((await change('jobs/12/retry')).body.code).toBe('notFound');
+    answerRuns([ci(1, 'in_progress')]);
+    expect((await change('jobs/11/retry')).body.code).toBe('alreadyDone');
   });
 
   it('leaves alone the deployments of other components of the repository', async () => {
