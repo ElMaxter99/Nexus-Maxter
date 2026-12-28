@@ -996,6 +996,11 @@ describe('the history', () => {
       replacedCommit: NEW,
       replacedVersion: 'v1.2.0',
     });
+    expect((await history()).entries).toMatchObject([
+      { name: 'v1.1.0', state: 'active', places: { pro: { operationId: 'back' } } },
+      { name: 'v1.2.0', places: { pro: { operationId: 'again' } } },
+      { name: 'v1.0.0' },
+    ]);
     const { body } = await browser.get('/components/api/history/v1.2.0');
     expect(body.state).toBe('retired');
     expect(body.steps).toMatchObject([

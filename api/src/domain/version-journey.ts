@@ -214,7 +214,7 @@ export function journeysOf(facts: Facts): Journey[] {
     const placeOf = (name: Place) =>
       ['deployed', 'deploying', 'approval']
         .map((wanted) =>
-          own.find(({ kind, environment }) => kind === wanted && environment === name),
+          own.findLast(({ kind, environment }) => kind === wanted && environment === name),
         )
         .find(Boolean) ?? null;
     const places = { pre: placeOf('pre'), pro: placeOf('pro') };

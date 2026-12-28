@@ -389,6 +389,7 @@ describe('a version that is created and deployed apart', () => {
     await runFrom(EIGHT, 5);
     await runFrom('2026-12-28T08:00:00Z', 1);
     await end('pro-1', 'succeeded');
+    await services.database.update(operations).set({ externalId: '90' });
     const commit = git.tags['v1.3.0']?.commit ?? '';
     clock.now = new Date('2026-12-28T08:30:00Z');
     await addOperation('back', {
