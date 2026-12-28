@@ -150,14 +150,17 @@ test('a superadmin invites somebody, who connects everything and adds a componen
   await authorize(page, 'Vercel', shop);
   await link(page, 'Conectar Render').click();
   await page.getByLabel('Clave de Render', { exact: true }).fill('rnd_mala');
+  await expect(button(page, 'Conectar')).toBeEnabled();
   await page.keyboard.press('Enter');
   await expect(page.getByText('Render no acepta esta clave')).toBeVisible();
   await expect(page.getByLabel('Clave de Render', { exact: true })).toBeFocused();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type(`rnd_${shop}`);
+  await expect(button(page, 'Conectar')).toBeEnabled();
   await page.keyboard.press('Enter');
   await link(page, 'Conectar npm').click();
   await page.getByLabel('Organización o usuario').fill(shop);
+  await expect(button(page, 'Conectar')).toBeEnabled();
   await page.keyboard.press('Enter');
   await expect(page.getByText('npm conectado')).toBeVisible();
 
