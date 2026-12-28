@@ -65,7 +65,7 @@ export async function seedVersionedApi(services: Services) {
   });
   const root = git.add('Primera', []);
   const released = git.add('Versión 1.2.0', [root]);
-  git.tags['v1.2.0'] = { commit: released, message: '' };
+  git.tags['v1.2.0'] = { commit: released };
   git.heads.main = released;
   git.heads.staging = git.add('Alineado staging', [root, released]);
   git.heads.develop = git.add('Pagos con Bizum', [git.add('Buscar por zona', [released])]);

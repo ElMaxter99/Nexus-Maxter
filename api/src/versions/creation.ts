@@ -9,7 +9,7 @@ import { Problem } from '../http/problem';
 import { getComponent } from '../operations/components';
 import type { Component, Environment } from '../operations/drivers/driver';
 import { describeOperation } from '../operations/journey';
-import { createTagObject, type RefUpdate, updateRefs } from '../providers/github-versions';
+import { type RefUpdate, updateRefs } from '../providers/github-versions';
 import type { Services } from '../services';
 import {
   advanceRehearsal,
@@ -159,12 +159,8 @@ async function publish(
     const before = heads[branch] ?? null;
     return after === before ? [] : [{ name: `refs/heads/${branch}`, before, after }];
   });
-  const tagged = await createTagObject(token, repository, {
-    tag,
-    message: `Version ${tag.replace(/^v/, '')}`,
-    commit: tips.get(target) ?? '',
-  });
-  updates.push({ name: `refs/tags/${tag}`, before: null, after: tagged });
+  // Moving every reference at once only takes commits, so the tag cannot be an annotated one.
+  updates.push({ name: `refs/tags/${tag}`, before: null, after: tipOf(version, target) });
   const accepted = await updateRefs(token, repository, updates).catch((error) => {
     if (error instanceof Problem) return false;
     throw error;

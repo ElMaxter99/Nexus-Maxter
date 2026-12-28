@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { commitVersion, createTagObject, updateRefs } from '../src/providers/github-versions';
+import { commitVersion, updateRefs } from '../src/providers/github-versions';
 import { answerCalls, type Call, failure, type Reply } from './network';
 
 const REPO = 'https://api.github.com/repos/demo/api';
@@ -76,22 +76,10 @@ it('changes a package of a workspace in the lock they share', async () => {
   });
 });
 
-it('writes an annotated tag', async () => {
-  replies[`POST ${REPO}/git/tags`] = { sha: 'tag' };
-  const tag = { tag: 'v1.1.0', message: 'Version 1.1.0', commit: 'bumped' };
-  expect(await createTagObject('token', 'demo/api', tag)).toBe('tag');
-  expect(bodyOf(`POST ${REPO}/git/tags`)).toEqual({
-    tag: 'v1.1.0',
-    message: 'Version 1.1.0',
-    object: 'bumped',
-    type: 'commit',
-  });
-});
-
 it('moves branches and tags in a single request', async () => {
   const moved = await updateRefs('token', 'demo/api', [
     { name: BRANCH, before: 'head', after: 'bumped' },
-    { name: 'refs/tags/v1.1.0', before: null, after: 'tag' },
+    { name: 'refs/tags/v1.1.0', before: null, after: 'bumped' },
   ]);
 
   expect(moved).toBe(true);
@@ -99,7 +87,7 @@ it('moves branches and tags in a single request', async () => {
     repositoryId: 'R_1',
     refUpdates: [
       { name: BRANCH, beforeOid: 'head', afterOid: 'bumped' },
-      { name: 'refs/tags/v1.1.0', beforeOid: '0'.repeat(40), afterOid: 'tag' },
+      { name: 'refs/tags/v1.1.0', beforeOid: '0'.repeat(40), afterOid: 'bumped' },
     ],
   });
 });

@@ -525,7 +525,7 @@ describe('the last version that is not deployed', () => {
 
   beforeEach(() => {
     const commit = git.heads.develop ?? '';
-    git.tags['v1.3.0'] = { commit, message: '' };
+    git.tags['v1.3.0'] = { commit };
     others[`GET ${REPO}/commits/tags%2Fv1.3.0`] = {
       sha: commit,
       commit: { message: 'Versión 1.3.0' },
