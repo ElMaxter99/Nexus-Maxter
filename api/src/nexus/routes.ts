@@ -8,6 +8,7 @@ import type { Services } from '../services';
 import { cancelCi, describeCi, retryCi, usualDurations } from './ci';
 import { createVersion, prepareVersion, versionRequest } from './creation';
 import { activityId, deployVersion, followDeployment, launchVersion } from './deployments';
+import { getNexusRules, nexusRulesRequest, saveNexusRules } from './rules';
 import { nexusScheduleRoutes } from './schedule-routes';
 import { describeNexus, findNewVersion } from './status';
 
@@ -91,6 +92,17 @@ export function nexusRoutes(services: Services) {
     const id = context.req.param('id');
     if (!/^\d{1,20}$/.test(id)) throw new Problem('notFound');
     return context.json(await followDeployment(services, id));
+  });
+
+  routes.get('/rules', async (context) => context.json(await getNexusRules(services)));
+
+  routes.put('/rules', async (context) => {
+    await saveNexusRules(services, await readBody(context, nexusRulesRequest));
+    await recordAction(services, context, {
+      action: 'nexus',
+      summary: 'Reglas de Nexus cambiadas',
+    });
+    return context.json(await getNexusRules(services));
   });
 
   routes.route('/schedules', nexusScheduleRoutes(services));

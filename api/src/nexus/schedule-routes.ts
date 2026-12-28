@@ -14,6 +14,7 @@ import {
   type NexusSchedule,
   nexusScheduleRequest,
   pauseNexusSchedule,
+  previewNexusSchedule,
   resumeNexusSchedule,
   updateNexusSchedule,
 } from './schedules';
@@ -53,6 +54,12 @@ export function nexusScheduleRoutes(services: Services) {
 
   routes.get('/:id', async (context) =>
     context.json(await describeNexusSchedule(services, context.req.param('id'))),
+  );
+
+  routes.post('/preview', async (context) =>
+    context.json(
+      await previewNexusSchedule(services, await readBody(context, nexusScheduleRequest)),
+    ),
   );
 
   routes.post('/', async (context) => {

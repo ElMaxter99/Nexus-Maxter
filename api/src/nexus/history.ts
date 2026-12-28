@@ -4,7 +4,7 @@ import { nexusRuns, nexusSchedules } from '../db/schema';
 import { Problem } from '../http/problem';
 import { pageOf, type runsQuery } from '../schedules/history';
 import type { Services } from '../services';
-import { describeRun, type NexusRun } from './schedules';
+import { describeRun, mainOf, type NexusRun } from './schedules';
 
 const RETENTION_DAYS = 365;
 
@@ -38,19 +38,18 @@ export async function describePastNexusRun(services: Services, id: string) {
     .where(eq(nexusRuns.id, id));
   if (!found) throw new Problem('notFound');
   const { run, schedule } = found;
-  const [last] = schedule
+  const runs = schedule
     ? await database
-        .select({ id: nexusRuns.id })
+        .select()
         .from(nexusRuns)
         .where(eq(nexusRuns.scheduleId, schedule.id))
         .orderBy(desc(nexusRuns.plannedAt))
-        .limit(1)
     : [];
   return {
     run: { ...describeRun(services, run), action: actionOf(run) },
     schedule,
     /** What came later may have replaced it, so it can no longer be decided on. */
-    current: last?.id === id,
+    current: mainOf(runs)?.id === id,
   };
 }
 

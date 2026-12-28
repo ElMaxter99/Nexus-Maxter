@@ -1,7 +1,7 @@
-import { and, asc, eq, isNotNull, isNull, lte, ne, or } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, lt, lte, ne, or } from 'drizzle-orm';
 import { sendAlert } from '../alerts/outbox';
 import { nexusRuns, nexusSchedules, users } from '../db/schema';
-import { laterThatDay, nextRun } from '../domain/calendar';
+import { nextRun } from '../domain/calendar';
 import { isNewer, isReversible } from '../domain/nexus-versions';
 import type { RunReason } from '../domain/rules';
 import { Problem } from '../http/problem';
@@ -11,8 +11,9 @@ import type { Services } from '../services';
 import { isOfficial, requireAccess } from './access';
 import { chooseVersion, hasChanges, prepareVersion, releaseVersion } from './creation';
 import { listReleases } from './releases';
+import { getNexusRules, plannedFor } from './rules';
 import { launchDeployment, listDeployments, type Phase, readDeployment } from './runs';
-import type { NexusRun, NexusSchedule } from './schedules';
+import { momentsOf, type NexusRun, type NexusSchedule } from './schedules';
 
 const MINUTE = 60_000;
 const LEASE_MINUTES = 5;
@@ -52,7 +53,7 @@ export async function runNexusSchedules(services: Services): Promise<boolean> {
     .limit(1);
   if (!schedule) return false;
   const run = await open(services, schedule);
-  if (run) await advance(services, schedule, run);
+  if (run?.attemptAt && run.attemptAt <= now()) await advance(services, schedule, run);
   return true;
 }
 
@@ -65,8 +66,11 @@ export async function automaticVersions({ database }: Services) {
 }
 
 /** Starts what a schedule had for now, and leaves it ready for the next time. */
-async function open({ database, now }: Services, schedule: NexusSchedule) {
-  const { id: scheduleId, action, deployTime, nextRunAt, repeat } = schedule;
+async function open(services: Services, schedule: NexusSchedule) {
+  const { database, now } = services;
+  const { id: scheduleId, action, nextRunAt, repeat } = schedule;
+  const { createAt: _, ...planned } = momentsOf(schedule, nextRunAt, await getNexusRules(services));
+  const isMoved = action === 'deploy' && planned.movedBy !== null;
   await database
     .update(nexusRuns)
     .set({ status: 'skipped', attemptAt: null })
@@ -79,12 +83,13 @@ async function open({ database, now }: Services, schedule: NexusSchedule) {
       action,
       status: action === 'deploy' ? 'waiting' : 'creating',
       plannedAt: nextRunAt,
-      deployAt: deployTime ? laterThatDay(nextRunAt, deployTime) : null,
-      startedAt: nextRunAt,
-      attemptAt: now(),
+      ...(action === 'both' || isMoved ? planned : {}),
+      startedAt: isMoved ? planned.deployAt : nextRunAt,
+      attemptAt: isMoved ? planned.deployAt : now(),
     })
     .onConflictDoNothing()
     .returning();
+  if (opened && action === 'deploy') await replaceOlder(services, opened);
   const next = repeat === 'once' ? null : nextRun(schedule, now());
   await database
     .update(nexusSchedules)
@@ -98,6 +103,20 @@ async function open({ database, now }: Services, schedule: NexusSchedule) {
     );
   return opened;
 }
+
+/** Of what waits to be deployed, only the last one matters. */
+const replaceOlder = ({ database }: Services, { id, scheduleId, plannedAt }: NexusRun) =>
+  database
+    .update(nexusRuns)
+    .set({ status: 'replaced', attemptAt: null })
+    .where(
+      and(
+        eq(nexusRuns.scheduleId, scheduleId ?? ''),
+        eq(nexusRuns.status, 'waiting'),
+        ne(nexusRuns.id, id),
+        lt(nexusRuns.plannedAt, plannedAt),
+      ),
+    );
 
 async function advance(services: Services, schedule: NexusSchedule | null, run: NexusRun) {
   if (!run.attemptAt) return;
@@ -147,8 +166,9 @@ async function create(step: Step) {
   return created(step);
 }
 
-function created(step: Step) {
+async function created(step: Step) {
   const { services, run } = step;
+  await replaceOlder(services, run);
   const createdVersionAt = services.now();
   if (!run.deployAt) {
     return finish(step, { status: 'created', createdVersionAt, reason: null });
@@ -173,6 +193,15 @@ async function deploy(step: Step) {
     ({ version, startedAt }) => version === run.version && isSince(startedAt, run.startedAt),
   );
   if (run.version && launched) return deploying(step, launched.id);
+
+  if (!run.approved) {
+    const { deployAt, movedBy } = plannedFor(services.now(), await getNexusRules(services));
+    if (movedBy) {
+      const movedFrom = run.movedFrom ?? run.deployAt ?? run.startedAt;
+      const later = { deployAt, startedAt: deployAt, attemptAt: deployAt };
+      return save(step, { ...later, movedFrom, movedBy, reason: null });
+    }
+  }
 
   let { version } = run;
   if (!version) {
@@ -378,6 +407,7 @@ export const deployNexusNow: Decision = async (services, schedule, id) => {
   await decide(services, schedule, run, {
     status: 'waiting',
     approved: true,
+    ...(run.deployAt && { deployAt: now, movedFrom: null, movedBy: null }),
     startedAt: now,
     attemptAt: now,
   });
