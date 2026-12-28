@@ -455,6 +455,31 @@ test('repeats the deployment of a version already created', async ({ nexus, page
   expect(sent).toEqual([{ confirmation: 'PRO' }]);
 });
 
+test('does not count what PRE has while the next version loads', async ({ nexus, page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const [pre, pro] = component.environments;
+  await answer(nexus, {
+    'GET /components/api': {
+      ...component,
+      versionSource: 'develop',
+      environments: [pre, { ...pro, state: { kind: 'diverged', commits: 2 } }],
+    },
+    'GET /components/api/version': async () => {
+      await held;
+      return next({ tag: null });
+    },
+  });
+  await page.goto('/components/api');
+  await expect(page.getByRole('heading', { name: 'Ejecuciones' })).toBeVisible();
+  await expect(page.getByText('por delante de PRO')).toHaveCount(0);
+  release();
+  await expect(page.getByRole('heading', { name: '2 cambios sin versión' })).toBeVisible();
+  await expect(page.getByText('por delante de PRO')).toHaveCount(0);
+});
+
 test('has nothing to create without changes', async ({ nexus, page }) => {
   await answer(nexus, { 'GET /components/api/version': next({ tag: null, commits: [] }) });
   await page.goto('/components/api');

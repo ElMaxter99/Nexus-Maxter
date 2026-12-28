@@ -30,6 +30,7 @@ import { randomToken } from '../security/random';
 import type { Services } from '../services';
 import { findTemplate } from '../templates';
 import { address } from '../templates/settings';
+import { findSettings } from '../versions/settings';
 
 const LIBRARIES_PER_REQUEST = 25;
 const COMPONENTS_PER_INSERT = 10;
@@ -165,19 +166,22 @@ export async function describeProject({ database }: Services, userId: string, pr
   };
 }
 
-export async function describeComponent({ database }: Services, userId: string, id: string) {
+export async function describeComponent(services: Services, userId: string, id: string) {
+  const { database } = services;
   const component = await findComponent(database, userId, id);
   if (!component) throw new Problem('notFound');
-  const [[project], recent] = await Promise.all([
+  const [[project], recent, versioned] = await Promise.all([
     database
       .select({ id: projects.id, name: projects.name })
       .from(projects)
       .where(and(eq(projects.userId, userId), eq(projects.id, component.projectId))),
     listDeployments(database, component, RECENT_DEPLOYMENTS),
+    findSettings(services, userId, id),
   ]);
   return {
     ...publicComponent(component),
     project,
+    versionSource: versioned?.source ?? null,
     deployments: recent.map(({ userId: _, componentId: __, externalId, ...deployment }) => ({
       ...deployment,
       id: externalId,
@@ -338,12 +342,14 @@ export async function listPendingCommits(services: Services, userId: string, id:
   const component = await findComponent(services.database, userId, id);
   if (!component) throw new Problem('notFound');
   const production = component.environments.find(({ name }) => name === 'pro');
-  const { deployedCommit, availableCommit } = production ?? {};
-  if (!deployedCommit || !availableCommit || deployedCommit === availableCommit) return [];
+  const { deployedCommit, availableCommit, comparison } = production ?? {};
+  const newest = (await findSettings(services, userId, id))?.source ?? availableCommit;
+  if (!deployedCommit || !newest || deployedCommit === newest) return [];
+  if (comparison === 'identical' || comparison === 'behind') return [];
   const token = await repositoryToken(services, userId, component.repository, {
     contents: 'read',
   });
-  return listCommits(token, component.repository, deployedCommit, availableCommit);
+  return listCommits(token, component.repository, deployedCommit, newest);
 }
 
 async function describeNew(

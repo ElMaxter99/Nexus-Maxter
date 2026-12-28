@@ -88,6 +88,8 @@ export type Deployment = {
 
 export type FullComponent = ComponentDetails & {
   usesTemplate: boolean;
+  /** The branch its versions come from, or null while nobody has said how they are created. */
+  versionSource?: string | null;
   project: { id: string; name: string };
   deployments: Deployment[];
 };

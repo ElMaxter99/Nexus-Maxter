@@ -357,11 +357,13 @@ export class ComponentPage {
     })),
   );
   protected readonly ahead = computed(() => {
-    const environments = this.component.value()?.environments ?? [];
+    const { environments = [], versionSource } = this.component.value() ?? {};
+    // The list of what has no version yet already tells it.
+    if (versionSource && !this.next.failure()) return undefined;
     const pro = environments.find(({ name }) => name === 'pro');
     const pre = environments.find(({ name }) => name === 'pre');
     if (pro?.state.kind !== 'pending' && pro?.state.kind !== 'diverged') return undefined;
-    const source = pre?.deployed ? (pre.branch ?? 'PRE') : pro.branch;
+    const source = versionSource ?? (pre?.deployed ? (pre.branch ?? 'PRE') : pro.branch);
     const changes = plural(pro.state.commits, 'cambio', 'cambios');
     return `${source} va ${changes} por delante de PRO`;
   });

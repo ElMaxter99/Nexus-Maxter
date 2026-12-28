@@ -36,7 +36,9 @@ Cada fila de la base de datos lleva su usuario desde el primer día. Un segundo 
 
 ### ¿Está desplegado lo último?
 
-Nexus guarda el commit desplegado en cada entorno. PRE se compara con el último commit de su rama. PRO se compara con lo que hay en PRE y, si el componente no tiene PRE, con su rama.
+Nexus guarda el commit desplegado en cada entorno. PRE se compara con el último commit de su rama. PRO se compara con lo que hay en PRE y, si el componente no tiene PRE, con su rama. Si el componente crea versiones desde Nexus, PRO se compara con la rama de la que salen.
+
+Al unir una PR con squash, los commits de la rama no pasan a la principal, aunque su contenido sí. Por eso, si las ramas se han separado, Nexus mira también los archivos: cuando PRO ya tiene todo lo que cambió, no queda nada por desplegar.
 
 Si lanzas a mano un workflow desde GitHub, GitHub no dice qué versión elegiste. En ese caso Nexus muestra «Sin datos» hasta el siguiente despliegue por tag, por rama o desde Nexus.
 

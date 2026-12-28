@@ -126,6 +126,49 @@ describe('the next version', () => {
     expect((await ana.get('/projects/shop/versions')).body).toEqual({});
   });
 
+  it('is what production is compared with, and not what PRE has', async () => {
+    const run = (id: number, sha: string) => ({
+      workflow_runs: [
+        {
+          id,
+          event: 'push',
+          status: 'completed',
+          conclusion: 'success',
+          head_branch: 'main',
+          head_sha: sha,
+          display_title: 'Cambio',
+          html_url: `https://github.com/demo/api/actions/runs/${id}`,
+          created_at: '2026-12-25T10:00:00Z',
+        },
+      ],
+    });
+    Object.assign(others, {
+      [`GET ${REPO}/actions/workflows/deploy-pre.yml/runs`]: run(1, git.heads.staging ?? ''),
+      [`GET ${REPO}/actions/workflows/deploy-pro.yml/runs`]: run(2, git.heads.main ?? ''),
+    });
+    others[`GET ${REPO}/tags`] = [];
+    for (const branch of ['staging', 'develop']) {
+      others[`GET ${REPO}/branches/${branch}`] = () => ({ commit: { sha: git.heads[branch] } });
+    }
+    const refreshed = async () => (await ana.post('/components/api/refresh')).body;
+    expect(await refreshed()).toMatchObject({
+      versionSource: null,
+      state: { kind: 'pending', commits: 1 },
+    });
+
+    await configure();
+    expect((await ana.get('/components/api')).body).toMatchObject({
+      versionSource: 'develop',
+      state: { kind: 'pending', commits: 2 },
+      environments: [{}, { available: { commit: git.heads.staging } }],
+    });
+    expect((await ana.get('/components/api/pending')).body).toHaveLength(2);
+
+    git.heads.develop = git.heads.main ?? '';
+    expect((await refreshed()).state).toEqual({ kind: 'upToDate' });
+    expect((await ana.get('/projects')).body[0].components[0].state).toEqual({ kind: 'upToDate' });
+  });
+
   it('is told in the project once its versions are configured', async () => {
     expect((await ana.get('/projects/shop/versions')).body).toEqual({});
     await configure();

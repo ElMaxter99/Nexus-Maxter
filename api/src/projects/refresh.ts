@@ -11,12 +11,14 @@ import { Problem } from '../http/problem';
 import {
   branchHead,
   compareCommits,
+  compareContents,
   listVersionTags,
   readPackage,
   readRepository,
 } from '../providers/github';
 import { readLatest } from '../providers/npm';
 import type { Services } from '../services';
+import { findSettings } from '../versions/settings';
 import { type EnvironmentKey, findDeployment, recordDeployments } from './deployments';
 import { type Observation, observeRender, observeVercel, observeWorkflows } from './observations';
 
@@ -65,9 +67,10 @@ async function refreshDeployments(services: Services, component: Component) {
     contents: 'read',
     actions: 'read',
   });
-  const [observations, tags] = await Promise.all([
+  const [observations, tags, versioned] = await Promise.all([
     observe(services, component, token),
     listVersionTags(token, repository),
+    findSettings(services, userId, componentId),
   ]);
   const versionOf = (commit: string | null) =>
     tags.find((tag) => tag.commit === commit)?.name ?? null;
@@ -92,8 +95,11 @@ async function refreshDeployments(services: Services, component: Component) {
     const available: string | null =
       candidate ??
       (environment.branch ? await branchHead(token, repository, environment.branch) : deployed);
+    const newest =
+      (name === 'pro' && versioned && (await branchHead(token, repository, versioned.source))) ||
+      available;
     const comparison =
-      deployed && available ? await compareCommits(token, repository, deployed, available) : null;
+      deployed && newest ? await compareContents(token, repository, deployed, newest) : null;
     await save(services, key, {
       deployedId: current?.externalId ?? currentId ?? null,
       deployedCommit: deployed,

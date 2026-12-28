@@ -468,6 +468,30 @@ describe('Vercel components', () => {
     });
   });
 
+  it('forget what was squashed into production, but not what is still missing', async () => {
+    const cart = { filename: 'cart.ts', status: 'modified', sha: 'b1' };
+    const other = { filename: 'home.ts', status: 'modified', sha: 'b2' };
+    const id = await add(await newProject(), web);
+    replies[`${WEB}/compare/w3...w6`] = { status: 'diverged', ahead_by: 5, files: [cart] };
+    replies[`${WEB}/compare/w6...w3`] = {
+      status: 'diverged',
+      ahead_by: 1,
+      files: [other, cart],
+    };
+    expect((await refresh(id)).state).toEqual({ kind: 'newerThanBranch' });
+    expect((await ana.get(`/components/${id}/pending`)).body).toEqual([]);
+
+    replies[`${WEB}/compare/w6...w3`] = {
+      status: 'diverged',
+      ahead_by: 1,
+      files: [{ ...cart, sha: 'b0' }],
+    };
+    expect((await refresh(id)).state).toEqual({ kind: 'diverged', commits: 5 });
+
+    replies[`${WEB}/compare/w3...w6`] = { status: 'ahead', ahead_by: 5, files: [] };
+    expect((await refresh(id)).state).toEqual({ kind: 'upToDate' });
+  });
+
   it('keep the last data when Vercel does not answer', async () => {
     const id = await add(await newProject(), web);
     const { environments } = await refresh(id);
