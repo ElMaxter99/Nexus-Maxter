@@ -402,9 +402,15 @@ test('chooses the workflow of a component without a template', async ({ page, ne
       target: 'server',
       repository: 'acme/tienda-api',
       usesTemplate: false,
+      deployments: [],
       environments: [
-        { name: 'pre', branch: 'develop', workflow: 'deploy-pre.yml' },
-        { name: 'pro', branch: 'main', workflow: null },
+        {
+          name: 'pre',
+          branch: 'develop',
+          workflow: 'deploy-pre.yml',
+          state: { kind: 'neverDeployed' },
+        },
+        { name: 'pro', branch: 'main', workflow: null, state: { kind: 'neverDeployed' } },
       ],
     },
     'POST /setup/inspection': withWorkflows,
@@ -421,6 +427,8 @@ test('chooses the workflow of a component without a template', async ({ page, ne
   await pro.selectOption('deploy-prod.yml');
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('tienda-api guardado')).toBeVisible();
+  await expect(page).toHaveURL('/components/c1');
+  await expect(page.getByText('Sin desplegar').first()).toBeVisible();
   expect(api.sent('PUT /components/c1')).toEqual([
     {
       name: 'tienda-api',
