@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, isNull, lt, lte, ne, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, ne, or } from 'drizzle-orm';
 import { sendAlert } from '../alerts/outbox';
 import { nexusRuns, nexusSchedules, users } from '../db/schema';
 import { nextRun } from '../domain/calendar';
@@ -147,7 +147,10 @@ async function create(step: Step) {
   const draft = await prepareVersion(services);
   const { last: previousVersion } = draft;
   if (run.version && run.version === previousVersion) return created(step);
-  if (!hasChanges(draft)) return finish(step, { status: 'unchanged', previousVersion });
+  if (!hasChanges(draft)) {
+    if (await isPending(step, previousVersion)) return deployExisting(step, previousVersion);
+    return finish(step, { status: 'unchanged', previousVersion });
+  }
   const { version, free, big } = chooseVersion(draft, schedule?.level ?? 'recommended');
   const numbered = { ...step, run: { ...run, version: version ?? null, previousVersion } };
   if (big || !version) {
@@ -164,6 +167,39 @@ async function create(step: Step) {
     return later(step);
   }
   return created(step);
+}
+
+/** Whether somebody left it ready and nobody has deployed it, nor decided not to. */
+async function isPending({ services, run }: Step, version: string | null): Promise<boolean> {
+  if (!run.deployAt || !version || !isNewer(version, services.release.version)) return false;
+  const [known] = await services.database
+    .select({ id: nexusRuns.id })
+    .from(nexusRuns)
+    .where(
+      and(
+        eq(nexusRuns.version, version),
+        inArray(nexusRuns.status, ['waiting', 'approval', 'deploying', 'skipped', 'review']),
+      ),
+    )
+    .limit(1);
+  if (known) return false;
+  const access = await requireAccess(services, { actions: 'write', contents: 'read' });
+  return (await listDeployments(access)).every((one) => one.version !== version);
+}
+
+/** There is nothing to create, so all that is left of the run is its deployment. */
+function deployExisting(step: Step, version: string | null) {
+  const { services, run } = step;
+  const from = new Date(Math.max(run.deployAt?.getTime() ?? 0, services.now().getTime()));
+  return save(step, {
+    action: 'deploy',
+    status: 'waiting',
+    version,
+    previousVersion: services.release.version,
+    reason: null,
+    startedAt: from,
+    attemptAt: from,
+  });
 }
 
 async function created(step: Step) {
@@ -423,7 +459,7 @@ export const repeatNexusRun: Decision = async (services, schedule, id) => {
   const run = await getRun(services, schedule, id);
   if (run.status !== 'failed') throw new Problem('alreadyDone');
   const now = services.now();
-  const deploys = schedule.action === 'deploy' || run.createdVersionAt;
+  const deploys = [schedule.action, run.action].includes('deploy') || run.createdVersionAt;
   await decide(services, schedule, run, {
     status: deploys ? 'waiting' : 'creating',
     approved: Boolean(deploys),

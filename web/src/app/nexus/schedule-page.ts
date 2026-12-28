@@ -52,7 +52,7 @@ type Busy = 'pause' | 'resume' | 'remove';
             @if (schedule.shown; as shown) {
               <nx-nexus-run
                 [run]="shown"
-                [action]="schedule.action"
+                [action]="shown.action ?? schedule.action"
                 [path]="path()"
                 (changed)="changed($event)"
                 (stale)="reload()"

@@ -12,12 +12,11 @@ import {
   withRules,
 } from '../domain/rules';
 import { getEnvironment } from '../operations/components';
-import { retiredCommits } from '../operations/retired';
 import type { Services } from '../services';
-import { describeLatest } from '../versions/rehearsal';
 import { rulesFor } from './rules';
 import { advanceRun, openRun } from './runs';
 import { graceEnd, type Schedule } from './schedules';
+import { findUndeployed } from './undeployed';
 
 export type DeploymentRequest = {
   userId: string;
@@ -120,7 +119,7 @@ async function attempt(
     if (started) return { kind: 'started', deploymentId: started };
     if (services.now() > graceEnd(schedule)) return blocked('missed');
 
-    const latest = schedule.latest ? await undeployedTag(services, schedule) : null;
+    const latest = schedule.latest ? await findUndeployed(services, schedule) : null;
     if (schedule.latest && !latest) return { kind: 'unchanged' };
     const conditions = withRules(schedule, await rulesFor(services, userId, componentId));
     return await gateway.start(
@@ -129,7 +128,7 @@ async function attempt(
         userId,
         componentId,
         environment,
-        ref: latest ?? schedule.branch ?? schedule.version ?? schedule.commit ?? '',
+        ref: latest?.tag ?? schedule.branch ?? schedule.version ?? schedule.commit ?? '',
         expectedCommit: schedule.commit,
         requiresApproval: schedule.requireApproval,
         idempotencyKey,
@@ -140,21 +139,6 @@ async function attempt(
     console.error('Scheduled deployment could not start', error);
     return { kind: 'waiting', blockers: ['unavailable'] };
   }
-}
-
-/** The last version, unless it is the one there or the one that was taken back. */
-async function undeployedTag(
-  services: Services,
-  { userId, componentId, environment: name }: Schedule,
-) {
-  const [{ environment }, next] = await Promise.all([
-    getEnvironment(services, userId, componentId, name),
-    describeLatest(services, userId, componentId),
-  ]);
-  if (!next || next.tag === environment.deployedVersion) return null;
-  if (next.commit === environment.deployedCommit) return null;
-  const retired = await retiredCommits(services, environment);
-  return retired.has(next.commit) ? null : next.tag;
 }
 
 async function record(services: Services, schedule: Schedule, outcome: Ending) {

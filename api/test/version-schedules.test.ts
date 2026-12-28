@@ -279,6 +279,48 @@ describe('a version that is created and deployed apart', () => {
     expect(launched).toHaveLength(1);
   });
 
+  describe('when somebody left a version without deploying', () => {
+    let version: string;
+
+    beforeEach(async () => {
+      git.files['package.json'] = manifest('1.2.1');
+      git.heads.develop = git.add('fix: Corrige la hora', [git.heads.main ?? '']);
+      git.heads.main = git.heads.develop;
+      version = git.heads.develop;
+      git.tags['v1.2.1'] = { commit: version };
+      others[`GET ${REPO}/commits/tags%2Fv1.2.1`] = {
+        sha: version,
+        commit: { message: 'Versión 1.2.1' },
+        parents: [],
+      };
+    });
+
+    it('is deployed at its time, with nothing new to create', async () => {
+      const id = await program();
+      await runFrom(EIGHT, 5);
+      expect((await read(id)).run).toMatchObject({
+        state: 'waiting',
+        tag: 'v1.2.1',
+        deployAt: '2026-12-28T08:00:00.000Z',
+      });
+      await runFrom('2026-12-28T08:00:00Z', 1);
+      expect(launched).toEqual([{ environment: 'pro', ref: 'v1.2.1' }]);
+    });
+
+    it('is left alone once it has been tried or skipped', async () => {
+      const id = await program({ repeat: 'daily' });
+      await runFrom(EIGHT, 5);
+      await ana.post(`/schedules/${id}/runs/${(await read(id)).run.id}/skip`);
+      await runFrom('2026-12-29T07:00:00Z', 5);
+      expect((await read(id)).run).toMatchObject({ state: 'unchanged' });
+      await services.database.update(scheduleRuns).set({ status: 'failed' });
+      await addOperation('failed', { commit: version, version: 'v1.2.1', status: 'failed' });
+      await runFrom('2026-12-30T07:00:00Z', 5);
+      expect((await read(id)).run).toMatchObject({ state: 'unchanged' });
+      expect(launched).toEqual([]);
+    });
+  });
+
   it('waits for another deployment, but not forever', async () => {
     facts.inProgress = true;
     const id = await program({ repeat: 'once' });
