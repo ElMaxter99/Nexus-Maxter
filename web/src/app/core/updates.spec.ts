@@ -1,0 +1,133 @@
+import { TestBed } from '@angular/core/testing';
+import { NavigationEnd, Router } from '@angular/router';
+import { SwUpdate } from '@angular/service-worker';
+import { Subject } from 'rxjs';
+import { PAGE_COPY } from './page-copy';
+import { Unfinished } from './unfinished';
+import { Updates } from './updates';
+
+const HOUR = 60 * 60_000;
+
+function open({ stored = true, old = false, busy = false } = {}) {
+  const events = new Subject<unknown>();
+  const versionUpdates = new Subject<{ type: string }>();
+  const unrecoverable = new Subject<void>();
+  const worker = {
+    isEnabled: stored,
+    versionUpdates,
+    unrecoverable,
+    checkForUpdate: vi.fn(async () => false),
+    activateUpdate: vi.fn(async () => old),
+  };
+  const page = {
+    stored,
+    reload: vi.fn(),
+    erase: vi.fn(async () => {}),
+    isOld: vi.fn(async () => old),
+  };
+  const unfinished = { any: vi.fn((_: { leftAlone: boolean }) => busy) };
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: SwUpdate, useValue: worker },
+      { provide: PAGE_COPY, useValue: page },
+      { provide: Unfinished, useValue: unfinished },
+      { provide: Router, useValue: { events } },
+    ],
+  });
+  const updates = TestBed.inject(Updates);
+  const navigate = () => events.next(new NavigationEnd(1, '/', '/'));
+  return { updates, worker, page, unfinished, navigate, versionUpdates, unrecoverable };
+}
+
+function setHidden(hidden: boolean) {
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden);
+  document.dispatchEvent(new Event('visibilitychange'));
+}
+
+describe('Updates', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sessionStorage.clear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  const pass = (time = 2_000) => vi.advanceTimersByTimeAsync(time);
+
+  it('leaves the page alone when it is the latest', async () => {
+    const { updates, page } = open();
+    await pass();
+    expect(updates.status()).toBe('idle');
+    expect(page.reload).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('updates on opening, with the page stored: %s', async (stored) => {
+    const { updates, page } = open({ stored, old: true });
+    await pass(500);
+    expect(updates.status()).toBe('updating');
+    await pass();
+    expect(page.reload).toHaveBeenCalledOnce();
+  });
+
+  it('updates a tab that comes back after days', async () => {
+    const { worker, page, unfinished } = open();
+    await pass();
+    setHidden(true);
+    await pass(240 * HOUR);
+    worker.activateUpdate.mockResolvedValue(true);
+    setHidden(false);
+    await pass();
+    expect(unfinished.any).toHaveBeenLastCalledWith({ leftAlone: true });
+    expect(page.reload).toHaveBeenCalledOnce();
+  });
+
+  it('waits for the work in progress and updates on leaving it', async () => {
+    const { updates, worker, page, unfinished, navigate } = open({ old: true, busy: true });
+    await pass();
+    expect(updates.status()).toBe('idle');
+    expect(worker.activateUpdate).not.toHaveBeenCalled();
+    unfinished.any.mockReturnValue(false);
+    navigate();
+    await pass();
+    expect(page.reload).toHaveBeenCalledOnce();
+  });
+
+  it('does not reload again and again', async () => {
+    sessionStorage.setItem('nexus.reloaded-at', `${Date.now()}`);
+    const { updates, page } = open({ old: true });
+    await pass();
+    expect(page.reload).not.toHaveBeenCalled();
+    expect(updates.status()).toBe('idle');
+  });
+
+  it('gives the page back when the download takes too long', async () => {
+    const { updates, worker, versionUpdates } = open();
+    await pass();
+    setHidden(true);
+    await pass(HOUR);
+    worker.checkForUpdate.mockReturnValue(new Promise(() => {}));
+    setHidden(false);
+    versionUpdates.next({ type: 'VERSION_DETECTED' });
+    expect(updates.status()).toBe('updating');
+    await pass(10_000);
+    expect(updates.status()).toBe('idle');
+  });
+
+  it('repairs a broken copy once and then says so', async () => {
+    const { updates, page, unrecoverable } = open();
+    await pass();
+    unrecoverable.next();
+    await pass();
+    expect(page.erase).toHaveBeenCalledOnce();
+    expect(page.reload).toHaveBeenCalledOnce();
+
+    TestBed.resetTestingModule();
+    const again = open();
+    await pass();
+    again.unrecoverable.next();
+    await pass();
+    expect(again.updates.status()).toBe('failed');
+    expect(updates.status()).toBe('updating');
+  });
+});
