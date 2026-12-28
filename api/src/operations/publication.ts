@@ -34,6 +34,11 @@ export const releaseStage = (stages: Stage[]) =>
 export const waitsForNpm = ({ stages }: { stages: Stage[] }) =>
   releaseStage(stages)?.status === 'running';
 
+/** The workflow has ended, and somebody has to accept the version in npm. */
+export const needsPerson = ({ status, stages }: { status: string; stages: Stage[] }) =>
+  status === 'running' &&
+  stages.some((stage) => stage.id === APPROVAL_STAGE && stage.status === 'running');
+
 const manifest = z.object({ name: z.string(), version: z.string() });
 
 export async function planPublication(

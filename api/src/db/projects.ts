@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, type SQL, sql } from 'drizzle-orm';
+import { Problem } from '../http/problem';
 import type { Database } from './database';
 import {
   components,
@@ -41,6 +42,18 @@ export async function findProject(
 export async function findComponent(database: Database, userId: string, componentId: string) {
   const [component] = await readComponents(database, userId, eq(components.id, componentId));
   return component;
+}
+
+export async function getComponentTree(database: Database, userId: string, componentId: string) {
+  const component = await findComponent(database, userId, componentId);
+  if (!component) throw new Problem('notFound');
+  return component;
+}
+
+export async function getProjectTree(database: Database, userId: string, projectId: string) {
+  const project = await findProject(database, userId, projectId);
+  if (!project) throw new Problem('notFound');
+  return project;
 }
 
 export async function listComponents(

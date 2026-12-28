@@ -275,6 +275,38 @@ describe('the plan of a publication', () => {
   });
 });
 
+describe('the CI of a publication', () => {
+  it('is only looked at when there is a version to publish', async () => {
+    const required = async () => (await browser.get('/components/parser/ci')).body;
+    expect(await required()).toEqual([]);
+    expect(calls).toEqual([]);
+
+    await services.database
+      .update(environments)
+      .set({ availableCommit: NEW, availableVersion: '1.0.7' });
+    const ci = {
+      id: 1,
+      path: '.github/workflows/ci.yml',
+      event: 'push',
+      display_title: 'Tildes',
+      head_branch: 'main',
+      head_sha: NEW,
+      status: 'in_progress',
+      conclusion: null,
+      run_started_at: '2026-12-23T20:00:00Z',
+      updated_at: '2026-12-23T20:01:00Z',
+      html_url: 'https://github.com/demo/parser/actions/runs/1',
+    };
+    replies[`GET ${REPO}/actions/runs`] = {
+      workflow_runs: [{ ...ci, id: 2, path: '.github/workflows/publish.yml' }, ci],
+    };
+    replies[`GET ${REPO}/commits/${NEW}/status`] = { state: 'pending', statuses: [] };
+    expect(await required()).toMatchObject([
+      { componentId: 'parser', commit: NEW, branch: 'main', status: 'running' },
+    ]);
+  });
+});
+
 describe('a publication', () => {
   it('is confirmed with its version and a recent identity', async () => {
     for (const typed of ['PRO', '', 'v1.0.7']) expect((await publish(typed)).status).toBe(400);
@@ -319,6 +351,10 @@ describe('a publication', () => {
       status: 'running',
       stage: 'npmApproval',
     });
+
+    expect((await browser.get('/projects/shop/activity')).body).toMatchObject([
+      { componentId: 'parser', id: body.operationId, status: 'waiting', version: '1.0.7' },
+    ]);
 
     calls.length = 0;
     clock.now = new Date(clock.now.getTime() + 3 * 24 * 60 * 60_000);

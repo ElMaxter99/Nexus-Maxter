@@ -736,6 +736,94 @@ describe('a server deployment', () => {
   });
 });
 
+describe('what is under way', () => {
+  const underWay = async (from = 'projects/shop') => (await browser.get(`/${from}/activity`)).body;
+
+  it('says how far a deployment is and how long they usually take', async () => {
+    await addComponent('server');
+    expect(await underWay()).toEqual([]);
+    const { body } = await deploy('pre', { ref: NEW });
+    await follow(body.operationId);
+    await services.database
+      .update(operations)
+      .set({ finishedAt: new Date(clock.now.getTime() + 87_000) });
+    wait(600_000);
+
+    replies[`GET ${REPO}/actions/runs/77`] = run({ status: 'in_progress', conclusion: null });
+    replies[`GET ${REPO}/actions/runs/77/jobs`] = {
+      jobs: [job(1, 'Compilar', 'completed', 'success'), job(2, 'Desplegar', 'in_progress')],
+    };
+    const again = (await deploy('pre', { ref: NEW })).body.operationId;
+    const startedAt = clock.now.toISOString();
+    wait(3_000);
+    const [ongoing] = await underWay();
+    expect(ongoing).toMatchObject({
+      componentId: 'api',
+      id: again,
+      environment: 'pre',
+      kind: 'deploy',
+      status: 'running',
+      commit: NEW,
+      stages: [{ status: 'succeeded' }, { status: 'running' }],
+      startedAt,
+      usual: 90,
+    });
+    expect(await underWay('components/api')).toEqual([ongoing]);
+
+    replies[`GET ${REPO}/actions/runs/77`] = run();
+    wait(3_000);
+    expect(await underWay()).toMatchObject([
+      { environment: 'pro', status: 'waiting', commit: NEW, usual: null },
+    ]);
+  });
+
+  it('includes what waits for approval', async () => {
+    await addComponent('server');
+    const waiting = await startDeployment(services, {
+      userId,
+      componentId: 'api',
+      environment: 'pro',
+      ref: 'v1.30.0',
+      requiresApproval: true,
+    });
+    expect(await underWay()).toMatchObject([
+      { id: waiting.operationId, status: 'waiting', version: 'v1.30.0', usual: null },
+    ]);
+  });
+
+  it('includes what was launched outside Nexus, and admits when its provider does not answer', async () => {
+    await addComponent('vercel');
+    await addDeployments('pro', [OLD]);
+    await services.database.insert(deployments).values({
+      userId,
+      componentId: 'api',
+      environment: 'pro',
+      externalId: 'dpl_9',
+      commit: NEW,
+      title: 'Avisos',
+      status: 'running',
+      createdAt: clock.now,
+    });
+    const change = (changes: object) =>
+      services.database
+        .update(environments)
+        .set({ lastStatus: 'running', attemptedAt: clock.now, ...changes })
+        .where(eq(environments.name, 'pro'));
+    await change({});
+    expect(await underWay()).toMatchObject([
+      { componentId: 'api', id: null, status: 'running', commit: NEW, number: 2, stages: [] },
+    ]);
+    expect(calls).toEqual([]);
+
+    wait(60_000);
+    expect(await underWay()).toEqual([{ componentId: 'api', status: 'unknown' }]);
+    expect(calls).not.toEqual([]);
+
+    await change({ lastStatus: 'succeeded', checkFailure: null });
+    expect(await underWay()).toEqual([]);
+  });
+});
+
 describe('Vercel', () => {
   const project = (production: string, changes: object = {}) => ({
     name: 'web',

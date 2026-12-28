@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { getComponentTree, getProjectTree } from '../db/projects';
 import { Problem } from '../http/problem';
 import { readBody } from '../http/request';
 import {
@@ -9,6 +10,7 @@ import {
   requireStage,
   type SessionVariables,
 } from '../http/session';
+import { describeOngoing } from '../operations/ongoing';
 import type { Services } from '../services';
 import { listDependents } from './dependents';
 import { describeHistory, describeVersionJourney } from './history';
@@ -56,6 +58,12 @@ export function projectRoutes(services: Services) {
       await describeProject(services, context.get('session').userId, context.req.param('id')),
     ),
   );
+
+  routes.get('/:id/activity', async (context) => {
+    const { userId } = context.get('session');
+    const project = await getProjectTree(services.database, userId, context.req.param('id'));
+    return context.json(await describeOngoing(services, userId, project.components));
+  });
 
   routes.get('/:id/history', async (context) => {
     const { userId } = context.get('session');
@@ -162,6 +170,12 @@ export function componentRoutes(services: Services) {
     const id = context.req.param('id');
     await refreshComponent(services, userId, id);
     return context.json(await describeComponent(services, userId, id));
+  });
+
+  routes.get('/:id/activity', async (context) => {
+    const { userId } = context.get('session');
+    const component = await getComponentTree(services.database, userId, context.req.param('id'));
+    return context.json(await describeOngoing(services, userId, [component]));
   });
 
   routes.get('/:id/history/:version', async (context) => {

@@ -71,6 +71,9 @@ export type OperationSummary = {
   finishedAt: string | null;
 };
 
+export const isOpen = ({ status }: Pick<OperationSummary, 'status'>) =>
+  status === 'running' || status === 'waiting';
+
 export type Operation = OperationSummary & {
   method?: string;
   targetId?: string | null;

@@ -314,6 +314,54 @@ describe('the CI of the next version', () => {
     expect((await bea.get(path(`?commit=${git.heads.develop}`))).status).toBe(404);
   });
 
+  it('says what the next version waits for, until nothing is left without one', async () => {
+    const required = async (from = 'projects/shop') => (await ana.get(`/${from}/ci`)).body;
+    expect(await required()).toEqual([]);
+
+    const deployment = { path: '.github/workflows/deploy-pro.yml' };
+    answerRuns([ci(4, 'in_progress', null, deployment), ci(1, 'in_progress')]);
+    const running = {
+      componentId: 'api',
+      repository: 'demo/api',
+      commit: git.heads.develop,
+      branch: 'develop',
+      status: 'running',
+      startedAt: '2026-12-25T16:00:00Z',
+      finishedAt: null,
+      failed: [],
+    };
+    expect(await required()).toEqual([running]);
+    expect(await required('components/api')).toEqual([running]);
+
+    answerRuns([ci(1, 'completed', 'failure')]);
+    others[`GET ${REPO}/actions/runs/1/jobs`] = {
+      jobs: [job('Lint', 1), job('Tests', 6, 'failure')],
+    };
+    expect(await required()).toMatchObject([{ status: 'failed', failed: ['Tests'] }]);
+    answerExternal([{ ...job('SonarCloud', 2, 'failure'), app: { slug: 'sonar' } }]);
+    expect(await required()).toMatchObject([{ failed: ['CI', 'SonarCloud'] }]);
+
+    git.tags['v1.3.0'] = { commit: git.heads.develop ?? '' };
+    expect(await required()).toEqual([]);
+    answerExternal([]);
+    answerRuns([ci(1, 'completed', 'success')]);
+    expect(await required()).toMatchObject([
+      { status: 'passed', finishedAt: '2026-12-25T16:08:00Z' },
+    ]);
+  });
+
+  it('says which component GitHub does not answer about', async () => {
+    others[`GET ${REPO}/actions/runs`] = () => new Response(null, { status: 503 });
+    expect((await ana.get('/projects/shop/ci')).body).toEqual([
+      { componentId: 'api', status: 'unknown' },
+    ]);
+    const bea = await signIn(services, 'bea');
+    for (const path of ['/projects/shop', '/components/api']) {
+      expect((await bea.get(`${path}/ci`)).status).toBe(404);
+      expect((await bea.get(`${path}/activity`)).status).toBe(404);
+    }
+  });
+
   it('takes the usual time from the last ones in green of each workflow', async () => {
     const usual = () => ana.get(path(`/usual?commit=${git.heads.develop}`));
     const green = [ci(7, 'completed', 'success'), ci(8, 'completed', 'success')];

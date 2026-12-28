@@ -283,8 +283,8 @@ test('Vercel and Render go to PRO and back', async ({ nexus, page }) => {
   await confirmPro(page, 'Volver a esta versión');
   await expect(page.getByRole('progressbar')).toBeVisible();
   await page.keyboard.press('Escape');
-  const running = link(page, /Volver a esta versión en PRO/);
-  await expect(running).toContainText('N.º 2');
+  const running = link(page, /Volviendo a la n.º 2 en PRO/);
+  await expect(running).toBeVisible();
   await look(page, 'volviendo');
   await expect(goBack).toHaveCount(0);
   await page.goto(`${payments}/history`);

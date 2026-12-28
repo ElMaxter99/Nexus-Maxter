@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, effect, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api } from '../core/api';
 import { plural, problemText } from '../core/text';
@@ -21,6 +21,8 @@ import {
   summaryBadges,
 } from './project-details';
 import { isStale, Refresher } from './refresher';
+import { StatusBar } from './status-bar';
+import { StatusWatch } from './status-watch';
 
 type Group = { name: string; targets: Target[] };
 
@@ -42,8 +44,10 @@ const clients: Group[] = [
     Page,
     ProjectHistoryCard,
     RouterLink,
+    StatusBar,
     TargetIcon,
   ],
+  providers: [StatusWatch],
   template: `
     <nx-page [heading]="project.value()?.name ?? 'Proyecto'" [back]="back">
       @if (project.value()) {
@@ -77,6 +81,7 @@ const clients: Group[] = [
             [busy]="refresher.pending().size > 0"
             (retry)="refresh($event)"
           />
+          <nx-status-bar [of]="project.value()!.name" [components]="components()" />
           <div class="groups" [class.paired]="paired()">
             <ng-container [ngTemplateOutlet]="lists" [ngTemplateOutletContext]="{ $implicit: backend() }" />
             @if (clients().length) {
@@ -198,6 +203,16 @@ export class ProjectPage {
       badge: badge?.label === 'Correcto' ? { ...badge, label: 'Al día' } : badge,
     };
   });
+
+  constructor() {
+    const watch = inject(StatusWatch);
+    effect(() => {
+      watch.follow(`/projects/${this.projectId()}`, (ids) => {
+        void this.refresh(ids);
+        void this.prepared.load();
+      });
+    });
+  }
 
   protected refresh(ids: string[]) {
     return this.refresher.refresh(ids, (updated) => this.replace(updated));

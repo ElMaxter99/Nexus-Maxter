@@ -1,0 +1,211 @@
+import { expect, type Nexus, PASSWORD, test } from './fixtures';
+
+const COMMIT = '409e431'.padEnd(40, '0');
+const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
+
+const environment = (name: 'pre' | 'pro', changes: object = {}) => ({
+  name,
+  branch: name === 'pre' ? 'staging' : 'main',
+  url: null,
+  deployed: { version: 'v1.2.0', number: null, commit: COMMIT, title: null, at: ago(90_000) },
+  available: { version: null, commit: COMMIT },
+  state: { kind: 'upToDate' },
+  lastStatus: 'succeeded',
+  checkedAt: ago(1),
+  checkFailure: null,
+  ...changes,
+});
+const component = (id: string, name: string, target = 'server', changes: object = {}) => ({
+  id,
+  projectId: 'shop',
+  project: { id: 'shop', name: 'Tienda' },
+  name,
+  target,
+  repository: `tienda/${id}`,
+  state: { kind: 'upToDate' },
+  approval: null,
+  usesTemplate: false,
+  versionSource: 'develop',
+  deployments: [],
+  environments: [environment('pre'), environment('pro')],
+  ...changes,
+});
+const ci = (componentId: string, status: string, changes: object = {}) => ({
+  componentId,
+  repository: `tienda/${componentId}`,
+  branch: 'develop',
+  commit: COMMIT,
+  status,
+  startedAt: ago(160),
+  finishedAt: ['running', 'queued'].includes(status) ? null : ago(250),
+  failed: status === 'failed' ? ['Tests'] : [],
+  ...changes,
+});
+const deployment = (componentId: string, changes: object = {}) => ({
+  componentId,
+  id: 'run',
+  environment: 'pro',
+  kind: 'deploy',
+  status: 'running',
+  version: 'v1.3.0',
+  commit: COMMIT,
+  number: null,
+  stages: ['succeeded', 'succeeded', 'running', 'waiting'].map((status, id) => ({
+    id: String(id),
+    status,
+  })),
+  startedAt: ago(130),
+  usual: 185,
+  ...changes,
+});
+const api = component('api', 'API');
+const web = component('web', 'Web', 'vercel');
+const usual = { total: 460, jobs: {}, steps: {} };
+
+type Answers = Record<string, unknown>;
+
+async function answer({ page }: Nexus, components: object[], changes: Answers = {}) {
+  const answers: Answers = {
+    '/projects/shop': { id: 'shop', name: 'Tienda', components },
+    '/projects/shop/versions': { api: 'v1.3.0' },
+    '/projects/shop/history': { components: [], entries: [], incomplete: false },
+    '/projects/shop/activity': [],
+    '/projects/shop/ci': [],
+    '/components/api': api,
+    '/components/api/refresh': api,
+    '/components/web/refresh': web,
+    '/components/api/pending': [],
+    '/components/api/operations': { operations: [], autoDeployPaused: false },
+    '/components/api/version': {
+      source: 'develop',
+      latest: 'v1.2.0',
+      tag: 'v1.3.0',
+      commits: [{ commit: COMMIT, title: 'Buscar por zona', url: '', createdAt: ago(4_000) }],
+    },
+    '/components/api/activity': [],
+    '/components/api/ci': [],
+    '/components/api/version/ci/usual': usual,
+    ...changes,
+  };
+  await page.route(
+    (url) => /^\/api\/(components|projects)\//.test(url.pathname),
+    async (route) => {
+      const found = answers[new URL(route.request().url()).pathname.replace('/api', '')];
+      const body = found instanceof Promise ? await found : found;
+      if (body === undefined) return route.fulfill({ status: 503, json: { code: 'unexpected' } });
+      return route.fulfill({ json: body });
+    },
+  );
+  return answers;
+}
+
+test.beforeEach(async ({ nexus }) => {
+  await nexus.signIn(
+    await nexus.account({ username: 'ana', password: PASSWORD, secondFactor: 'app' }),
+  );
+});
+
+test('says what each component of a project is doing', async ({ nexus, page, isMobile }) => {
+  let open = (_: unknown) => {};
+  const answers = await answer(nexus, [api, web], {
+    '/projects/shop/ci': new Promise((resolve) => {
+      open = resolve;
+    }),
+    '/projects/shop/activity': [deployment('web', { version: null, number: 12 })],
+  });
+  await page.goto('/projects/shop');
+  const bar = page.getByRole('region', { name: 'Estado de Tienda' });
+  await expect(bar.getByRole('status', { name: 'Cargando el estado' })).toBeVisible();
+  await nexus.expectAccessible();
+  open([ci('api', 'running')]);
+
+  const rows = bar.getByRole('listitem');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('Web · Ocupado · Desplegando la n.º 12 en PRO');
+  await expect(rows.last()).toContainText('API · Ocupado · CI de develop en curso');
+  await expect(
+    rows.last().getByText(isMobile ? 'Quedan 5 min' : /Quedan unos 5 min/),
+  ).toBeVisible();
+  await expect(rows.first().getByRole('link')).toHaveAttribute('href', '/operations/run');
+  await expect(rows.last().getByRole('link')).toHaveAttribute(
+    'href',
+    '/components/api/versions/new',
+  );
+  await nexus.expectAccessible();
+
+  answers['/projects/shop/ci'] = [ci('api', 'failed')];
+  answers['/projects/shop/activity'] = [];
+  await expect(rows.first()).toContainText('API · Bloqueado · CI de develop con fallos');
+  await expect(rows.last()).toContainText('Web · Libre');
+  await nexus.expectAccessible();
+});
+
+test('keeps the bar short when a lot is going on', async ({ nexus, page }) => {
+  const names = ['Pagos', 'Tareas', 'Avisos', 'GasolinaRadar-administracion', 'Informes'];
+  const others = names.map((name) => component(name.toLowerCase(), name));
+  await answer(nexus, [api, web, ...others], {
+    '/projects/shop/ci': [ci('api', 'failed'), ci('informes', 'queued')],
+    '/projects/shop/activity': [
+      deployment('pagos', { status: 'waiting' }),
+      deployment('gasolinaradar-administracion', { id: null, stages: [], usual: null }),
+      deployment('avisos'),
+    ],
+  });
+  await page.goto('/projects/shop');
+  const bar = page.getByRole('region', { name: 'Estado de Tienda' });
+  await expect(bar.getByRole('listitem').filter({ visible: true })).toHaveCount(4);
+  await expect(bar.getByText('Web y Tareas')).toBeVisible();
+  await expect(bar.getByText('Libres')).toBeVisible();
+  await expect(bar.getByText('v1.3.0 por aprobar en PRO')).toBeVisible();
+  await bar.getByText('2 más').click();
+  await expect(bar.getByText('CI de develop en cola')).toBeVisible();
+  await nexus.expectAccessible();
+});
+
+test('admits what it does not know and asks again', async ({ nexus, page }) => {
+  const answers = await answer(nexus, [api, web], {
+    '/projects/shop/ci': [{ componentId: 'api', status: 'unknown' }],
+  });
+  await page.goto('/projects/shop');
+  const bar = page.getByRole('region', { name: 'Estado de Tienda' });
+  await expect(bar.getByRole('listitem').first()).toContainText('API · Sin datos');
+  await expect(bar.getByRole('listitem').last()).toContainText('Web · Libre');
+  await nexus.expectAccessible();
+  answers['/projects/shop/ci'] = [ci('api', 'passed')];
+  await bar.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(bar.getByRole('listitem')).toHaveCount(1);
+  await expect(bar.getByText('CI en verde · Hace 4 min')).toBeVisible();
+});
+
+test('says in the component why no version can be created', async ({ nexus, page }) => {
+  const answers = await answer(nexus, [api], { '/components/api/ci': [ci('api', 'running')] });
+  await page.goto('/components/api');
+  const bar = page.getByRole('region', { name: 'Estado de API' });
+  const create = page.getByRole('link', { name: 'Crear v1.3.0' }).filter({ visible: true });
+  await expect(bar.getByText('CI de develop en curso')).toBeVisible();
+  await expect(bar.getByText('API')).toHaveCount(0);
+  await expect(create).not.toHaveClass(/primary/);
+  await nexus.expectAccessible();
+
+  answers['/components/api/ci'] = [ci('api', 'passed')];
+  await page.reload();
+  await expect(bar.getByText('v1.3.0 lista · CI en verde')).toBeVisible();
+  await expect(create).toHaveClass(/primary/);
+
+  answers['/components/api/activity'] = [deployment('api')];
+  answers['/components/api/operations'] = {
+    operations: [{ ...deployment('api'), createdAt: ago(130), finishedAt: null, stages: [] }],
+    autoDeployPaused: false,
+  };
+  await page.reload();
+  await expect(bar.getByText('Desplegando v1.3.0 en PRO')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Crear v1.3.0' }).filter({ visible: true }),
+  ).toBeDisabled();
+  await nexus.expectAccessible();
+
+  answers['/components/api/activity'] = [];
+  answers['/components/api/operations'] = { operations: [], autoDeployPaused: false };
+  await expect(bar.getByText('Libre')).toBeVisible();
+  await expect(create).toBeVisible();
+});
