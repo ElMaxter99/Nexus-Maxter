@@ -18,7 +18,12 @@ export type CiJob = {
   startedAt: string | null;
   finishedAt: string | null;
 };
-export type Ci = { current: (CiRun & { jobs: CiJob[] }) | null; others: CiRun[] };
+export type CurrentCi = CiRun & {
+  jobs: CiJob[];
+  /** False when nothing in it can be cut or repeated from here. */
+  isCuttable: boolean;
+};
+export type Ci = { current: CurrentCi | null; others: CiRun[] };
 export type UsualDurations = { total: number | null; jobs: Partial<Record<string, number>> };
 
 export type CiState = CiRun['status'] | 'late';
@@ -29,6 +34,10 @@ const names: Partial<Record<string, string>> = { api: 'API', web: 'Web', safari:
 
 export const isActive = ({ status }: Pick<CiRun, 'status'>) =>
   status === 'queued' || status === 'running';
+
+/** A CI may have failed already while some of it is still running. */
+export const hasEnded = (run: CurrentCi) =>
+  !isActive(run) && !run.jobs.some(({ status }) => status === 'running' || status === 'waiting');
 
 export const stateTexts: Record<CiState, string> = {
   queued: 'CI en cola',

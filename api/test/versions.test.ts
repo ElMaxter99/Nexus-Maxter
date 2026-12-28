@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
 import { activity, components, environments, operations, versions } from '../src/db/schema';
 import type { VersionCheck } from '../src/domain/version-plan';
+import type { CiJob } from '../src/operations/ci-runs';
 import type { Services } from '../src/services';
 import type { gitRepository } from './git-repository';
 import { answerCalls, type Call, type Reply } from './network';
@@ -131,6 +132,204 @@ describe('the next version', () => {
     expect((await ana.get('/projects/shop/versions')).body).toEqual({ api: 'v1.3.0' });
     const bea = await signIn(services, 'bea');
     expect((await bea.get('/projects/shop/versions')).status).toBe(404);
+  });
+});
+
+describe('the CI of the next version', () => {
+  const ci = (id: number, status: string, conclusion: string | null = null, changes = {}) => ({
+    id,
+    name: 'CI',
+    path: '.github/workflows/ci.yml',
+    event: 'push',
+    display_title: 'feat: Pagos con Bizum',
+    head_branch: 'develop',
+    head_sha: git.heads.develop,
+    status,
+    conclusion,
+    run_started_at: '2026-12-25T16:00:00Z',
+    updated_at: '2026-12-25T16:08:00Z',
+    html_url: `https://github.com/demo/api/actions/runs/${id}`,
+    ...changes,
+  });
+  const job = (name: string, minutes: number | null) => ({
+    name,
+    status: minutes === null ? 'in_progress' : 'completed',
+    conclusion: minutes === null ? null : 'success',
+    started_at: '2026-12-25T16:00:00Z',
+    completed_at: minutes === null ? null : `2026-12-25T16:0${minutes}:00Z`,
+  });
+  const answerRuns = (own: unknown[], recent: unknown[] = own) => {
+    others[`GET ${REPO}/actions/runs`] = ({ url }: Call) => ({
+      workflow_runs: url.includes('head_sha') ? own : recent,
+    });
+  };
+  const answerExternal = (checks: unknown[], statuses: unknown[] = []) => {
+    const commit = `GET ${REPO}/commits/${git.heads.develop}`;
+    others[`${commit}/check-runs`] = { check_runs: checks };
+    others[`${commit}/status`] = { state: 'pending', total_count: statuses.length, statuses };
+  };
+  const path = (end = '') => `/components/api/version/ci${end}`;
+  const look = () => ana.get(path(`?commit=${git.heads.develop}`));
+  const change = (action: 'cancel' | 'retry', commit = git.heads.develop) =>
+    ana.post(path(`/${commit}/${action}`), {});
+  const posted = (end: string) =>
+    calls.filter(({ method, url }) => method === 'POST' && url.endsWith(end));
+  const accept = (...ends: string[]) => {
+    for (const end of ends) {
+      others[`POST ${REPO}/actions/runs/${end}`] = () => new Response(null, { status: 202 });
+    }
+  };
+
+  beforeEach(async () => {
+    await configure();
+    answerExternal([]);
+  });
+
+  it('shows the jobs of its only workflow and the others that are running', async () => {
+    const own = ci(1, 'in_progress');
+    const deployment = { path: '.github/workflows/deploy-pro.yml' };
+    const elsewhere = { head_sha: 'b'.repeat(40), head_branch: 'fix/towns' };
+    answerRuns(
+      [ci(4, 'in_progress', null, deployment), own],
+      [
+        own,
+        ci(2, 'queued', null, elsewhere),
+        ci(3, 'in_progress', null, { ...elsewhere, path: '.github/workflows/security.yml' }),
+        ci(4, 'in_progress', null, { ...elsewhere, ...deployment }),
+        ci(5, 'in_progress', null, { head_sha: 'c'.repeat(40), event: 'workflow_dispatch' }),
+        ci(6, 'completed', 'success', { head_sha: 'd'.repeat(40) }),
+      ],
+    );
+    others[`GET ${REPO}/actions/runs/1/jobs`] = { jobs: [job('Lint', 1), job('Tests', null)] };
+    const { status, body } = await look();
+    expect(status).toBe(200);
+    expect(body.current).toMatchObject({
+      id: git.heads.develop,
+      title: 'Pagos con Bizum',
+      branch: 'develop',
+      status: 'running',
+      finishedAt: null,
+      isCuttable: true,
+      jobs: [
+        { name: 'Lint', status: 'succeeded' },
+        { name: 'Tests', status: 'running' },
+      ],
+    });
+    expect(body.others).toHaveLength(1);
+    expect(body.others[0]).toMatchObject({
+      id: elsewhere.head_sha,
+      branch: 'fix/towns',
+      status: 'running',
+    });
+  });
+
+  it('shows the workflows when there are several, and the checks of others', async () => {
+    answerRuns([
+      ci(1, 'in_progress'),
+      ci(2, 'completed', 'success', { name: 'Seguridad', path: '.github/workflows/security.yml' }),
+    ]);
+    answerExternal(
+      [{ ...job('SonarCloud', null), app: { slug: 'sonar' } }],
+      [
+        {
+          context: 'Vercel',
+          state: 'success',
+          created_at: '2026-12-25T15:59:00Z',
+          updated_at: '2026-12-25T16:01:00Z',
+        },
+      ],
+    );
+    const { current } = (await look()).body;
+    expect(current).toMatchObject({ status: 'running', startedAt: '2026-12-25T15:59:00Z' });
+    expect(current.jobs.map(({ name, status }: CiJob) => [name, status])).toEqual([
+      ['CI', 'running'],
+      ['Seguridad', 'succeeded'],
+      ['SonarCloud', 'running'],
+      ['Vercel', 'succeeded'],
+    ]);
+  });
+
+  it('cannot cut what is not in GitHub Actions, nor find what does not exist', async () => {
+    answerExternal([{ ...job('SonarCloud', null), app: { slug: 'sonar' } }]);
+    expect((await look()).body.current).toMatchObject({ status: 'running', isCuttable: false });
+    expect((await change('cancel')).body.code).toBe('alreadyDone');
+    answerExternal([]);
+    expect((await look()).body).toEqual({ current: null, others: [] });
+    expect((await ana.get(path('?commit=x'))).body.code).toBe('invalidRequest');
+    const bea = await signIn(services, 'bea');
+    expect((await bea.get(path(`?commit=${git.heads.develop}`))).status).toBe(404);
+  });
+
+  it('takes the usual time from the last ones in green of each workflow', async () => {
+    const usual = () => ana.get(path(`/usual?commit=${git.heads.develop}`));
+    const green = [ci(7, 'completed', 'success'), ci(8, 'completed', 'success')];
+    answerRuns([ci(1, 'in_progress')]);
+    others[`GET ${REPO}/actions/workflows/ci.yml/runs`] = { workflow_runs: green };
+    others[`GET ${REPO}/actions/runs/7/jobs`] = { jobs: [job('Lint', 1), job('Tests', 6)] };
+    others[`GET ${REPO}/actions/runs/8/jobs`] = { jobs: [job('Lint', 2), job('Tests', 7)] };
+    expect((await usual()).body).toEqual({ total: 420, jobs: { Lint: 120, Tests: 420 } });
+
+    const security = { name: 'Seguridad', path: '.github/workflows/security.yml' };
+    answerRuns([ci(1, 'in_progress'), ci(2, 'in_progress', null, security)]);
+    others[`GET ${REPO}/actions/workflows/security.yml/runs`] = { workflow_runs: [] };
+    expect((await usual()).body).toEqual({ total: 480, jobs: { CI: 480 } });
+  });
+
+  it('cuts and repeats every workflow of the commit, but never a deployment', async () => {
+    const security = { path: '.github/workflows/security.yml' };
+    const deployment = { path: '.github/workflows/deploy-pre.yml' };
+    answerRuns([
+      ci(1, 'in_progress'),
+      ci(2, 'queued', null, security),
+      ci(3, 'in_progress', null, deployment),
+    ]);
+    accept('1/cancel', '2/cancel', '1/rerun', '2/rerun-failed-jobs');
+    expect((await change('cancel')).status).toBe(202);
+    expect(posted('/cancel')).toHaveLength(2);
+    expect((await change('retry')).body.code).toBe('alreadyDone');
+    const [recorded] = await services.database
+      .select()
+      .from(activity)
+      .where(eq(activity.summary, 'CI de «Pagos con Bizum» cortada en Tienda · API'));
+    expect(recorded).toBeDefined();
+
+    answerRuns([
+      ci(1, 'completed', 'cancelled'),
+      ci(2, 'completed', 'failure', security),
+      ci(3, 'completed', 'failure', deployment),
+    ]);
+    expect((await change('retry')).status).toBe(202);
+    expect(posted('1/rerun')).toHaveLength(1);
+    expect(posted('2/rerun-failed-jobs')).toHaveLength(1);
+    expect((await change('cancel')).body.code).toBe('alreadyDone');
+  });
+
+  it('leaves alone the deployments of other components of the repository', async () => {
+    const { database, now } = services;
+    const web = { userId: 'ana-id', projectId: 'shop', repository: 'demo/api', createdAt: now() };
+    await database
+      .insert(components)
+      .values({ ...web, id: 'web', name: 'Web', target: 'server', connectionId: 'github' });
+    await database.insert(environments).values({
+      userId: 'ana-id',
+      componentId: 'web',
+      name: 'pro',
+      branch: 'main',
+      workflow: 'deploy-web.yml',
+    });
+    answerRuns([ci(1, 'in_progress', null, { path: '.github/workflows/deploy-web.yml' })]);
+    expect((await change('cancel')).body.code).toBe('alreadyDone');
+    expect(posted('/cancel')).toEqual([]);
+  });
+
+  it('waits again for the one that is repeated', async () => {
+    answerRuns([ci(1, 'completed', 'cancelled')]);
+    const version = await rehearse();
+    expect(statuses(version.checks).ci).toBe('failed');
+    answerRuns([ci(1, 'queued')]);
+    expect(statuses((await advance(version.id)).body.checks).ci).toBe('running');
+    answerRuns([ci(1, 'completed', 'success')]);
+    expect(statuses((await advance(version.id)).body.checks).ci).toBe('passed');
   });
 });
 

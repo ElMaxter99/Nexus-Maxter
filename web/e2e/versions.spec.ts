@@ -258,6 +258,109 @@ test('rehearses a version, creates it and follows it until PRO', async ({ nexus,
   await expect(page).toHaveURL(/\/components\/api$/);
 });
 
+const ciRun = (changes: object = {}) => ({
+  id: COMMIT,
+  title: 'Precios por provincia',
+  branch: 'develop',
+  commit: COMMIT,
+  status: 'running',
+  startedAt: secondsAgo(130),
+  finishedAt: null,
+  url: `https://github.com/tienda/api/commit/${COMMIT}/checks`,
+  isCuttable: true,
+  jobs: [
+    step('Lint', 'succeeded', 130, 82),
+    step('Tests', 'running', 130),
+    step('Build', 'waiting'),
+  ],
+  ...changes,
+});
+const usualCi = { total: 480, jobs: { Lint: 60, Tests: 360, Build: 120 } };
+const CI = '/components/api/version/ci';
+
+test('follows the CI of a project, cuts it and repeats it', async ({ nexus, page }) => {
+  test.slow();
+  const waiting = version({ checks: checks({ ci: 'running' }) });
+  const answers = await answer(nexus, {
+    'POST /components/api/version/rehearsals': waiting,
+    'POST /versions/next/advance': waiting,
+    [`GET ${CI}`]: { current: ciRun(), others: [] },
+    [`GET ${CI}/usual`]: usualCi,
+    [`POST ${CI}/${COMMIT}/cancel`]: { code: 'providerRejected' },
+    [`POST ${CI}/${COMMIT}/retry`]: {},
+  });
+  await page.goto('/components/api/versions/new');
+  await expect(page.getByText('CI en curso')).toBeVisible();
+  await expect(page.getByText('Precios por provincia')).toBeVisible();
+  await expect(page.getByText('Quedan unos 6 min')).toBeVisible();
+  await expect(page.getByText(/^2 min \d+ s de 6 min$/)).toBeVisible();
+  const waits = page.getByRole('button', { name: 'Esperando a la CI' }).filter({ visible: true });
+  await expect(waits).toBeDisabled();
+  await nexus.expectAccessible();
+
+  const dialog = page.getByRole('dialog', { name: '¿Cortar la CI de develop?' });
+  const cut = async () => {
+    await page.getByRole('button', { name: 'Cortar CI' }).click();
+    await expect(dialog).toContainText('Sin ella en verde no se puede crear v1.3.0');
+    await dialog.getByRole('button', { name: 'Cortar CI' }).click();
+  };
+  await cut();
+  await expect(page.getByText('GitHub no ha cortado la CI')).toBeVisible();
+
+  answers[`POST ${CI}/${COMMIT}/cancel`] = {};
+  await cut();
+  await expect(page.getByRole('button', { name: 'Cortando' })).toBeDisabled();
+  answers['POST /versions/next/advance'] = version({ checks: checks({ ci: 'failed' }) });
+  const ended = { status: 'cancelled', finishedAt: secondsAgo(0), jobs: [] };
+  answers[`GET ${CI}`] = { current: ciRun(ended), others: [] };
+  await expect(page.getByText('CI cortada')).toBeVisible();
+  const again = page.getByRole('button', { name: 'Volver a ensayar' }).filter({ visible: true });
+  await expect(again).toBeEnabled();
+  await nexus.expectAccessible();
+
+  await page.getByRole('button', { name: 'Repetir CI' }).click();
+  answers['POST /versions/next/advance'] = waiting;
+  const queued = { status: 'queued', startedAt: secondsAgo(0), jobs: [] };
+  answers[`GET ${CI}`] = { current: ciRun(queued), others: [] };
+  await expect(page.getByText('CI en cola')).toBeVisible();
+  await expect(page.getByText('Suele tardar 8 min')).toBeVisible();
+  await expect(waits).toBeDisabled();
+
+  answers['POST /versions/next/advance'] = version();
+  answers[`GET ${CI}`] = {
+    current: ciRun({ status: 'passed', finishedAt: secondsAgo(0) }),
+    others: [],
+  };
+  await expect(page.getByText('CI en verde')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByLabel('Escribe PRO')).toBeEnabled();
+});
+
+test('cuts a CI that the version of a project does not need', async ({ nexus, page }) => {
+  const other = '7'.repeat(40);
+  const waiting = version({ checks: checks({ ci: 'running' }) });
+  const external = ciRun({ isCuttable: false, title: '', branch: null });
+  const answers = await answer(nexus, {
+    'POST /components/api/version/rehearsals': waiting,
+    'POST /versions/next/advance': waiting,
+    [`GET ${CI}`]: {
+      current: external,
+      others: [ciRun({ id: other, title: 'Buscador de municipios', branch: 'fix/municipios' })],
+    },
+    [`GET ${CI}/usual`]: { total: null, jobs: {} },
+    [`POST ${CI}/${other}/cancel`]: {},
+  });
+  await page.goto('/components/api/versions/new');
+  await expect(page.getByRole('heading', { name: 'Otras CI en marcha' })).toBeVisible();
+  await expect(page.getByText('fix/municipios')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver en GitHub' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cortar CI' })).toBeHidden();
+  await expect(page.getByRole('progressbar', { name: 'Progreso de la CI' })).toBeHidden();
+  await nexus.expectAccessible();
+  answers[`GET ${CI}`] = { current: external, others: [] };
+  await page.getByRole('button', { name: 'Cortar la CI de Buscador de municipios' }).click();
+  await expect(page.getByText('Cortada')).toBeVisible();
+});
+
 test('stops when two branches collide', async ({ nexus, page }) => {
   const collided = { ...merge('main', 'staging', 'conflict', 9), files: ['package-lock.json'] };
   const answers = await answer(nexus, {

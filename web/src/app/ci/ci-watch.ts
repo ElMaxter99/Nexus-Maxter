@@ -3,8 +3,8 @@ import { Api } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { Toasts } from '../core/toasts';
 import { poll } from '../deploy/poll';
-import { type Ci, type CiRun, isActive, type UsualDurations } from './ci';
-import { nexusProblem } from './nexus';
+import { deploymentProblem } from '../deploy/wording';
+import { type Ci, type CiRun, hasEnded, isActive, type UsualDurations } from './ci';
 
 const RECHECK_EVERY = 10_000;
 const RECHECK_SOON_EVERY = 3_000;
@@ -12,12 +12,13 @@ const CHECKS_AFTER_RETRYING = 10;
 
 export type OtherCi = CiRun & { cut: 'no' | 'cutting' | 'cut' };
 
-/** Follows the CI of a commit of master and the others that are running. */
+/** Follows the CI of a commit and the others that are running. */
 @Injectable()
 export class CiWatch {
   private readonly api = inject(Api);
   private readonly confirmation = inject(Confirmation);
   private readonly toasts = inject(Toasts);
+  private path = '';
   private commit = '';
   private changed: () => Promise<unknown> = async () => {};
   private settled: (run: CiRun | null) => boolean = () => true;
@@ -51,12 +52,13 @@ export class CiWatch {
   private readonly schedule = poll(
     () => this.load(),
     () => {
+      if (!this.commit) return null;
       const current = this.current();
       const isChanging =
         Object.keys(this.retrying()).length > 0 ||
         Object.keys(this.cutting()).some((id) => this.active().has(id));
       if (isChanging) return RECHECK_SOON_EVERY;
-      const isOver = (current ? !isActive(current) : this.failed()) && this.settled(current);
+      const isOver = (current ? hasEnded(current) : this.failed()) && this.settled(current);
       return isOver && this.active().size === 0 ? null : RECHECK_EVERY;
     },
   );
@@ -64,24 +66,28 @@ export class CiWatch {
   constructor() {
     const clock = setInterval(() => this.now.set(Date.now()), 1_000);
     inject(DestroyRef).onDestroy(() => clearInterval(clock));
-    void this.api
-      .get<UsualDurations>('/admin/nexus/ci/usual')
-      .then((usual) => this.usual.set(usual))
-      .catch(() => {});
   }
 
-  /** `settled` tells if the page already knows how it ended, or that it did when there is no run, and `changed` makes it look again. */
+  /** `settled` tells if the page already knows how the run is, or that it ended when there is none, and `changed` makes it look again. */
   async follow(
+    path: string,
     commit: string,
     settled: (run: CiRun | null) => boolean,
     changed: () => Promise<unknown>,
   ) {
     this.settled = settled;
     this.changed = changed;
-    if (commit === this.commit) return;
+    if (path === this.path && commit === this.commit) return;
+    this.path = path;
     this.commit = commit;
     this.ci.set(undefined);
+    void this.loadUsual();
     await this.refresh();
+  }
+
+  stop() {
+    this.commit = '';
+    this.ci.set(undefined);
   }
 
   isCutting = (id: string) => !!this.cutting()[id];
@@ -91,7 +97,7 @@ export class CiWatch {
     this.cutting.update((runs) => ({ ...runs, [run.id]: run }));
     try {
       const done = await this.confirmation.guard(() =>
-        this.api.post(`/admin/nexus/ci/${run.id}/cancel`),
+        this.api.post(`${this.path}/${run.id}/cancel`),
       );
       if (done === cancelled) this.forget(run.id);
     } catch {
@@ -105,12 +111,12 @@ export class CiWatch {
     this.retrying.update((runs) => ({ ...runs, [run.id]: CHECKS_AFTER_RETRYING }));
     try {
       const done = await this.confirmation.guard(() =>
-        this.api.post(`/admin/nexus/ci/${run.id}/retry`),
+        this.api.post(`${this.path}/${run.id}/retry`),
       );
       if (done === cancelled) this.stopRetrying(run.id);
     } catch (error) {
       this.stopRetrying(run.id);
-      this.toasts.show(nexusProblem(error), 'bad');
+      this.toasts.show(deploymentProblem(error, 'GitHub'), 'bad');
     }
     await this.refresh();
   }
@@ -122,19 +128,28 @@ export class CiWatch {
 
   private async load() {
     const { commit } = this;
+    if (!commit) return;
     try {
-      const ci = await this.api.get<Ci>(`/admin/nexus/ci?commit=${commit}`);
+      const ci = await this.api.get<Ci>(`${this.path}?commit=${commit}`);
       if (commit !== this.commit) return;
       this.now.set(Date.now());
       this.ci.set(ci);
       this.failed.set(false);
     } catch {
+      if (commit !== this.commit) return;
       this.failed.set(true);
     }
     this.settle();
     const run = this.current();
-    const isOver = run ? !isActive(run) : this.failed();
-    if (isOver && !this.settled(run)) await this.changed();
+    if ((run || this.failed()) && !this.settled(run)) await this.changed();
+  }
+
+  private async loadUsual() {
+    const { path, commit } = this;
+    try {
+      const usual = await this.api.get<UsualDurations>(`${path}/usual?commit=${commit}`);
+      if (commit === this.commit) this.usual.set(usual);
+    } catch {}
   }
 
   /** GitHub takes a moment to cut or repeat what it has accepted. */

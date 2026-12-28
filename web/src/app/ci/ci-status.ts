@@ -5,7 +5,6 @@ import { Dialog } from '../ui/dialog';
 import { Icon } from '../ui/icon';
 import { type CiRun, describeJob, isActive, progressOf, stateDots, stateTexts } from './ci';
 import { CiWatch } from './ci-watch';
-import type { NextVersion } from './nexus';
 
 const fallbackTexts = {
   passed: 'CI en verde',
@@ -32,8 +31,15 @@ const fallbackTexts = {
           <nx-dot [status]="stateDots[run.progress.state]" />
           <span class="lines">
             <strong class="label-main" role="status">{{ stateTexts[run.progress.state] }}</strong>
-            <span class="label-sub muted">{{ run.title }}</span>
-            <span class="label-sub muted mono">{{ run.branch }} · {{ shortCommit(run.commit) }}</span>
+            @if (run.title) {
+              <span class="label-sub muted">{{ run.title }}</span>
+            }
+            <span class="label-sub muted mono">
+              @if (run.branch) {
+                {{ run.branch }} ·
+              }
+              {{ shortCommit(run.commit) }}
+            </span>
           </span>
         </div>
         <div class="ci-time">
@@ -56,7 +62,7 @@ const fallbackTexts = {
         </div>
         @if (run.jobs.length) {
           <ul class="ci-jobs" aria-label="Trabajos">
-            @for (job of run.jobs; track job.name) {
+            @for (job of run.jobs; track $index) {
               <li>
                 <nx-dot [status]="job.dot" />
                 <span class="lines">{{ job.name }}</span>
@@ -66,7 +72,7 @@ const fallbackTexts = {
           </ul>
         }
         <div class="actions ci-actions">
-          @if (isActive(run)) {
+          @if (run.isCuttable && isActive(run)) {
             <button
               class="button"
               type="button"
@@ -76,7 +82,7 @@ const fallbackTexts = {
               <nx-icon [name]="watch.isCutting(run.id) ? 'spinner' : 'stop'" [size]="18" />
               {{ watch.isCutting(run.id) ? 'Cortando' : 'Cortar CI' }}
             </button>
-          } @else {
+          } @else if (run.isCuttable) {
             <button
               class="button"
               type="button"
@@ -114,9 +120,9 @@ const fallbackTexts = {
       </div>
     }
     @if (cutting(); as run) {
-      <nx-dialog label="¿Cortar la CI de master?" (closed)="cutting.set(null)">
+      <nx-dialog [label]="'¿Cortar la CI de ' + run.branch + '?'" (closed)="cutting.set(null)">
         <div class="stack">
-          <h2>¿Cortar la CI de master?</h2>
+          <h2>¿Cortar la CI de {{ run.branch }}?</h2>
           <p class="muted">Sin ella en verde no se puede crear {{ version() }}.</p>
           <div class="actions">
             <button class="button" type="button" (click)="cutting.set(null)">Cancelar</button>
@@ -128,7 +134,7 @@ const fallbackTexts = {
   `,
 })
 export class CiStatus {
-  readonly known = input.required<NextVersion['ci']>();
+  readonly known = input.required<keyof typeof fallbackTexts>();
   readonly version = input.required<string>();
   protected readonly watch = inject(CiWatch);
   protected readonly cutting = signal<CiRun | null>(null);

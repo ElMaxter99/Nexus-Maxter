@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { labelOf } from '../alerts/describe';
 import { levels } from '../domain/version-plan';
+import { Problem } from '../http/problem';
 import { readBody } from '../http/request';
 import {
   describeClient,
@@ -12,6 +13,7 @@ import {
 } from '../http/session';
 import { requireProConfirmation } from '../operations/routes';
 import type { Services } from '../services';
+import { cancelProjectCi, describeProjectCi, retryProjectCi, usualProjectDurations } from './ci';
 import { advanceVersion, createVersion, describeVersion } from './creation';
 import { describeNext, listPrepared, startRehearsal } from './rehearsal';
 import { describeSettings, findSettings, saveSettings, settingsChanges } from './settings';
@@ -21,6 +23,14 @@ const creation = z.object({
   confirmation: z.string().max(100).optional(),
   deployPre: z.boolean().default(false),
 });
+
+const commitSha = z.string().regex(/^[0-9a-f]{40,64}$/);
+
+function requireCommit(commit: string | undefined) {
+  const { success, data } = commitSha.safeParse(commit);
+  if (!success) throw new Problem('invalidRequest');
+  return data;
+}
 
 export function componentVersionRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
@@ -57,6 +67,42 @@ export function componentVersionRoutes(services: Services) {
     const { level } = await readBody(context, rehearsal);
     const { id, choices } = await startRehearsal(services, userId, context.req.param('id'), level);
     return context.json({ ...(await describeVersion(services, userId, id)), choices }, 201);
+  });
+
+  routes.get('/:id/version/ci', async (context) => {
+    const { userId } = context.get('session');
+    const commit = requireCommit(context.req.query('commit'));
+    return context.json(await describeProjectCi(services, userId, context.req.param('id'), commit));
+  });
+
+  routes.get('/:id/version/ci/usual', async (context) => {
+    const { userId } = context.get('session');
+    const commit = requireCommit(context.req.query('commit'));
+    return context.json(
+      await usualProjectDurations(services, userId, context.req.param('id'), commit),
+    );
+  });
+
+  routes.post('/:id/version/ci/:commit/cancel', async (context) => {
+    const { userId } = context.get('session');
+    const { id, commit } = context.req.param();
+    const cut = await cancelProjectCi(services, userId, id, requireCommit(commit));
+    await recordAction(services, context, {
+      action: 'project',
+      summary: `CI de «${cut.title}» cortada en ${await labelOf(services, cut.component)}`,
+    });
+    return context.body(null, 202);
+  });
+
+  routes.post('/:id/version/ci/:commit/retry', async (context) => {
+    const { userId } = context.get('session');
+    const { id, commit } = context.req.param();
+    const repeated = await retryProjectCi(services, userId, id, requireCommit(commit));
+    await recordAction(services, context, {
+      action: 'project',
+      summary: `CI de «${repeated.title}» repetida en ${await labelOf(services, repeated.component)}`,
+    });
+    return context.body(null, 202);
   });
 
   return routes;

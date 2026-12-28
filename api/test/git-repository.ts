@@ -15,7 +15,7 @@ export function gitRepository(fullName: string, { files }: { files: Record<strin
   let count = 0;
 
   const add = (message: string, parents: string[], tree = `tree-${count}`) => {
-    const sha = `c${count++}`;
+    const sha = `c${String(count++).padStart(39, '0')}`;
     commits[sha] = { message, parents, tree };
     return sha;
   };

@@ -80,13 +80,8 @@ export async function commitChecks(
     ),
   ]);
 
-  const latestRuns = new Map<string, (typeof runs.workflow_runs)[number]>();
-  for (const run of runs.workflow_runs) {
-    const file = run.path.split('@')[0]?.split('/').at(-1) ?? '';
-    if (!deployWorkflows.includes(file) && !latestRuns.has(run.path)) latestRuns.set(run.path, run);
-  }
   const states = [
-    ...[...latestRuns.values()].map(stateOf),
+    ...latestRuns(runs.workflow_runs, deployWorkflows).map(stateOf),
     ...checks.check_runs.filter(({ app }) => app?.slug !== 'github-actions').map(stateOf),
   ];
   if (status.total_count > 0) {
@@ -97,6 +92,16 @@ export async function commitChecks(
   if (states.includes('failed')) return 'failed';
   if (states.includes('running')) return 'running';
   return states.includes('passed') ? 'passed' : 'none';
+}
+
+/** The last run of each workflow, without the ones that deploy. */
+export function latestRuns<Run extends { path: string }>(runs: Run[], deployWorkflows: string[]) {
+  const latest = new Map<string, Run>();
+  for (const run of runs) {
+    const file = run.path.split('@')[0]?.split('/').at(-1) ?? '';
+    if (!deployWorkflows.includes(file) && !latest.has(run.path)) latest.set(run.path, run);
+  }
+  return [...latest.values()];
 }
 
 const outcome = { status: z.string().nullable(), conclusion: z.string().nullable() };

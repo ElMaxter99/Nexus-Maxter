@@ -1,4 +1,4 @@
-import { type CiRun, describeJob, otherTime, progressOf } from './ci';
+import { type CiRun, describeJob, hasEnded, otherTime, progressOf } from './ci';
 
 const run: CiRun = {
   id: '1',
@@ -24,6 +24,13 @@ describe('the CI', () => {
     });
     expect(progressOf(run, USUAL, after(16, 30)).left).toBe('Queda 1 min');
     expect(progressOf(run, null, after(6)).percent).toBeNull();
+  });
+
+  it('has not ended while a workflow is still running', () => {
+    const job = { name: 'CI', startedAt: run.startedAt, finishedAt: null };
+    const failed = { ...run, status: 'failed' as const, isCuttable: true };
+    expect(hasEnded({ ...failed, jobs: [{ ...job, status: 'running' }] })).toBe(false);
+    expect(hasEnded({ ...failed, jobs: [{ ...job, status: 'failed' }] })).toBe(true);
   });
 
   it('is late only well after the usual time', () => {

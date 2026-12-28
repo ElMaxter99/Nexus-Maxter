@@ -260,6 +260,11 @@ function checkTagWorkflow(
   return { name: 'noTagWorkflow', status: passedIf(!deploying.some(starts)), blocking: true };
 }
 
+export const deployWorkflows = (environments: Environment[], workflow: string) => [
+  workflow,
+  ...environments.flatMap((environment) => environment.workflow ?? []),
+];
+
 async function checkCi(
   token: string,
   repository: string,
@@ -267,10 +272,8 @@ async function checkCi(
   environments: Environment[],
   workflow: string,
 ): Promise<VersionCheck> {
-  const deploying = environments.flatMap((environment) => environment.workflow ?? []);
-  const status = await commitChecks(token, repository, commit, [workflow, ...deploying]).catch(
-    unknownState,
-  );
+  const deploying = deployWorkflows(environments, workflow);
+  const status = await commitChecks(token, repository, commit, deploying).catch(unknownState);
   return { name: 'ci', status, blocking: status !== 'none' };
 }
 
@@ -283,12 +286,15 @@ export async function getVersion({ database }: Services, userId: string, id: str
   return version;
 }
 
+const isUnsettledCi = ({ name, status }: VersionCheck) =>
+  name === 'ci' && (status === 'running' || status === 'failed');
+
 /** Tries the next merge, so that whoever waits sees each of them. Then it only waits for the CI. */
 export async function advanceRehearsal(services: Services, userId: string, id: string) {
   const version = await getVersion(services, userId, id);
   const { component, environments } = await getVersioned(services, userId, version.componentId);
   const { repository } = component;
-  if (version.status === 'ready' && version.checks.some(({ status }) => status === 'running')) {
+  if (version.status === 'ready' && version.checks.some(isUnsettledCi)) {
     const token = await versionToken(services, component);
     const head = version.heads[version.source] ?? version.commit;
     const ci = await checkCi(token, repository, head, environments, version.workflow);
