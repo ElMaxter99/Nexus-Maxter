@@ -728,6 +728,55 @@ describe('libraries', () => {
     });
   });
 
+  describe('whose npm page names the repository wrongly', () => {
+    const RIGHT = `${GITHUB}/repos/ana/priceParser`;
+    const access = 'POST https://api.github.com/app/installations/1/access_tokens';
+
+    beforeEach(() => {
+      const latest = 'GET https://registry.npmjs.org/@ana%2fparser/latest';
+      Object.assign(replies, {
+        [latest]: {
+          name: '@ana/parser',
+          version: '1.0.6',
+          gitHead: 'l1',
+          repository: { type: 'git', url: 'git+https://github.com/ana/price-parser.git' },
+        },
+        [access]: ({ body }: Call) =>
+          body?.includes('"price-parser"') ? failure(422) : { token: 'ghs_demo' },
+        [`${GITHUB}/installation/repositories`]: {
+          repositories: [repository('web'), repository('priceParser')],
+        },
+        [RIGHT]: repository('priceParser'),
+        [`${RIGHT}/branches/main`]: head('l3'),
+        [`${RIGHT}/contents/package.json`]: { name: '@ana/parser', version: '1.0.7' },
+        [`${RIGHT}/compare/l1...l3`]: { status: 'ahead', ahead_by: 2 },
+      });
+    });
+
+    it('are found under almost the same name, and remembered', async () => {
+      const id = await add(await newProject(), { target: 'npm', packages: ['@ana/parser'] });
+      const found = {
+        repository: 'ana/priceParser',
+        state: { kind: 'readyToPublish', version: '1.0.7' },
+        environments: [{ checkFailure: null, failingProvider: null }],
+      };
+      expect(await refresh(id)).toMatchObject(found);
+
+      calls.length = 0;
+      expect(await refresh(id)).toMatchObject(found);
+      expect(calls.some(({ url }) => url.includes('/installation/repositories'))).toBe(false);
+    });
+
+    it('keep failing when the namesake holds another package', async () => {
+      replies[`${RIGHT}/contents/package.json`] = { name: '@ana/other', version: '3.0.0' };
+      const id = await add(await newProject(), { target: 'npm', packages: ['@ana/parser'] });
+      expect(await refresh(id)).toMatchObject({
+        repository: 'ana/price-parser',
+        environments: [{ checkFailure: 'permissions', failingProvider: 'github' }],
+      });
+    });
+  });
+
   it.each(['left-pad', '@ana/../left-pad'])(
     'must belong to the connected account: %s',
     async (name) => {
