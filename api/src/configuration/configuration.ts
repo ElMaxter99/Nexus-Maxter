@@ -104,7 +104,7 @@ export async function describeConfiguration(services: Services, place: Place) {
       fingerprint: await digest(manifestText ?? ''),
     },
     /** Someone changed the repository without signing it, so the server would not take it. */
-    unsigned: manifest !== null && !sameFiles(files, manifest.files),
+    unsigned: !sameFiles(files, manifest?.files ?? {}),
     declared: spec !== null,
     files,
     variables: names(current, next, spec).map((name) => ({
@@ -178,6 +178,10 @@ export async function publishConfiguration(
   const published = state.manifestText === null ? null : await digest(state.manifestText);
   if (base !== published) throw new Problem('repositoryChanged');
 
+  const before = writeContents(current);
+  if (!sameFiles(await digestFiles(before), state.manifest?.files ?? {})) {
+    throw new Problem('checksFailed', { reason: 'unsigned' });
+  }
   const next = applyChanges(current, draft.changes);
   const files = writeContents(next);
   const signed = readManifest(text);
@@ -194,7 +198,6 @@ export async function publishConfiguration(
   );
   await verifyPasskeySignature(services, place.userId, answer, challenge);
 
-  const before = writeContents(current);
   const removed = [...before.keys()].filter((path) => !files.has(path));
   const created = await commitFiles(
     token,

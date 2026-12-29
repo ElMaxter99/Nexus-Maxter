@@ -320,6 +320,11 @@ describe('configuration of a component', () => {
     await publishFirst();
     repository.head().files[`${TREE}/config.env`] = 'LOG_LEVEL=trace\n';
     expect(await describePre()).toMatchObject({ unsigned: true });
+    const files = { ...first, 'config.env': 'LOG_LEVEL=trace\n' };
+    expect(await publish(2, files, { hidden: ['ENCRYPTION_KEY'] })).toMatchObject({
+      status: 409,
+      body: { code: 'checksFailed', reason: 'unsigned' },
+    });
   });
 
   it('lists the versions and restores one', async () => {
