@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.13.0] - 2026-12-30
+### Funciones
+- Ver, exportar y recuperar los secretos (#114)
+- Importar un .env en la configuración de un entorno (#113)
+
 ## [v1.12.0] - 2026-12-29
 ### Funciones
 - Leer y publicar la configuración de cada entorno (#111)
@@ -7,6 +12,15 @@
 ## [v1.11.0] - 2026-12-29
 ### Cambios
 - Fijar las acciones por commit y explicar cómo proteger master (#110)
+
+## [v1.10.3] - 2026-12-29
+### Funciones
+- Enseñar los cambios al crear una versión y escribirlos en CHANGELOG.md (#108)
+- Crear y desplegar una versión cuando pase la CI (#109)
+
+## [v1.10.2] - 2026-12-29
+### Funciones
+- Mantener en la lista los programados que aún pueden desplegar (#107)
 
 ## [v1.10.1] - 2026-12-29
 ### Funciones

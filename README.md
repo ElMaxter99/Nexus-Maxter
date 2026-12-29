@@ -18,7 +18,7 @@
 Nexus es un panel personal de CI/CD. Reúne servidores propios, webs, apps móviles y librerías, y dice qué versión hay en cada entorno, qué falta por desplegar y cómo volver atrás. Funciona igual en el móvil y en el ordenador.
 
 > [!NOTE]
-> Nexus está a punto de su primer despliegue. Los recorridos se prueban en cada cambio con proveedores simulados, pero aún no con cuentas reales. Las capturas usan datos ficticios.
+> Nexus está en uso y se despliega a sí mismo. Las novedades de cada versión están en el [changelog](CHANGELOG.md). Las capturas usan datos ficticios.
 
 ## Qué hace
 
@@ -26,9 +26,10 @@ Nexus es un panel personal de CI/CD. Reúne servidores propios, webs, apps móvi
 | --- | --- |
 | 📦 **Proyectos** | Agrupa las piezas de cada proyecto y avisa de lo que va por detrás del repositorio |
 | 🚀 **Despliegues** | De PRE a PRO, con comprobaciones previas, aprobación y confirmación escrita |
-| 🏷️ **Versiones** | Ensaya cómo encajan las ramas y, si todo va bien, las alinea y crea el tag que despliega |
+| 🏷️ **Versiones** | Ensaya cómo encajan las ramas y, si todo va bien, las alinea, crea el tag que despliega y escribe el changelog. Con la CI en marcha, espera a que pase |
 | ↩️ **Vuelta atrás** | Historial por entorno, con las novedades de cada versión y «Volver a esta versión» |
 | 🗓️ **Programados y reglas** | Despliega a su hora y solo si se cumplen tus condiciones: CI en verde, probado en PRE, nada de PRO en fin de semana |
+| 🔑 **Configuración y secretos** | Las variables de cada entorno en un servidor propio: importar un `.env`, comparar PRE con PRO, publicar versiones y volver a una anterior |
 | 🧩 **Plantillas** | Prepara los workflows de un repositorio y los propone en una PR |
 | 📚 **Librerías npm** | Compara npm con el repositorio y publica sin guardar ninguna clave de npm |
 | ✉️ **Avisos** | Un correo, un mensaje de Telegram o un aviso en la app cuando algo falla o espera aprobación, con enlace al detalle |
@@ -77,7 +78,7 @@ flowchart LR
 
 - **Pensado para costar 0 € al mes.** Está hecho para caber en el plan gratuito de Cloudflare.
 - **Sin ataduras.** La misma API funciona en Node con SQLite, así que puede mudarse a una Raspberry Pi. La CI ensaya la mudanza de los datos en cada cambio.
-- **Secretos a salvo.** El navegador cifra los secretos de cada proyecto antes de enviarlos a GitHub, y Nexus no los guarda.
+- **Secretos a salvo.** El navegador cifra los secretos de cada proyecto antes de enviarlos, y el servidor de Nexus nunca los recibe sin cifrar. Para verlos hace falta [tu passkey](docs/configuration.md#ver-y-exportar).
 
 ## Puesta en marcha
 
@@ -85,6 +86,7 @@ flowchart LR
 | --- | --- |
 | **Tener mi propio Nexus** | [Poner Nexus en marcha](docs/setup.md) con un comando, solo o con la ayuda de un agente |
 | Conectar GitHub, Vercel, Telegram y npm | [Dar de alta las integraciones](docs/integrations.md) |
+| Gestionar las variables y los secretos de un servidor | [Configuración y secretos](docs/configuration.md) |
 | Probarlo en mi ordenador | Los pasos de abajo |
 
 ```bash
@@ -198,4 +200,6 @@ Muestra un código de un solo uso para el superadmin, válido 24 horas. Repetirl
 - [Arquitectura, costes y paso a la Raspberry Pi](docs/architecture.md)
 - [Poner Nexus en marcha por primera vez](docs/setup.md)
 - [Desplegar en Cloudflare, copias y recuperación](docs/deployment.md)
-- [Dar de alta GitHub, Vercel y npm](docs/integrations.md)
+- [Dar de alta GitHub, Vercel, Telegram y npm](docs/integrations.md)
+- [Configuración y secretos de cada entorno](docs/configuration.md)
+- [Novedades de cada versión](CHANGELOG.md)

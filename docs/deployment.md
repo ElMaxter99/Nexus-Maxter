@@ -67,20 +67,24 @@ Como superadmin, en *Integraciones*, con los datos de [Dar de alta las integraci
 
 ## Actualizar Nexus
 
-Como superadmin, en *Nexus*, Nexus avisa cuando hay una versión nueva y la instala con *Actualizar*. Nada se instala solo. Una vez instalada, cada dispositivo que tenga Nexus abierto pasa a ella sin preguntar, y espera si hay algo a medias.
+Como superadmin, en *Nexus*, Nexus avisa cuando hay una versión nueva y la instala con *Actualizar*. Nada se instala sin que alguien lo pida o lo deje [programado](#programar-las-actualizaciones). Una vez instalada, cada dispositivo que tenga Nexus abierto pasa a ella sin preguntar, y espera si hay algo a medias.
 
-La primera actualización hay que lanzarla en GitHub, porque la versión instalada aún no tiene el botón. En adelante hace falta que la GitHub App vea el repositorio que despliega Nexus: si no lo ve, *Dar acceso en GitHub* abre la página para añadirlo.
+Hace falta que la GitHub App vea el repositorio que despliega Nexus: si no lo ve, *Dar acceso en GitHub* abre la página para añadirlo.
 
 El workflow descarga la versión publicada en [ElMaxter99/Nexus-Maxter](https://github.com/ElMaxter99/Nexus-Maxter/releases), también desde una copia. Así no hay conflictos, pero **los cambios propios en el código no se conservan**. Para desplegar tu código, lanza *Desplegar Nexus* en GitHub y deja la versión vacía: usa el último commit de `master`. Si su CI sigue en marcha, espera hasta 30 minutos, y solo despliega si acaba en verde.
 
 Si la versión nueva no responde, el workflow vuelve solo a la anterior. Si Nexus no se abre, lanza el workflow en GitHub con el número de la versión anterior.
 
+### Programar las actualizaciones
+
+En *Nexus → Programar* se elige el día y la hora, una vez o con repetición. En *Nexus → Reglas* se evita desplegar en fin de semana o entre ciertas horas: lo programado pasa al siguiente momento permitido. *Nexus → Historial* cuenta qué pasó con cada versión.
+
 ### Crear una versión
 
 Solo en el repositorio oficial, en *Nexus → Crear versión*:
 
-1. *Arreglo*, *Novedad* o *Grande* decide el número. Nexus sube el de `package.json`, pone el tag y guarda las novedades, todo a la vez o nada.
-2. Exige la CI de `master` en verde. Si una migración quita algo de la base, solo permite *Grande*, porque después no se puede volver atrás.
+1. *Arreglo*, *Novedad* o *Grande* decide el número. Nexus sube el de `package.json`, pone el tag y escribe las novedades en `CHANGELOG.md`, todo a la vez o nada.
+2. Exige la CI de `master` en verde. Si sigue en marcha, puede dejarse pedida, y Nexus crea la versión en cuanto pasa. Si una migración quita algo de la base, solo permite *Grande*, porque después no se puede volver atrás.
 3. La versión nace como *pre-release*. Cuando se despliega bien en la instalación oficial, el workflow la marca como definitiva y las demás la ven.
 
 En *Settings → General → Releases*, activa las versiones inmutables para que nadie pueda mover un tag ya publicado.
@@ -99,7 +103,7 @@ Después, crea una versión para comprobarlo. Si GitHub la rechaza, Nexus no dej
 
 ## Probar el correo
 
-Como superadmin, en *Correo*:
+Como superadmin, en *Integraciones → Correo*:
 
 | Opción | Cuándo | Datos |
 | --- | --- | --- |
