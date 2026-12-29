@@ -14,6 +14,7 @@ import type { AdminPreferences } from '../alerts/admin-preferences';
 import type { Preferences } from '../alerts/preferences';
 import { repetitions, ruleBreaks } from '../domain/calendar';
 import type { ChangelogEntry } from '../domain/changelog';
+import type { Changes } from '../domain/configuration';
 import type { ReleaseNotes } from '../domain/release-notes';
 import { type Blocker, type RunReason, ruleKinds } from '../domain/rules';
 import type { Stage } from '../domain/stages';
@@ -379,6 +380,24 @@ export const environments = sqliteTable(
     foreignKey({
       columns: [table.userId, table.componentId],
       foreignColumns: [components.userId, components.id],
+    }).onDelete('cascade'),
+  ],
+);
+
+export const configurationDrafts = sqliteTable(
+  'configuration_drafts',
+  {
+    userId: text('user_id').notNull(),
+    componentId: text('component_id').notNull(),
+    environment: text('environment', { enum: environmentNames }).notNull(),
+    changes: text('changes', { mode: 'json' }).$type<Changes>().notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.componentId, table.environment] }),
+    foreignKey({
+      columns: [table.userId, table.componentId, table.environment],
+      foreignColumns: [environments.userId, environments.componentId, environments.name],
     }).onDelete('cascade'),
   ],
 );

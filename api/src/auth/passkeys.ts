@@ -190,11 +190,31 @@ function usableBy({ database }: Services, userId: string) {
     .where(eq(passkeys.userId, userId));
 }
 
-async function checkPasskey(
+/** The person signs something specific, so the challenge is its digest instead of a random one. */
+export async function verifyPasskeySignature(
+  services: Services,
+  userId: string,
+  answer: PasskeyAnswer,
+  challenge: string,
+) {
+  await verifyPasskey(services, answer, userId, challenge);
+}
+
+const checkPasskey = (
   services: Services,
   answer: PasskeyAnswer,
   purpose: Purpose,
   owner: string | null,
+) =>
+  verifyPasskey(services, answer, owner, (challenge) =>
+    consumeChallenge(services, challenge, purpose, owner),
+  );
+
+async function verifyPasskey(
+  services: Services,
+  answer: PasskeyAnswer,
+  owner: string | null,
+  expectedChallenge: string | ((challenge: string) => Promise<boolean>),
 ): Promise<User> {
   const { database, now } = services;
   const [found] = await database
@@ -207,7 +227,7 @@ async function checkPasskey(
   const { authenticationInfo } = await verified<VerifiedAuthenticationResponse>(() =>
     verifyAuthenticationResponse({
       response: answer,
-      expectedChallenge: (challenge) => consumeChallenge(services, challenge, purpose, owner),
+      expectedChallenge,
       expectedOrigin: services.origin,
       expectedRPID: relyingParty(services),
       requireUserVerification: true,

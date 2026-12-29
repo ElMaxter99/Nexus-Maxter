@@ -6,6 +6,7 @@ import { accountRoutes } from './account/routes';
 import { adminRoutes } from './admin/routes';
 import { alertRoutes } from './alerts/routes';
 import { authRoutes } from './auth/routes';
+import { configurationRoutes } from './configuration/routes';
 import { connectionRoutes } from './connections/routes';
 import { isNewer, VERSION } from './domain/nexus-versions';
 import { Problem } from './http/problem';
@@ -20,7 +21,9 @@ import { telegramWebhook } from './telegram/webhook';
 import { componentVersionRoutes, projectVersionRoutes, versionRoutes } from './versions/routes';
 
 const MAX_BODY_BYTES = 32_000;
-const MAX_PHOTO_BYTES = 1_000_000;
+const MAX_LARGE_BYTES = 1_000_000;
+const LARGE_BODIES =
+  /^\/api\/(admin\/telegram\/profile|components\/[^/]+\/configuration\/[^/]+\/(changes|publication))$/;
 
 /** Getting in, looking things up and going on with what has already started. */
 const OPEN_TO_OLD_PAGES =
@@ -67,9 +70,9 @@ export function createApp(services: Services) {
     await next();
   });
   const limitBody = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: rejectBody });
-  const limitPhoto = bodyLimit({ maxSize: MAX_PHOTO_BYTES, onError: rejectBody });
+  const limitLargeBody = bodyLimit({ maxSize: MAX_LARGE_BYTES, onError: rejectBody });
   app.use('/api/*', (context, next) =>
-    (context.req.path === '/api/admin/telegram/profile' ? limitPhoto : limitBody)(context, next),
+    (LARGE_BODIES.test(context.req.path) ? limitLargeBody : limitBody)(context, next),
   );
   app.use('/api/*', async (context, next) => {
     await confirmIdentity(services, context);
@@ -88,6 +91,7 @@ export function createApp(services: Services) {
   app.route('/api/components', componentRoutes(services));
   app.route('/api/components', deploymentRoutes(services));
   app.route('/api/components', componentVersionRoutes(services));
+  app.route('/api/components', configurationRoutes(services));
   app.route('/api/versions', versionRoutes(services));
   app.route('/api/operations', operationRoutes(services));
   app.route('/api/libraries', libraryRoutes(services));
