@@ -208,22 +208,34 @@ a.activity-row:hover {
     line-height: 20px;
   }
 
-  .status-names,
-  .status-reason {
+  .status-reason,
+  .named .status-names {
     display: block;
   }
 
-  .status-names {
+  .named .status-names {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .status-text:not(.named) .status-names {
-    display: inline;
+  .status-text:not(.named) {
+    overflow-wrap: anywhere;
   }
 
-  .status-names + .status-gap,
+  .status-text:not(.named) .status-names ~ .status-state {
+    white-space: nowrap;
+  }
+
+  .status-row.unknown:has(.status-names) {
+    flex-wrap: wrap;
+  }
+
+  .unknown .status-text:has(.status-names) {
+    flex-basis: 150px;
+  }
+
+  .named .status-names + .status-gap,
   .status-state + .status-gap,
   .status-detail.wide {
     display: none;
@@ -240,7 +252,6 @@ a.activity-row:hover {
     font-size: 13px;
   }
 
-  .status-text:not(.named) .status-names + .status-gap,
   .named .status-state + .status-gap {
     display: inline;
     font-size: 13px;

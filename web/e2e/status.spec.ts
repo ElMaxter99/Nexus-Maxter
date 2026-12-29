@@ -177,6 +177,42 @@ test('admits what it does not know and asks again', async ({ nexus, page }) => {
   await expect(bar.getByText('CI en verde · Hace 4 min')).toBeVisible();
 });
 
+test('wraps long names inside the bar', async ({ nexus, page, isMobile }) => {
+  const names = ['botones', 'iconos', 'formularios-compartidos'].map((name) => `@comercio/${name}`);
+  const libraries = names.map((name, index) => component(`lib${index}`, name, 'npm'));
+  const answers = await answer(nexus, [api, ...libraries], {
+    '/projects/shop/activity': [deployment('api')],
+  });
+  const bar = page.getByRole('region', { name: 'Estado de Tienda' });
+  const expectInside = async (label: string) => {
+    const row = bar.getByRole('listitem').filter({ hasText: label });
+    await expect(row).toContainText(
+      `${names.join(', ').replace(/, (?=[^,]*$)/, ' y ')} · ${label}`,
+    );
+    const room = await row.evaluate((element) => {
+      const { right } = element.getBoundingClientRect();
+      const texts = [...element.querySelectorAll('.status-text span, strong')];
+      return right - Math.max(...texts.map((text) => text.getBoundingClientRect().right));
+    });
+    expect(room).toBeGreaterThanOrEqual(12);
+  };
+  for (const width of isMobile ? [390, 320] : [1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    answers['/projects/shop/ci'] = [];
+    await page.goto('/projects/shop');
+    await expectInside('Libres');
+    await nexus.expectAccessible();
+
+    answers['/projects/shop/ci'] = libraries.map(({ id }) => ({
+      componentId: id,
+      status: 'unknown',
+    }));
+    await page.reload();
+    await expectInside('Sin datos');
+    await nexus.expectAccessible();
+  }
+});
+
 test('says in the component why no version can be created', async ({ nexus, page }) => {
   const answers = await answer(nexus, [api], { '/components/api/ci': [ci('api', 'running')] });
   await page.goto('/components/api');

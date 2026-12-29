@@ -93,7 +93,7 @@ const MOST_ROWS = 4;
         <span aria-live="polite">
           @if (row.names) {
             <strong class="status-names">{{ row.names }}</strong>
-            <span class="status-gap"> · </span>
+            <span class="status-gap">&nbsp;· </span>
           }
           <span class="status-state" [class.danger-text]="row.dot === 'failed'">{{ row.label }}</span>
           @if (row.reason) {
