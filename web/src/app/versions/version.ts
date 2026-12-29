@@ -1,7 +1,8 @@
-import type { Check, CheckStatus, Operation } from '../deploy/deployment';
+import type { Check, CheckStatus, Operation, ReleaseNotes } from '../deploy/deployment';
 import { checkText } from '../deploy/wording';
 import type { Commit } from '../projects/project-details';
 import type { Target } from '../ui/target-icon';
+import type { ChangelogText } from './changelog-entry';
 
 export type Level = 'patch' | 'minor' | 'major';
 
@@ -18,6 +19,7 @@ export type VersionSettings = {
   align: string[];
   manifest: string;
   workflow: string;
+  changelog: boolean;
 };
 
 export type Merge = {
@@ -29,7 +31,7 @@ export type Merge = {
 };
 
 export type VersionCheck = {
-  name: 'package' | 'native' | 'tag' | 'ci' | 'tagWorkflow' | 'noTagWorkflow';
+  name: 'package' | 'native' | 'tag' | 'ci' | 'tagWorkflow' | 'noTagWorkflow' | 'changelog';
   status: CheckStatus;
   blocking: Check['blocking'];
   platforms?: ('android' | 'ios')[];
@@ -44,6 +46,9 @@ export type Version = {
   refusal: { reason: 'moved' | 'taken' | 'protected'; branch?: string } | null;
   checks: VersionCheck[];
   merges: Merge[];
+  /** Null when GitHub did not tell what has changed. */
+  notes: ReleaseNotes | null;
+  changelog: ChangelogText | null;
   checkedCommit: string;
   commit: string;
   canDeployPre: boolean;
@@ -79,6 +84,8 @@ export function versionCheckText({ name, status, platforms = [] }: VersionCheck,
       return `Workflow de PRO ${status === 'passed' ? 'con' : 'sin'} tag`;
     case 'noTagWorkflow':
       return `Workflow de PRO ${status === 'passed' ? 'sin' : 'con'} tag`;
+    case 'changelog':
+      return status === 'none' ? 'Nada que añadir a CHANGELOG.md' : 'CHANGELOG.md sin comprobar';
     default:
       return checkText(name, status);
   }

@@ -71,6 +71,26 @@ const checks = (statuses: Record<string, string> = {}) =>
     status: statuses[name] ?? 'passed',
     blocking: name !== 'package',
   }));
+const note = (title: string, pullRequest: number) => ({ title, pullRequest, commit: 'c1' });
+const notes = {
+  features: [note('Mapa con los precios de cada zona', 41), note('Abiertas ahora', 43)],
+  fixes: [
+    note('El precio sale vacío en Ceuta', 38),
+    note('Las tildes no encuentran nada', 40),
+    note('El horario de festivos va un día tarde', 42),
+  ],
+  others: [note('Actualizar Fastify', 39), note('Guardar en caché al Ministerio', 44)],
+  truncated: false,
+};
+const changelog = {
+  path: 'CHANGELOG.md',
+  text: '## [v1.3.0] - 2026-12-29\n### Feat\n- feat(map): precios por provincia- #41',
+};
+const entryCheck = (status: string) => ({
+  name: 'changelog',
+  status,
+  blocking: status === 'unknown',
+});
 const version = (changes: object = {}) => ({
   id: 'next',
   tag: 'v1.3.0',
@@ -80,6 +100,8 @@ const version = (changes: object = {}) => ({
   refusal: null,
   checks: checks(),
   merges: rehearsed,
+  notes,
+  changelog,
   checkedCommit: COMMIT,
   commit: COMMIT,
   canDeployPre: true,
@@ -160,6 +182,7 @@ const settings = {
     align: ['develop', 'staging'],
     manifest: 'package.json',
     workflow: 'deploy-pro.yml',
+    changelog: true,
   },
   saved: true,
   branches: ['main', 'develop', 'staging', 'demo'],
@@ -236,7 +259,7 @@ test('rehearses a version, creates it and follows it until PRO', async ({ nexus,
   await expect(page.getByText('Probando')).toBeVisible();
   await nexus.expectAccessible();
   isHeld = false;
-  await expect(page.getByText('9 cambios')).toBeVisible();
+  await expect(page.getByText('9 commits')).toBeVisible();
   await expect(checksOf(page)).toContainText('Todo en verde');
   await checksOf(page).click();
   await expect(page.getByText('Versión 1.3.0 en package.json')).toBeVisible();
@@ -423,7 +446,9 @@ test('cuts a CI that the version of a project does not need', async ({ nexus, pa
   await expect(page.getByRole('heading', { name: 'Otras CI en marcha' })).toBeVisible();
   await expect(page.getByText('fix/municipios')).toBeVisible();
   await checksOf(page).click();
-  await expect(page.getByRole('link', { name: 'Ver en GitHub' })).toBeVisible();
+  await expect(
+    page.locator('nx-ci-status').getByRole('link', { name: 'Ver en GitHub' }),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cortar CI' })).toBeHidden();
   await expect(page.getByRole('progressbar', { name: 'Progreso de la CI' })).toBeHidden();
   await nexus.expectAccessible();
@@ -705,6 +730,65 @@ test('configures the versions the first time and goes on to the rehearsal', asyn
   expect(sent).toEqual([settings.settings]);
 });
 
+test('tells what goes into a version and what it writes down', async ({ nexus, page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const REHEARSE = 'POST /components/api/version/rehearsals';
+  const ready = version({ checks: [...checks(), entryCheck('passed')] });
+  const answers = await answer(nexus, { [REHEARSE]: () => held.then(() => ready) });
+  await page.goto('/components/api/versions/new');
+  await expect(page.getByRole('status', { name: 'Cargando los cambios' })).toBeVisible();
+  await nexus.expectAccessible();
+  release();
+
+  const changes = page.getByRole('list', { name: 'Cambios' }).getByRole('listitem');
+  await expect(changes).toHaveCount(5);
+  await page.getByRole('button', { name: 'Ver 2 más' }).click();
+  await expect(changes).toHaveCount(7);
+  await page.getByText('Añadir v1.3.0 a CHANGELOG.md').click();
+  await expect(page.getByText('- feat(map): precios por provincia- #41')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver en GitHub' })).toHaveAttribute(
+    'href',
+    `https://github.com/tienda/api/compare/v1.2.0...${COMMIT}`,
+  );
+  await nexus.expectAccessible();
+  await page.getByRole('button', { name: 'Ver menos' }).click();
+  await expect(changes).toHaveCount(5);
+
+  const nothing = { features: [], fixes: [], others: [], truncated: false };
+  answers[REHEARSE] = version({
+    checks: [...checks(), entryCheck('none')],
+    notes: nothing,
+    changelog: null,
+  });
+  await page.reload();
+  await expect(page.getByText('Todo está en v1.2.0')).toBeVisible();
+  await expect(page.getByText('Nada que añadir a CHANGELOG.md')).toBeVisible();
+  await expect(page.getByLabel('Escribe PRO')).toBeEnabled();
+  await nexus.expectAccessible();
+});
+
+test('waits to create until GitHub tells the changes', async ({ nexus, page }) => {
+  const REHEARSE = 'POST /components/api/version/rehearsals';
+  const answers = await answer(nexus, {
+    [REHEARSE]: version({
+      checks: [...checks(), entryCheck('unknown')],
+      notes: null,
+      changelog: null,
+    }),
+  });
+  await page.goto('/components/api/versions/new');
+  await expect(page.getByText('GitHub no responde')).toBeVisible();
+  await expect(page.getByText('CHANGELOG.md sin comprobar')).toBeVisible();
+  await expect(page.getByLabel('Escribe PRO')).toBeDisabled();
+  await nexus.expectAccessible();
+  answers[REHEARSE] = version({ checks: [...checks(), entryCheck('passed')] });
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(page.getByLabel('Escribe PRO')).toBeEnabled();
+});
+
 test('brings the number of Android and iOS up to date', async ({ nexus, page }) => {
   const native = (status: string) => ({
     name: 'native',
@@ -784,10 +868,11 @@ test('creates a version that no tag deploys', async ({ nexus, page }) => {
   });
   await page.goto('/components/api/settings/versions');
   await page.getByLabel('Al crear el tag').selectOption('No despliega');
+  await page.getByLabel('Changelog').selectOption('No se actualiza');
   await nexus.expectAccessible();
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('Versiones guardadas')).toBeVisible();
-  expect(saved[0]).toMatchObject({ workflow: 'none' });
+  expect(saved[0]).toMatchObject({ workflow: 'none', changelog: false });
 
   await page.goto('/components/api/versions/next');
   await expect(page.getByRole('heading', { name: 'v1.3.0 creada' })).toBeVisible();

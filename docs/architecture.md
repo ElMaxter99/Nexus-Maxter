@@ -167,9 +167,11 @@ El historial de un proyecto junta las versiones creadas en Nexus, sus despliegue
 
 Sirve para componentes de servidor y de móvil cuyo workflow de PRO se lanza al crear un tag. Cada componente dice de qué rama sale la versión, en cuál se publica y cuáles se alinean después.
 
-1. **Ensayo.** Nexus lee el número de `package.json` o deja elegir el siguiente. Comprueba que el tag está libre, la CI y que el workflow se lanza con él, y prueba cada fusión en una rama temporal `nexus/…` que borra al terminar. Las ramas del proyecto no se tocan.
+1. **Ensayo.** Nexus lee el número de `package.json` o deja elegir el siguiente. Comprueba que el tag está libre, la CI y que el workflow se lanza con él, y prueba cada fusión en una rama temporal `nexus/…` que borra al terminar. Las ramas del proyecto no se tocan. También lee en GitHub lo que ha cambiado desde la última versión, con el título de cada PR.
 2. **Creación.** Si nada ha cambiado desde el ensayo, mueve todas las ramas y crea el tag en una sola petición: GitHub lo acepta todo o no cambia nada. La rama de PRE lleva `[skip ci]`, salvo que se pida desplegar también en PRE.
 3. **Seguimiento.** El workflow que lanza el tag se sigue como cualquier otro despliegue. Si falla, se repite sin crear la versión de nuevo.
+
+El commit del número añade además la versión a `CHANGELOG.md`, con la fecha y los cambios (`api/src/domain/changelog.ts`). Sigue el formato que ya tenga el archivo, completa la entrada si alguien la había empezado y crea el archivo si no existe. Se puede quitar en los ajustes de cada componente. Si GitHub no deja leer los cambios, la versión no se crea hasta reintentar. Nexus hace lo mismo con sus propias versiones.
 
 Si las reglas del repositorio no dejan que la GitHub App mueva una rama protegida, GitHub rechaza el cambio completo.
 

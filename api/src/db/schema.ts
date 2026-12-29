@@ -13,6 +13,7 @@ import {
 import type { AdminPreferences } from '../alerts/admin-preferences';
 import type { Preferences } from '../alerts/preferences';
 import { repetitions, ruleBreaks } from '../domain/calendar';
+import type { ChangelogEntry } from '../domain/changelog';
 import type { ReleaseNotes } from '../domain/release-notes';
 import { type Blocker, type RunReason, ruleKinds } from '../domain/rules';
 import type { Stage } from '../domain/stages';
@@ -508,6 +509,7 @@ export const versionSettings = sqliteTable(
     align: text('align', { mode: 'json' }).$type<string[]>().notNull(),
     manifest: text('manifest').notNull(),
     workflow: text('workflow').notNull(),
+    changelog: integer('changelog', { mode: 'boolean' }).notNull().default(true),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.componentId] }),
@@ -533,6 +535,8 @@ export const versions = sqliteTable(
     heads: text('heads', { mode: 'json' }).$type<Record<string, string>>().notNull(),
     checks: text('checks', { mode: 'json' }).$type<VersionCheck[]>().notNull(),
     merges: text('merges', { mode: 'json' }).$type<Merge[]>().notNull(),
+    notes: text('notes', { mode: 'json' }).$type<ReleaseNotes>(),
+    changelog: text('changelog', { mode: 'json' }).$type<ChangelogEntry>(),
     rehearsed: integer('rehearsed').notNull().default(0),
     status: text('status', { enum: versionStatuses }).notNull(),
     trigger: text('trigger', { enum: operationTriggers }).notNull().default('manual'),

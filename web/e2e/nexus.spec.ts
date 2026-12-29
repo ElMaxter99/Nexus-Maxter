@@ -171,6 +171,8 @@ test('creates a version and deploys it later', async ({ nexus, page }) => {
   await expect(checksOf(page)).toContainText('Todo en verde');
   await checksOf(page).click();
   await expect(page.getByText('v1.1.0 libre')).toBeVisible();
+  await page.getByText('Añadir v1.1.0 a CHANGELOG.md').click();
+  await expect(page.getByText('- Entrar con QR desde el móvil (#76)')).toBeVisible();
   await nexus.expectAccessible();
 
   api.answer('GET /', created);

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { findNote, releaseNotes, type SourceCommit } from '../src/domain/release-notes';
+import {
+  findNote,
+  releaseNotes,
+  type SourceCommit,
+  untitledPullRequests,
+} from '../src/domain/release-notes';
 import { listVersions, type Release } from '../src/domain/versions';
 
 const commit = (sha: string, message: string, ...parents: string[]): SourceCommit => ({
@@ -19,10 +24,20 @@ describe('release notes', () => {
 
     expect(notes.features).toEqual([
       { title: 'Mapa más rápido', pullRequest: 31, commit: 'd' },
-      { title: 'Resumen por tienda', pullRequest: 28, commit: 'a' },
+      {
+        title: 'Resumen por tienda',
+        subject: 'feat(orders): resumen por tienda',
+        pullRequest: 28,
+        commit: 'a',
+      },
     ]);
     expect(notes.fixes).toEqual([
-      { title: 'Actualizar dependencias', pullRequest: 29, commit: 'b' },
+      {
+        title: 'Actualizar dependencias',
+        subject: 'fix(deps): actualizar dependencias',
+        pullRequest: 29,
+        commit: 'b',
+      },
     ]);
     expect(notes.others.map(({ title }) => title)).toEqual(['Add release workflow']);
   });
@@ -35,10 +50,26 @@ describe('release notes', () => {
       commit('d', 'Sube la versión a 1.3.0', 'm'),
     ]);
 
-    expect(notes.features).toEqual([{ title: 'Avisos de zona', pullRequest: 12, commit: 'm' }]);
+    expect(notes.features).toEqual([
+      { title: 'Avisos de zona', subject: 'feat: avisos de zona', pullRequest: 12, commit: 'm' },
+    ]);
     expect(notes.others).toEqual([
       { title: 'Sube la versión a 1.3.0', pullRequest: null, commit: 'd' },
     ]);
+  });
+
+  it('take the title of the pull request when the merge does not say it', () => {
+    const commits = [
+      commit('m', 'Merge pull request #7 from ana/fix-towns', 'base', 'w1'),
+      commit('n', 'Merge pull request #8 from ana/map\n\nfeat: mapa', 'm', 'w2'),
+      commit('v', 'Alineado develop con la versión v1.2.0 [skip ci]', 'n', 'x'),
+      commit('u', 'chore: Update to v1.3.0', 'v'),
+    ];
+    expect(untitledPullRequests(commits)).toEqual([7]);
+    const notes = releaseNotes(commits, false, new Map([[7, 'Arreglar los municipios']]));
+    expect(notes.fixes).toMatchObject([{ title: 'Arreglar los municipios', pullRequest: 7 }]);
+    expect(notes.features).toMatchObject([{ title: 'Mapa', pullRequest: 8 }]);
+    expect(notes.others).toEqual([]);
   });
 
   it('look inside a branch merged without a pull request', () => {

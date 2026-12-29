@@ -98,6 +98,7 @@ function answer() {
     [`GET ${REPO}/contents/package.json`]: () =>
       new Response('{\n  "name": "nexus",\n  "version": "1.4.0"\n}\n'),
     [`GET ${REPO}/contents/package-lock.json`]: failure(404),
+    [`GET ${REPO}/contents/CHANGELOG.md`]: failure(404),
     [`GET ${REPO}/actions/workflows/ci.yml/runs`]: () => ({
       workflow_runs: [{ status: ci ? 'completed' : 'in_progress', conclusion: ci }],
     }),

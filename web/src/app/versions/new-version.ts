@@ -37,8 +37,10 @@ import { TargetIcon } from '../ui/target-icon';
 import { Toggle } from '../ui/toggle';
 import { AWAITED_EVERY, type AwaitedVersion, failureText, hasMoved, isPending } from './awaited';
 import { AwaitedCard } from './awaited-card';
+import { ChangelogEntry } from './changelog-entry';
 import { Merges } from './merges';
 import { type Level, type Rehearsal, type Version, versionCheckText } from './version';
+import { VersionChanges } from './version-changes';
 import { VersionSettingsPage } from './version-settings';
 
 const RECHECK_EVERY = 15_000;
@@ -50,6 +52,7 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
   imports: [
     AwaitedCard,
     ChecksCard,
+    ChangelogEntry,
     CiStatus,
     Dot,
     Field,
@@ -65,6 +68,7 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
     Segments,
     TargetIcon,
     Toggle,
+    VersionChanges,
     VersionSettingsPage,
   ],
   template: `
@@ -109,6 +113,14 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
                   [disabled]="creating() || armed()"
                 />
               }
+              @if (!problem()) {
+                <nx-version-changes
+                  [notes]="version()?.notes"
+                  [since]="version()?.previousTag ?? null"
+                  [url]="changesUrl()"
+                  (retry)="rehearse()"
+                />
+              }
               @if (problem(); as text) {
                 <nx-note kind="bad">{{ text }}</nx-note>
               } @else if (conflict(); as merge) {
@@ -139,6 +151,10 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
                         @if (check.name === 'ci' && ci(); as known) {
                           <li class="ci-check">
                             <nx-ci-status [known]="known" [version]="current.tag" />
+                          </li>
+                        } @else if (check.name === 'changelog' && current.changelog; as entry) {
+                          <li>
+                            <nx-changelog-entry [version]="current.tag" [entry]="entry" />
                           </li>
                         } @else {
                           <li>
@@ -369,8 +385,22 @@ export class NewVersion {
       !this.waitsForCi() &&
       !this.isSpent(),
   );
+  /** The changes are asked for again from their own card. */
+  private readonly waitsForChanges = computed(() => {
+    const { status, notes, checks = [] } = this.version() ?? {};
+    const failing = checks.filter(
+      (check) => check.blocking && !['passed', 'running'].includes(check.status),
+    );
+    return (
+      !this.failure() &&
+      status === 'ready' &&
+      notes === null &&
+      failing.length > 0 &&
+      failing.every(({ name }) => name === 'changelog')
+    );
+  });
   protected readonly repeatable = computed(
-    () => !this.rehearsing() && !this.ready() && !this.waitsForCi(),
+    () => !this.rehearsing() && !this.ready() && !this.waitsForCi() && !this.waitsForChanges(),
   );
   protected readonly working = computed(() => this.rehearsing() || this.creating());
   protected readonly confirmed = computed(
@@ -389,6 +419,10 @@ export class NewVersion {
   protected readonly compareUrl = computed(
     () => `${this.repositoryUrl()}/compare/${this.conflict()?.into}...${this.conflict()?.from}`,
   );
+  protected readonly changesUrl = computed(() => {
+    const { previousTag, target, checkedCommit } = this.version() ?? {};
+    return `${this.repositoryUrl()}/compare/${previousTag ?? target}...${checkedCommit}`;
+  });
   private readonly watch = poll(
     () => this.recheck(),
     () => (this.waitsForCi() ? RECHECK_EVERY : null),

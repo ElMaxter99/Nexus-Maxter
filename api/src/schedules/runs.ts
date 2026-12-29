@@ -188,6 +188,7 @@ async function create(step: Step): Promise<unknown> {
 
   if (isLate(services, run)) return fail(step, run.reason ?? 'missed');
   const pending = version.checks.find(({ blocking, status }) => blocking && status !== 'passed');
+  if (pending?.name === 'changelog') return soon(step, { versionId: null, reason: 'unavailable' });
   if (pending?.status === 'running' || pending?.status === 'unknown') {
     await advanceRehearsal(services, userId, version.id);
     return wait(step, pending.status === 'running' ? 'ciRunning' : 'unavailable');

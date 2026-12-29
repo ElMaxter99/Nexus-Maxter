@@ -2,6 +2,8 @@ import { and, eq, inArray, ne, notInArray } from 'drizzle-orm';
 import { repositoryToken } from '../connections/access';
 import { findProject } from '../db/projects';
 import { awaitedVersions, versions } from '../db/schema';
+import { localDate } from '../domain/calendar';
+import { addToChangelog } from '../domain/changelog';
 import {
   type Level,
   type Merge,
@@ -16,10 +18,10 @@ import { Problem } from '../http/problem';
 import { passedIf, unknownState } from '../operations/checks';
 import { getComponent } from '../operations/components';
 import type { Component, Environment } from '../operations/drivers/driver';
-import { commitChecks, resolveTag } from '../operations/github';
+import { changesBetween, commitChecks, pullRequestTitles, resolveTag } from '../operations/github';
 import { listCommits, readChanges } from '../providers/github';
 import { commitFiles } from '../providers/github-setup';
-import { commitVersion } from '../providers/github-versions';
+import { commitVersion, readChangelog } from '../providers/github-versions';
 import type { Services } from '../services';
 import { hasVersion, type NativeProject, readNativeProjects, withVersion } from './native-projects';
 import { compareTips, createCommit, mergeApart, readCommit, readVersionState } from './repository';
@@ -35,6 +37,7 @@ export const versionToken = (services: Services, { userId, repository }: Compone
     actions: 'read',
     checks: 'read',
     contents: 'write',
+    pull_requests: 'read',
     statuses: 'read',
     workflows: 'write',
   });
@@ -137,11 +140,13 @@ export async function readPending(
   });
   const { latest, prepared, choices } = planNumbers(tags, written ?? null);
   const changes = latest ? await readChanges(token, component.repository, latest, source) : null;
+  const commits = changes?.commits ?? [];
+  const titles = await pullRequestTitles(token, component.repository, commits);
   return {
     latest,
     unchanged: changes !== null && changes.changedFiles === 0,
     prepared,
-    recommended: recommendLevel(changes?.commits ?? []),
+    recommended: recommendLevel(commits, titles),
     choices,
   };
 }
@@ -183,15 +188,30 @@ export async function startRehearsal(
       ? await readNativeProjects(token, repository, { commit: head, directory })
       : [];
   const behind = projects.filter((project) => !hasVersion(project, number));
+  const [notes, ci, changelog] = await Promise.all([
+    changesBetween(token, repository, latest ?? target, head).catch(missing),
+    checkCi(token, repository, head, environments, workflow),
+    settings.changelog
+      ? readChangelog(token, repository, { commit: head, directory }).catch(missing)
+      : null,
+  ]);
+  const entry =
+    notes &&
+    changelog &&
+    addToChangelog(changelog.content, { version: tag, date: localDate(services.now()), notes });
   const checks: VersionCheck[] = [
     { name: 'package', status: prepared ? 'passed' : 'none', blocking: false },
     ...nativeCheck(projects, behind),
+    ...changelogCheck(settings, { isRead: notes !== null && changelog !== null, adds: !!entry }),
     { name: 'tag', status: passedIf(!state.tags.includes(tag)), blocking: true },
-    await checkCi(token, repository, head, environments, workflow),
+    ci,
     checkTagWorkflow(state.workflows, environments, workflow, tag),
   ];
   const message = `chore: Update to v${number}`;
-  const others = behind.map((project) => withVersion(project, number));
+  const others = [
+    ...behind.map((project) => withVersion(project, number)),
+    ...(changelog && entry ? [{ path: changelog.path, content: entry.content }] : []),
+  ];
   let commit = head;
   if (!prepared) {
     commit = await commitVersion(token, repository, {
@@ -241,6 +261,8 @@ export async function startRehearsal(
       heads: state.heads,
       checks,
       merges,
+      notes,
+      changelog: changelog && entry ? { path: changelog.path, text: entry.text } : null,
       status: merges.length > 0 ? 'rehearsing' : 'ready',
       createdAt: now,
       rehearsedAt: merges.length > 0 ? null : now,
@@ -248,6 +270,21 @@ export async function startRehearsal(
     .returning({ id: versions.id });
   if (!version) throw new Problem('notFound');
   return { ...version, choices: prepared ? null : choices };
+}
+
+/** GitHub may fail to tell the changes, and nothing else of the rehearsal depends on them. */
+function missing(error: unknown) {
+  if (error instanceof Problem) return null;
+  throw error;
+}
+
+function changelogCheck(
+  { changelog }: VersionSettings,
+  { isRead, adds }: { isRead: boolean; adds: boolean },
+): VersionCheck[] {
+  if (!changelog) return [];
+  if (!isRead) return [{ name: 'changelog', status: 'unknown', blocking: true }];
+  return [{ name: 'changelog', status: adds ? 'passed' : 'none', blocking: false }];
 }
 
 function nativeCheck(projects: NativeProject[], behind: NativeProject[]): VersionCheck[] {

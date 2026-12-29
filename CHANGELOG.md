@@ -1,5 +1,13 @@
 # Changelog
 
+## [v1.10.1] - 2026-12-29
+### Funciones
+- Proponer los paquetes nuevos de las organizaciones donde ya publica la cuenta (#105)
+### Arreglos
+- Desplegar a su hora la versión creada a mano después de la hora de crear (#106)
+### Cambios
+- Añadir el changelog con todas las versiones (#104)
+
 ## [v1.10.0] - 2026-12-29
 ### Funciones
 - Reconocer cuándo npm rechaza el publicador (#101)

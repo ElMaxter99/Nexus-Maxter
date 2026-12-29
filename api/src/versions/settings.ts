@@ -23,6 +23,7 @@ export const settingsChanges = z.object({
   align: z.array(branch).max(10),
   manifest: z.string().regex(/^([\w@.-]+\/)*package\.json$/),
   workflow: z.union([z.literal(NO_WORKFLOW), z.string().regex(/^[\w.-]+\.ya?ml$/)]),
+  changelog: z.boolean().default(true),
 });
 export type VersionSettings = z.infer<typeof settingsChanges>;
 
@@ -39,8 +40,8 @@ export async function findSettings(
     .from(versionSettings)
     .where(and(eq(versionSettings.userId, userId), eq(versionSettings.componentId, componentId)));
   if (!found) return null;
-  const { source, target, align, manifest, workflow } = found;
-  return { source, target, align, manifest, workflow };
+  const { source, target, align, manifest, workflow, changelog } = found;
+  return { source, target, align, manifest, workflow, changelog };
 }
 
 export async function getVersioned(services: Services, userId: string, componentId: string) {
@@ -93,6 +94,7 @@ export async function describeSettings(services: Services, userId: string, compo
       ),
       manifest: manifests[0] ?? MANIFEST,
       workflow: workflows.find((file) => file === pro) ?? workflows[0] ?? '',
+      changelog: true,
     },
     saved: settings !== null,
     branches,

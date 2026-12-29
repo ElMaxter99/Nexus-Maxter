@@ -27,6 +27,7 @@ import {
   isPending,
 } from '../versions/awaited';
 import { AwaitedCard } from '../versions/awaited-card';
+import { ChangelogEntry } from '../versions/changelog-entry';
 import { ConfirmVersion, databaseText, type VersionChange } from './confirm-version';
 import { DeploymentCard } from './deployment-card';
 import {
@@ -55,6 +56,7 @@ const labels: Record<Increment, string> = {
   imports: [
     AwaitedCard,
     ChecksCard,
+    ChangelogEntry,
     CiStatus,
     ConfirmVersion,
     DeploymentCard,
@@ -103,6 +105,11 @@ const labels: Record<Increment, string> = {
                 <nx-dot [status]="chosen()?.free ? 'passed' : 'failed'" />
                 <span class="lines">{{ version() }} {{ chosen()?.free ? 'libre' : 'ya existe' }}</span>
               </li>
+              @if (chosen()?.changelog; as entry) {
+                <li>
+                  <nx-changelog-entry [version]="version()" [entry]="entry" />
+                </li>
+              }
               <li>
                 <nx-dot [status]="chosen()?.compatible ? 'passed' : 'failed'" />
                 <span class="lines">

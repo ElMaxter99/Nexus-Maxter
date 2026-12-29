@@ -197,6 +197,20 @@
       "when": 1798501051674,
       "tag": "0027_admin_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "6",
+      "when": 1798529647352,
+      "tag": "0028_version_changelog",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1798531844453,
+      "tag": "0029_await_ci",
+      "breakpoints": true
     }
   ]
 }
