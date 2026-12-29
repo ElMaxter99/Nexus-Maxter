@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
 import { type Alert, sendAlert } from '../src/alerts/outbox';
-import { pushDevices, pushKeys } from '../src/db/schema';
+import { openSession } from '../src/auth/sessions';
+import { pushDevices, pushKeys, sessions } from '../src/db/schema';
 import { runScheduledWork } from '../src/scheduled-work';
 import { decodeBase64Url, encodeBase64Url } from '../src/security/encoding';
 import type { Services } from '../src/services';
@@ -276,6 +277,23 @@ describe('devices', () => {
     expect((await ana.post(`/push/devices/${device.id}/refresh`)).status).toBe(204);
     await ana.delete('/auth/session');
     expect(await services.database.select().from(pushDevices)).toEqual([]);
+  });
+
+  it('wait while their session is over', async () => {
+    await subscribe(ana, 'phone');
+    const [device] = await devicesOf(ana);
+    await services.database.update(sessions).set({ expiresAt: clock.now });
+    await sendAlert(services, failure);
+    await runScheduledWork(services);
+    expect(pushes).toEqual([]);
+    expect(await services.database.select().from(pushDevices)).toHaveLength(1);
+
+    const here = { device: 'iPhone, Safari', place: null };
+    const { token } = await openSession(services, 'ana-id', 'active', 'passkey', here);
+    ana.useToken(token);
+    await ana.post(`/push/devices/${device.id}/refresh`);
+    await sendAlert(services, { ...failure, key: 'failure:op-2' });
+    expect(sentTo()).toEqual(['phone']);
   });
 
   it('subscribe again when the key no longer opens', async () => {

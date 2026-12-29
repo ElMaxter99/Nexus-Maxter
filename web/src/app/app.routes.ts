@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { Router, type Routes, type UrlSegment } from '@angular/router';
 import { isProvider } from './connections/providers';
-import { goHome, inStage, signedInFirst, signedOut } from './core/guards';
+import { goHome, inStage, signedInFirst, signedOut, withoutPrefix } from './core/guards';
 import { toProjectHistory } from './projects/to-project-history';
 
 const knownProvider = (_: unknown, [, provider]: UrlSegment[]) => isProvider(provider?.path ?? '');
@@ -149,6 +149,23 @@ export const routes: Routes = [
         ],
       },
       {
+        path: 'settings/alerts/telegram/connect',
+        title: 'Conectar Telegram',
+        canActivate: [inStage('active', 'superadmin')],
+        loadComponent: () =>
+          import('./telegram/connect-telegram').then((file) => file.ConnectTelegram),
+      },
+      {
+        path: 'superadmin',
+        children: [
+          {
+            path: '**',
+            canActivate: [inStage('active', 'superadmin'), withoutPrefix('/superadmin')],
+            children: [],
+          },
+        ],
+      },
+      {
         path: 'settings',
         canActivate: [inStage('active')],
         loadComponent: () => import('./settings/settings').then((file) => file.Settings),
@@ -174,14 +191,19 @@ export const routes: Routes = [
           {
             path: 'alerts',
             title: 'Avisos',
-            canActivate: [inStage('active', 'user')],
             loadComponent: () => import('./settings/alerts-group').then((file) => file.AlertsGroup),
           },
           {
             path: 'alerts/app',
             title: 'Avisos en la app',
-            canActivate: [inStage('active', 'user')],
             loadComponent: () => import('./settings/app-devices').then((file) => file.AppDevices),
+          },
+          {
+            path: 'alerts/telegram',
+            title: 'Telegram',
+            canActivate: [inStage('active', 'superadmin')],
+            loadComponent: () =>
+              import('./settings/telegram-channel').then((file) => file.TelegramChannel),
           },
           {
             path: 'app',

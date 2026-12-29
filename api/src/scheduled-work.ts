@@ -2,6 +2,7 @@ import { deliverAlerts } from './alerts/outbox';
 import { purgeActivity } from './audit/activity';
 import { purgeMails } from './audit/mails';
 import { checkOldestConnection } from './connections/check';
+import { checkOldestIntegration } from './integrations/health';
 import { purgeNexusRuns } from './nexus/history';
 import { runNexusSchedules } from './nexus/schedule-runs';
 import { refreshRunning } from './operations/operations';
@@ -20,6 +21,7 @@ const tasks = {
   alerts: deliverAlerts,
   components: refreshOldest,
   connections: checkOldestConnection,
+  integrations: checkOldestIntegration,
   audit: purgeAudit,
 };
 

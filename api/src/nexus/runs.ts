@@ -46,6 +46,19 @@ const phases = {
   verify: ['Comprobar que responde'],
 } as const;
 
+export const phaseNames: Record<Phase['name'], string> = {
+  check: 'Comprobar',
+  prepare: 'Preparar',
+  database: 'Base de datos',
+  publish: 'Publicar',
+  verify: 'Comprobar que responde',
+};
+
+export const failedPhase = (phases: Phase[]) => {
+  const failed = phases.find(({ status }) => status === 'failed');
+  return failed ? phaseNames[failed.name] : 'Desplegar';
+};
+
 export type Phase = { name: keyof typeof phases; status: StageStatus };
 
 export async function listDeployments({ token, repository }: Access, limit = 50) {

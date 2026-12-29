@@ -1,12 +1,13 @@
 import { and, asc, eq, lte } from 'drizzle-orm';
 import { abandonMail } from '../audit/mails';
+import type { User } from '../auth/users';
 import { alertChannels, alerts, users } from '../db/schema';
 import { Problem } from '../http/problem';
 import { readIntegration } from '../integrations/settings';
 import { type AlertContent, alertMessage } from '../mail/messages';
 import { sendMail } from '../mail/settings';
 import { sendMessage } from '../providers/telegram';
-import { listDevices, readPushPreferences } from '../push/devices';
+import { listOpenDevices, readPushPreferences } from '../push/devices';
 import { pushText } from '../push/message';
 import { pushToDevices } from '../push/send';
 import type { Services } from '../services';
@@ -19,6 +20,7 @@ import {
   wantsProject,
 } from '../telegram/accounts';
 import { telegramMessage } from '../telegram/message';
+import { adminTopicOf, readAdminPreferences } from './admin-preferences';
 import { type Preferences, readPreferences } from './preferences';
 
 /** Without a project it concerns the whole account. */
@@ -59,13 +61,42 @@ export async function queueAlert(services: Services, alert: Alert): Promise<Stor
     .returning();
 }
 
-async function channelsFor(services: Services, { userId, projectId, content }: Alert) {
+async function channelsFor(services: Services, alert: Alert) {
+  const [user] = await services.database
+    .select({ role: users.role })
+    .from(users)
+    .where(eq(users.id, alert.userId));
+  return user?.role === 'superadmin'
+    ? adminChannelsFor(services, alert)
+    : userChannelsFor(services, alert);
+}
+
+async function adminChannelsFor(services: Services, { userId, content }: Alert) {
+  const topic = adminTopicOf(content);
+  const [chosen, telegram, devices] = await Promise.all([
+    readAdminPreferences(services, userId),
+    findAccount(services, userId),
+    listOpenDevices(services, userId),
+  ]);
+  const works: Record<Channel, boolean> = {
+    mail: true,
+    telegram: !!telegram && isReachable(telegram),
+    push: devices.length > 0,
+  };
+  const broken = content.kind === 'integration' ? content.provider : undefined;
+  return alertChannels.filter(
+    (channel) => works[channel] && chosen[channel][topic] && channel !== broken,
+  );
+}
+
+async function userChannelsFor(services: Services, { userId, projectId, content }: Alert) {
   const preference = preferenceFor(content);
+  if (!preference) return [];
   const [mail, telegram, push, devices] = await Promise.all([
     readPreferences(services, userId),
     findAccount(services, userId),
     readPushPreferences(services, userId),
-    listDevices(services, userId),
+    listOpenDevices(services, userId),
   ]);
   const always = content.kind === 'success' && content.automatic;
   const channels: Channel[] = always || mail[preference] ? ['mail'] : [];
@@ -79,6 +110,14 @@ async function channelsFor(services: Services, { userId, projectId, content }: A
   }
   if (devices.length > 0 && (always || push[preference])) channels.push('push');
   return channels;
+}
+
+export async function hasOtherChannel(services: Services, userId: string) {
+  const [telegram, devices] = await Promise.all([
+    findAccount(services, userId),
+    listOpenDevices(services, userId),
+  ]);
+  return (!!telegram && isReachable(telegram)) || devices.length > 0;
 }
 
 const isReachable = ({ enabled, lostAccessAt }: TelegramAccount) => enabled && !lostAccessAt;
@@ -100,8 +139,9 @@ export async function skipAlert({ database, now }: Services, userId: string, key
     .onConflictDoNothing();
 }
 
-function preferenceFor(content: AlertContent): keyof Preferences {
+function preferenceFor(content: AlertContent): keyof Preferences | undefined {
   if (content.kind === 'connection') return 'connections';
+  if (!('environment' in content)) return undefined;
   const { kind, environment } = content;
   if (kind === 'approval' || kind === 'review') return 'approvalPending';
   if (kind === 'success') return 'success';
@@ -171,11 +211,11 @@ export async function sendTelegramTest(services: Services, userId: string) {
   if (account && isReachable(account)) await writeTo(services, account, '<b>Aviso de prueba</b>');
 }
 
-export const sendPushTest = (services: Services, userId: string) =>
-  pushToDevices(services, userId, {
+export const sendPushTest = (services: Services, { id, role }: Pick<User, 'id' | 'role'>) =>
+  pushToDevices(services, id, {
     title: 'Aviso de prueba',
     body: 'Nexus',
-    path: '/settings/alerts',
+    path: `${role === 'superadmin' ? '/superadmin' : ''}/settings/alerts`,
     tag: 'test',
   });
 
@@ -192,26 +232,38 @@ async function writeTo(
   } catch (error) {
     if (!(error instanceof Problem && error.details.reason === 'permissions')) throw error;
     for (const lost of await markLost(services, chatId))
-      await sendAlert(services, lostTelegram(lost));
+      await sendAlert(services, await lostTelegram(services, lost));
     return;
   }
   await updateAccount(services, userId, { lastAlertAt: services.now() });
 }
 
 /** Goes out only by mail, because Telegram is what has just been lost. */
-export const lostTelegram = ({ userId, name, lostAccessAt }: LostAccount): Alert => ({
-  userId,
-  key: `connection:telegram:lostAccess:${lostAccessAt.getTime()}`,
-  content: {
-    kind: 'connection',
-    event: 'lostAccess',
-    provider: 'telegram',
-    account: name,
-    uses: [],
-    at: lostAccessAt.toISOString(),
-    path: '/connections/telegram/connect',
-  },
-});
+export async function lostTelegram(
+  { database }: Services,
+  { userId, name, lostAccessAt }: LostAccount,
+): Promise<Alert> {
+  const [user] = await database
+    .select({ role: users.role })
+    .from(users)
+    .where(eq(users.id, userId));
+  return {
+    userId,
+    key: `connection:telegram:lostAccess:${lostAccessAt.getTime()}`,
+    content: {
+      kind: 'connection',
+      event: 'lostAccess',
+      provider: 'telegram',
+      account: name,
+      uses: [],
+      at: lostAccessAt.toISOString(),
+      path:
+        user?.role === 'superadmin'
+          ? '/superadmin/settings/alerts/telegram/connect'
+          : '/connections/telegram/connect',
+    },
+  };
+}
 
 async function claim(services: Services, alert: StoredAlert) {
   if (!alert.attemptAt) return undefined;

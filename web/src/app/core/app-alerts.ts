@@ -32,9 +32,7 @@ export class AppAlerts {
     );
     const username = computed(() => {
       const session = this.session.current();
-      return session?.stage === 'active' && session.user.role === 'user'
-        ? session.user.username
-        : undefined;
+      return session?.stage === 'active' ? session.user.username : undefined;
     });
     effect(() => {
       const device = this.device();

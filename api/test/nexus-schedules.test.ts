@@ -924,3 +924,36 @@ describe('the history of Nexus', () => {
     expect(await services.database.select().from(nexusRuns)).toMatchObject([{ id: run.id }]);
   });
 });
+
+describe('a version deployed by hand', () => {
+  const launch = async () => {
+    releases.unshift({ version: 'v1.5.0', prerelease: true });
+    answer();
+    const { status } = await admin.post('/admin/nexus/deployments', { version: 'v1.5.0' });
+    expect(status).toBe(202);
+    expect(await runNexusSchedules(services)).toBe(false);
+  };
+  const later = (minutes: number) => {
+    clock.now = new Date(clock.now.getTime() + minutes * 60_000);
+    return runNexusSchedules(services);
+  };
+
+  it('tells that it failed although nobody was looking', async () => {
+    await launch();
+    steps = [{ name: 'Publicar: Worker', status: 'completed', conclusion: 'failure' }];
+    await endDeployment('failure');
+    expect(await later(2)).toBe(true);
+    expect(await later(2)).toBe(false);
+    expect(outbox.map(({ subject }) => subject)).toEqual(['PRO · Ha fallado Nexus']);
+    expect(outbox[0]?.text).toContain('Etapa: Publicar');
+    expect(outbox[0]?.text).toContain('/nexus/deployments/2');
+  });
+
+  it('tells that it is installed', async () => {
+    await launch();
+    await endDeployment('success');
+    await later(2);
+    expect(outbox.map(({ subject }) => subject)).toEqual(['PRO · v1.5.0 de Nexus está en PRO']);
+    expect(outbox[0]?.text).toContain('Antes: v1.4.0');
+  });
+});

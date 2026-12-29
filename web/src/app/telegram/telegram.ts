@@ -1,7 +1,8 @@
-export type AlertPreferences = Record<
-  'proFailure' | 'preFailure' | 'approvalPending' | 'connections' | 'success',
-  boolean
->;
+type UserAlert = 'proFailure' | 'preFailure' | 'approvalPending' | 'connections' | 'success';
+type AdminAlert = 'failure' | 'approval' | 'installed' | 'access' | 'signIn' | 'blocked';
+
+/** Each role chooses only between its own. */
+export type AlertPreferences = Partial<Record<UserAlert | AdminAlert, boolean>>;
 
 export type TelegramAccount = {
   name: string;

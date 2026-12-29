@@ -5,7 +5,7 @@ export type GroupId = 'account' | 'security' | 'alerts' | 'app' | 'connections';
 export const groups: { id: GroupId; label: string; icon: IconName; forUsers?: boolean }[] = [
   { id: 'account', label: 'Cuenta', icon: 'user' },
   { id: 'security', label: 'Seguridad', icon: 'shield' },
-  { id: 'alerts', label: 'Avisos', icon: 'bell', forUsers: true },
+  { id: 'alerts', label: 'Avisos', icon: 'bell' },
   { id: 'app', label: 'App', icon: 'laptop' },
   { id: 'connections', label: 'Conexiones', icon: 'external', forUsers: true },
 ];

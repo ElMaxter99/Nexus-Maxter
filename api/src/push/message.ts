@@ -1,8 +1,18 @@
 import { type AlertContent, alertMessage } from '../mail/messages';
 import type { Services } from '../services';
 
-const SHOWN_ROWS = ['Versión', 'Etapa', 'Motivo', 'Cuenta'];
-const NAMED_ROWS = ['Ahora', 'Antes'];
+const plain = (value: string) => value;
+const shownRows: Record<string, (value: string) => string> = {
+  Versión: plain,
+  Etapa: plain,
+  Servicio: plain,
+  Motivo: plain,
+  Cuenta: plain,
+  Intentos: (value) => value.replace(' ', ' intentos '),
+  Dispositivo: plain,
+  Ahora: (value) => `Ahora ${value}`,
+  Antes: (value) => `Antes ${value}`,
+};
 const LABELS = { pre: 'PRE', pro: 'PRO', npm: 'npm' };
 
 export type PushText = { title: string; body: string; path: string; tag: string };
@@ -10,8 +20,8 @@ export type PushText = { title: string; body: string; path: string; tag: string 
 export function pushText(content: AlertContent, tag: string, { origin, now }: Services): PushText {
   const { preview } = alertMessage(content, { origin, now: now() });
   const details = (preview.rows ?? []).flatMap(({ label, value }) => {
-    if (SHOWN_ROWS.includes(label)) return [value];
-    return NAMED_ROWS.includes(label) ? [`${label} ${value}`] : [];
+    if (label === 'Lugar') return content.kind === 'signIn' ? [value] : [];
+    return shownRows[label]?.(value) ?? [];
   });
   return {
     title: preview.title,

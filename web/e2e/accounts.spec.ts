@@ -153,6 +153,11 @@ test('opens a link of the other account', async ({ nexus, page }) => {
   await page.getByRole('button', { name: `Abrir con ${user.name}` }).click();
   await expect(page).toHaveURL(/\/schedules$/);
   await expect(toast(page, `Estás en ${user.name}`)).toBeVisible();
+
+  await page.goto('/superadmin/settings/alerts');
+  await page.getByRole('button', { name: `Abrir con ${admin.name}` }).click();
+  await expect(page).toHaveURL(/\/settings\/alerts$/);
+  await expect(page.getByText('Entradas bloqueadas', { exact: true })).toBeVisible();
 });
 
 test('changes from the list in the account page', async ({ nexus, page }) => {

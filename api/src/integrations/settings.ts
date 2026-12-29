@@ -120,6 +120,8 @@ export async function storeIntegration(
       contextOf(provider),
     ),
     updatedAt: services.now(),
+    checkedAt: null,
+    lostAccessAt: null,
   };
   await services.database
     .insert(integrations)

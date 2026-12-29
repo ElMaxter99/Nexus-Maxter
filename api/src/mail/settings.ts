@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { recordMail } from '../audit/mails';
 import { type MailReason, type mailKinds, mailReasons, mailSettings } from '../db/schema';
 import { Problem } from '../http/problem';
+import { noteMailAccepted, noteMailRejected } from '../integrations/health';
 import type { Services } from '../services';
 import type { AlertContent, Message } from './messages';
 import { sendByResend } from './resend';
@@ -62,6 +63,7 @@ export async function saveMailSettings(services: Services, request: MailRequest)
     sender: settings.sender,
     encryptedConfiguration: await services.cipher.encrypt(JSON.stringify(settings), context),
     updatedAt: services.now(),
+    lostAccessAt: null,
   };
   await services.database
     .insert(mailSettings)
@@ -76,7 +78,13 @@ export async function sendMail(
 ) {
   const settings = await readMailSettings(services);
   if (!settings && !delivery.alert) throw new Problem('mailNotConfigured');
-  await deliver(services, settings, delivery, await createMessage());
+  try {
+    await deliver(services, settings, delivery, await createMessage());
+  } catch (error) {
+    await noteMailRejected(services, error).catch(console.error);
+    throw error;
+  }
+  await noteMailAccepted(services).catch(console.error);
 }
 
 export async function sendTest(

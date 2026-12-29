@@ -1,7 +1,14 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase } from '#test-database';
-import { passkeyChallenges, passkeys, passwords, users } from '../src/db/schema';
+import {
+  passkeyChallenges,
+  passkeys,
+  passwords,
+  pushDevices,
+  sessions,
+  users,
+} from '../src/db/schema';
 import type { Services } from '../src/services';
 import { SoftwarePasskey } from './software-passkey';
 import { Browser, createTestServices, PASSWORD, signIn } from './support';
@@ -121,6 +128,22 @@ describe('entering with a passkey', () => {
     });
     const [stored] = await services.database.select().from(passkeys);
     expect(stored?.lastUsedAt).toEqual(clock.now);
+  });
+
+  it('hands the alerts of the device over to the session that replaces the open one', async () => {
+    await register();
+    const phone = { userId: 'ana-id', id: 'phone', name: 'iPhone', endpoint: '', p256dh: '' };
+    const [open] = await services.database.select().from(sessions);
+    await services.database
+      .insert(pushDevices)
+      .values({ ...phone, auth: '', sessionId: open?.id ?? '', createdAt: clock.now });
+
+    await owner.post('/auth/passkey/login', await device.sign(await challengeFor(owner)));
+    const [replaced, ...others] = await services.database.select().from(sessions);
+    expect(others).toEqual([]);
+    expect(replaced?.id).not.toBe(open?.id);
+    const [moved] = await services.database.select().from(pushDevices);
+    expect(moved?.sessionId).toBe(replaced?.id);
   });
 
   it('finishes the setup when the account is incomplete', async () => {

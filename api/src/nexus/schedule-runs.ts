@@ -1,18 +1,18 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, ne, or } from 'drizzle-orm';
-import { sendAlert } from '../alerts/outbox';
-import { nexusRuns, nexusSchedules, users } from '../db/schema';
+import { nexusRuns, nexusSchedules } from '../db/schema';
 import { nextRun } from '../domain/calendar';
 import { isNewer, isReversible } from '../domain/nexus-versions';
 import type { RunReason } from '../domain/rules';
 import { Problem } from '../http/problem';
-import type { AlertContent } from '../mail/messages';
 import { GRACE_MINUTES } from '../schedules/schedules';
 import type { Services } from '../services';
 import { isOfficial, requireAccess } from './access';
+import { type NexusAlert, tellAboutNexus } from './alerts';
 import { chooseVersion, hasChanges, prepareVersion, releaseVersion } from './creation';
+import { followOldestLaunch } from './launches';
 import { listReleases } from './releases';
 import { getNexusRules, plannedFor } from './rules';
-import { launchDeployment, listDeployments, type Phase, readDeployment } from './runs';
+import { failedPhase, launchDeployment, listDeployments, readDeployment } from './runs';
 import { momentsOf, type NexusRun, type NexusSchedule } from './schedules';
 
 const MINUTE = 60_000;
@@ -45,6 +45,7 @@ export async function runNexusSchedules(services: Services): Promise<boolean> {
     await advance(services, due.schedule, due.run);
     return true;
   }
+  if (await followOldestLaunch(services)) return true;
   const [schedule] = await database
     .select()
     .from(nexusSchedules)
@@ -269,14 +270,6 @@ async function deploy(step: Step) {
 const deploying = (step: Step, deploymentId: string) =>
   later(step, { ...named(step), status: 'deploying', deploymentId, reason: null });
 
-const phaseNames: Record<Phase['name'], string> = {
-  check: 'Comprobar',
-  prepare: 'Preparar',
-  database: 'Base de datos',
-  publish: 'Publicar',
-  verify: 'Comprobar que responde',
-};
-
 /** The version just deployed is the one that finds out how it went. */
 async function follow(step: Step) {
   const { services, run } = step;
@@ -300,11 +293,10 @@ async function follow(step: Step) {
     return saved;
   }
   const saved = await finish(step, { status: 'failed', deployedAt, returned, reason });
-  const failed = phases.find((phase) => phase.status === 'failed');
   if (saved) {
     await alert(step, 'failed', {
       kind: 'failure',
-      stage: failed ? phaseNames[failed.name] : 'Desplegar',
+      stage: failedPhase(phases),
       activeVersion: services.release.version,
       log: [],
       at: deployedAt.toISOString(),
@@ -346,36 +338,13 @@ async function fail(step: Step, reason: RunReason) {
   );
 }
 
-type NexusAlert = AlertContent extends infer Content
-  ? Content extends { kind: 'connection' }
-    ? never
-    : Omit<Content, 'component' | 'environment' | 'version' | 'at' | 'path'> & {
-        at?: string;
-        path?: `/${string}`;
-      }
-  : never;
-
-/** Nexus has no owner, so it tells whoever runs it. */
-async function alert({ services, run }: Step, name: string, content: NexusAlert) {
-  const admins = await services.database
-    .select({ id: users.id })
-    .from(users)
-    .where(and(eq(users.role, 'superadmin'), eq(users.status, 'active')));
-  for (const { id: userId } of admins) {
-    await sendAlert(services, {
-      userId,
-      key: `nexus:${run.id}:${run.startedAt.getTime()}:${name}`,
-      content: {
-        component: 'Nexus',
-        environment: 'pro',
-        version: run.version ?? '',
-        at: (run.status === 'creating' ? run.plannedAt : run.startedAt).toISOString(),
-        path: run.scheduleId ? `/nexus/schedules/${run.scheduleId}` : '/nexus',
-        ...content,
-      },
-    }).catch(console.error);
-  }
-}
+const alert = ({ services, run }: Step, name: string, content: NexusAlert) =>
+  tellAboutNexus(services, `${run.id}:${run.startedAt.getTime()}:${name}`, {
+    version: run.version ?? '',
+    at: (run.status === 'creating' ? run.plannedAt : run.startedAt).toISOString(),
+    path: run.scheduleId ? `/nexus/schedules/${run.scheduleId}` : '/nexus',
+    ...content,
+  });
 
 /** What it was waiting for says more than having waited too long. */
 const awaited = ({ reason }: NexusRun): RunReason =>

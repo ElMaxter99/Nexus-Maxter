@@ -27,13 +27,14 @@ export async function openSession(
   stage: Stage,
   firstFactor: FirstFactor,
   { device, place }: Device,
-): Promise<{ token: string; expiresAt: Date }> {
+): Promise<{ id: string; token: string; expiresAt: Date }> {
+  const id = crypto.randomUUID();
   const token = randomToken();
   const createdAt = now();
   const expiresAt = new Date(createdAt.getTime() + DURATION[stage]);
   await database.insert(sessions).values({
     tokenHash: await hasher.hash('session', token),
-    id: crypto.randomUUID(),
+    id,
     userId,
     stage,
     firstFactor,
@@ -50,7 +51,7 @@ export async function openSession(
       .set({ status: 'active', lastAccessAt: createdAt })
       .where(and(eq(users.id, userId), ne(users.status, 'disabled')));
   }
-  return { token, expiresAt };
+  return { id, token, expiresAt };
 }
 
 export async function findSession(
@@ -128,7 +129,7 @@ export async function closeSession(services: Services, userId: string, id: strin
   return endSession(services, userId, id);
 }
 
-/** Its device keeps getting alerts, as when the same account signs in on it again. */
+/** Keeps its devices, for the session that replaces it. */
 export async function endSession({ database }: Services, userId: string, id: string) {
   const closed = await database
     .delete(sessions)

@@ -50,3 +50,9 @@ export function inStage(stage: Stage, role?: Role): CanActivateFn {
       : router.parseUrl(homeOf(session));
   };
 }
+
+/** Both roles have the same pages, so the alerts of one say in the address whose they are. */
+export const withoutPrefix =
+  (prefix: string): CanActivateFn =>
+  (_, { url }) =>
+    inject(Router).parseUrl(url.slice(prefix.length));

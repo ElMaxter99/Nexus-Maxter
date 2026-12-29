@@ -11,6 +11,7 @@ import { cancelCi, describeCi, retryCi, retryCiJob, usualDurations } from './ci'
 import { createVersion, prepareVersion, versionRequest } from './creation';
 import { activityId, deployVersion, followDeployment, launchVersion } from './deployments';
 import { describeNexusHistory, describeNexusVersion } from './history';
+import { nextLook } from './launches';
 import { getNexusRules, nexusRulesRequest, saveNexusRules } from './rules';
 import { nexusScheduleRoutes } from './schedule-routes';
 import { describeNexus, findNewVersion } from './status';
@@ -27,6 +28,7 @@ export function nexusRoutes(services: Services) {
       kind: 'deploy',
       version,
       deploymentId: id,
+      followAt: nextLook(services),
     });
     await recordAction(services, context, {
       action: 'nexus',
