@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.11.0] - 2026-12-29
+### Cambios
+- Fijar las acciones por commit y explicar cómo proteger master (#110)
+
 ## [v1.10.1] - 2026-12-29
 ### Funciones
 - Proponer los paquetes nuevos de las organizaciones donde ya publica la cuenta (#105)
