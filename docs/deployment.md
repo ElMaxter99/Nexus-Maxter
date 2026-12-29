@@ -85,6 +85,18 @@ Solo en el repositorio oficial, en *Nexus → Crear versión*:
 
 En *Settings → General → Releases*, activa las versiones inmutables para que nadie pueda mover un tag ya publicado.
 
+### Proteger `master`
+
+Solo en el repositorio oficial. En *Settings → Rules → Rulesets*, con una regla para la rama por defecto:
+
+1. En *Bypass list*, añade la GitHub App de Nexus con *Always allow*. Sin ella, *Crear versión* deja de funcionar, porque Nexus escribe el número y el changelog directamente en `master`.
+2. En *Target branches*, elige *Include default branch*.
+3. Marca *Restrict deletions*, *Block force pushes* y *Require a pull request before merging*, con cero aprobaciones si trabajas solo.
+4. Marca *Require status checks to pass* y añade `api`, `Web 1` a `Web 4` y `Safari 1` a `Safari 3`. Si cambia el reparto de la CI, cambia también esta lista.
+5. Pon *Enforcement status* en *Active* y guarda.
+
+Después, crea una versión para comprobarlo. Si GitHub la rechaza, Nexus no deja nada a medias: revisa el paso 1.
+
 ## Probar el correo
 
 Como superadmin, en *Correo*:

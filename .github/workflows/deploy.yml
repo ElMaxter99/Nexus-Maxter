@@ -82,13 +82,13 @@ jobs:
           echo "::error::La CI sigue en marcha después de $((CI_LONGEST_WAIT / 60)) minutos. Cuando termine, lanza de nuevo Desplegar Nexus: $url"
           exit 1
       - name: Preparar Nexus · Descargar
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.version && env.OFFICIAL_REPOSITORY || github.repository }}
           ref: ${{ inputs.version && format('refs/tags/{0}', inputs.version) || github.sha }}
           persist-credentials: false
       - name: Preparar Nexus · Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
