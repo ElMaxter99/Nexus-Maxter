@@ -59,10 +59,25 @@ El resto se lleva también desde *Integraciones → Telegram*: foto, nombre y de
 
 ## Publicar en npm
 
-Nexus no guarda claves de npm: lanza `publish.yml` en GitHub Actions y npm reconoce ese workflow como [publicador de confianza](https://docs.npmjs.com/trusted-publishers). Hace falta una vez por librería:
+Nexus no guarda claves de npm: lanza `publish.yml` en GitHub Actions y npm reconoce ese workflow como [publicador de confianza](https://docs.npmjs.com/trusted-publishers). No le afecta que npm retire los tokens que publican sin segundo factor, [previsto para el 28 de febrero de 2027](https://github.blog/changelog/2026-12-14-npm-ending-bypass-2fa-direct-publishing-feb-28-2027-whats-next-ga/).
+
+### La primera versión de un paquete nuevo
+
+npm solo admite un publicador en un paquete que ya existe. La primera versión se publica a mano, desde la carpeta de la librería:
+
+```bash
+npm login
+npm publish --access public
+```
+
+`npm login` abre el navegador para iniciar sesión, y al publicar npm pide ahí el segundo factor. Después la librería ya se puede añadir en Nexus.
+
+### Preparar una librería
+
+Hace falta una vez por librería:
 
 1. Fusionar la PR de workflows que abre Nexus. `repository` en `package.json` tiene que apuntar al repositorio.
-2. En npm, *Packages → la librería → Settings → Trusted publishing → GitHub Actions*, con la organización, el repositorio y `publish.yml`, sin entorno. La acción permitida es `npm stage publish`, o `npm publish` si la plantilla publica sin aprobación.
+2. En npm, *Packages → la librería → Settings → Trusted publishing → GitHub Actions*, con la organización, el repositorio y `publish.yml`, sin entorno. `npm stage publish` está siempre permitido; hay que marcar también `npm publish` si la plantilla publica sin aprobación.
 3. Publicar en los dos días siguientes: npm caduca un publicador que no se ha usado.
 
 La cuenta de npm necesita segundo factor. También se puede hacer desde la terminal, con npm 11.15 o posterior:
@@ -70,5 +85,9 @@ La cuenta de npm necesita segundo factor. También se puede hacer desde la termi
 ```bash
 npm trust github @cuenta/libreria --repo cuenta/libreria --file publish.yml --allow-stage-publish
 ```
+
+Si npm rechaza un publicador bien configurado, puede que haya caducado: hay que borrarlo y crearlo de nuevo. También hay [un fallo abierto en npm](https://github.com/npm/cli/issues/9969) con repositorios de GitHub creados o renombrados después del 15 de julio de 2026. No afecta a todos. Mientras tanto, esa versión se puede publicar a mano, igual que la primera.
+
+### Qué pasa al publicar
 
 Al publicar, Nexus crea la etiqueta `v1.0.7` si falta, lanza el workflow con ella y espera hasta 30 días a que la versión aparezca en npm. Con `npm stage publish` hay que aprobarla allí, en *Staged Packages*. npm no avisa de un rechazo, así que en ese caso hay que cancelar la publicación en Nexus.

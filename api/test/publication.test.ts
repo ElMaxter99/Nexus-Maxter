@@ -393,6 +393,20 @@ describe('a publication', () => {
     expect(calls.some(({ url }) => url.endsWith('/cancel'))).toBe(false);
   });
 
+  it.each([
+    ['refuses the publisher', '- OIDC permission denied for this action.', 'publisher'],
+    ['has the version already', '- You cannot publish over the previous versions.', null],
+  ])('tells a rejected publisher from other refusals when npm %s', async (_, reason, failure) => {
+    const { body } = await publish();
+    Object.assign(replies, {
+      [`GET ${REPO}/actions/runs/90`]: run({ conclusion: 'failure' }),
+      [`GET ${REPO}/actions/runs/90/jobs`]: publishJob('failure'),
+      [`GET ${LOG}`]: () =>
+        new Response(`npm error code E403\nnpm error 403 403 Forbidden - PUT ${PACKAGE} ${reason}`),
+    });
+    expect(await follow(body.operationId)).toMatchObject({ status: 'failed', failure });
+  });
+
   it('says that npm does not know the publisher and repeats only what failed', async () => {
     const { body } = await publish();
     replies[`GET ${REPO}/actions/runs/90`] = run({ conclusion: 'failure' });

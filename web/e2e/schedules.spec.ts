@@ -158,8 +158,9 @@ test('waits for the next hour that the rules allow', async ({ nexus, page }) => 
   await dialog.getByRole('button', { name: 'Programar' }).click();
   await expect(schedule(page)).toBeVisible();
 
-  const opening = new Date(Date.now() + 86_400_000);
-  opening.setUTCHours(7, 0, 0, 0);
+  const today = new Intl.DateTimeFormat('sv', { timeZone: 'Europe/Madrid' }).format();
+  const opening = new Date(`${today}T07:00:00Z`);
+  opening.setUTCDate(opening.getUTCDate() + 1);
   await change(page, {
     blockedBy: ['hours'],
     nextRunAt: new Date(Date.now() - 60_000),
