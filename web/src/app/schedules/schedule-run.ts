@@ -23,7 +23,14 @@ import { capitalize, dayName, fullDay, localDay, type Schedule } from './schedul
 
 type Busy = 'deploy' | 'skip' | 'repeat' | 'retry' | 'release';
 
-const onlyWhileCurrent: RunState[] = ['waiting', 'approval', 'review', 'failed', 'retired'];
+const onlyWhileCurrent: RunState[] = [
+  'waiting',
+  'looking',
+  'approval',
+  'review',
+  'failed',
+  'retired',
+];
 
 /** One time that a schedule creates a version, with what can still be done about it. */
 @Component({
@@ -71,6 +78,13 @@ const onlyWhileCurrent: RunState[] = ['waiting', 'approval', 'review', 'failed',
               <nx-icon [name]="busy() === 'deploy' ? 'spinner' : 'rocket'" [size]="18" />
               Desplegar ahora
             </button>
+            <button nxNeedsConnection class="button" type="button" [disabled]="busy()" (click)="decide('skip')">
+              No desplegar
+            </button>
+          </div>
+        }
+        @case ('looking') {
+          <div class="run-actions">
             <button nxNeedsConnection class="button" type="button" [disabled]="busy()" (click)="decide('skip')">
               No desplegar
             </button>

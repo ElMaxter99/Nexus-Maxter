@@ -274,6 +274,7 @@ describe('the schedules of Nexus', () => {
     changes = [];
     const id = await program();
     await runFrom(EIGHT, 5);
+    await runFrom('2026-12-28T08:00:00Z');
     expect((await read(id)).run).toMatchObject({ state: 'unchanged' });
     expect(releases).toHaveLength(1);
     expect(outbox).toEqual([]);
@@ -322,7 +323,7 @@ describe('the schedules of Nexus', () => {
       answer();
       const id = await program(daily);
       await runFrom(SIX, 3);
-      expect((await read(id)).run).toMatchObject({ state: 'unchanged' });
+      expect((await read(id)).run).toMatchObject({ state: 'looking', unfinished: true });
       releases.unshift({ version: 'v1.4.1', prerelease: true });
       answer();
       await runFrom('2026-12-28T06:55:00Z', 3);
@@ -332,6 +333,36 @@ describe('the schedules of Nexus', () => {
       await endDeployment('success');
       await runFrom('2026-12-28T07:06:00Z');
       expect((await read(id)).run).toMatchObject({ state: 'deployed', version: 'v1.4.1' });
+    });
+
+    it('stay in the list until then, and can be called off', async () => {
+      changes = [];
+      releases.shift();
+      answer();
+      const id = await program({ ...daily, repeat: 'once' });
+      await runFrom(SIX, 3);
+      await signInAgain();
+      const list = async () => (await admin.get('/admin/nexus/schedules')).body;
+      expect(await list()).toMatchObject([{ status: 'done', run: { state: 'looking' } }]);
+      expect((await decide(id, 'deploy')).status).toBe(409);
+      expect((await decide(id, 'skip')).status).toBe(200);
+      expect(await list()).toEqual([]);
+      releases.unshift({ version: 'v1.4.1', prerelease: true });
+      answer();
+      await runFrom(EIGHT, 3);
+      expect(deployments).toHaveLength(1);
+    });
+
+    it('leave the list when there is still nothing', async () => {
+      changes = [];
+      releases.shift();
+      answer();
+      const id = await program({ ...daily, repeat: 'once' });
+      await runFrom(SIX, 3);
+      await runFrom(EIGHT, 3);
+      await signInAgain();
+      expect((await admin.get('/admin/nexus/schedules')).body).toEqual([]);
+      expect((await read(id)).run).toMatchObject({ state: 'unchanged', unfinished: false });
     });
 
     it.each([
@@ -371,12 +402,14 @@ describe('the schedules of Nexus', () => {
       await runFrom(SIX);
       expect((await decide(id, 'skip')).status).toBe(200);
       await runFrom('2026-12-29T05:00:00Z');
+      await runFrom('2026-12-29T07:00:00Z');
       expect((await read(id)).run).toMatchObject({ state: 'unchanged' });
 
       releases.unshift({ version: 'v1.4.2', prerelease: true });
       deployments.unshift({ id: 2, version: 'v1.4.2', conclusion: 'failure', at: EIGHT });
       answer();
       await runFrom('2026-12-30T05:00:00Z');
+      await runFrom('2026-12-30T07:00:00Z');
       expect((await read(id)).run).toMatchObject({ state: 'unchanged' });
     });
   });
@@ -716,7 +749,7 @@ describe('the rules of Nexus', () => {
     await runFrom('2027-01-03T17:00:00Z');
     expect(await read(id)).toMatchObject({
       run: { state: 'waiting', version: 'v1.5.1' },
-      runs: [{ state: 'unchanged' }, { state: 'replaced', version: 'v1.5.0' }],
+      runs: [{ state: 'looking' }, { state: 'replaced', version: 'v1.5.0' }],
     });
     const { run } = await read(id);
     expect((await admin.get(`/admin/nexus/schedules/runs/${run.id}`)).body.current).toBe(true);

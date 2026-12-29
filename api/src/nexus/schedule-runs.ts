@@ -13,7 +13,7 @@ import { followOldestLaunch } from './launches';
 import { listReleases } from './releases';
 import { getNexusRules, plannedFor } from './rules';
 import { failedPhase, launchDeployment, listDeployments, readDeployment } from './runs';
-import { momentsOf, type NexusRun, type NexusSchedule } from './schedules';
+import { isLooking, momentsOf, type NexusRun, type NexusSchedule } from './schedules';
 
 const MINUTE = 60_000;
 const LEASE_MINUTES = 5;
@@ -435,7 +435,9 @@ export const deployNexusNow: Decision = async (services, schedule, id) => {
 
 export const skipNexusRun: Decision = async (services, schedule, id) => {
   const run = await getNexusRun(services, schedule, id);
-  if (run.status !== 'waiting' && run.status !== 'approval') throw new Problem('alreadyDone');
+  if (run.status !== 'waiting' && run.status !== 'approval' && !isLooking(run)) {
+    throw new Problem('alreadyDone');
+  }
   await change(services, run, { status: 'skipped', attemptAt: null });
 };
 

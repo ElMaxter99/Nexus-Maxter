@@ -369,6 +369,32 @@ test('deploys before its time, or not at all', async ({ nexus, page }) => {
   expect(api.requests.some(({ route }) => route.endsWith('/deploy'))).toBe(true);
 });
 
+test('looks again for a version at its time, unless it is called off', async ({ nexus, page }) => {
+  const nothing = { version: null, createdVersionAt: null };
+  const once = { status: 'done', repeat: 'once', nextRunAt: at('08:00') };
+  const looking = schedule({ ...once, run: run({ ...nothing, state: 'looking' }) });
+  await NexusApi.start(page, {
+    'GET /': upToDate,
+    'GET /schedules': [looking],
+    'GET /schedules/weekly': { ...looking, runs: [] },
+    'POST /schedules/weekly/runs/monday/skip': {
+      ...schedule({ ...once, run: run({ ...nothing, state: 'skipped', unfinished: false }) }),
+      runs: [],
+    },
+  });
+  await page.goto('/nexus');
+  await expect(page.getByText('Hoy, 08:00 y 09:00 · Volverá a mirar a las 09:00')).toBeVisible();
+  await nexus.expectAccessible();
+  await page.getByRole('link', { name: 'Crear y desplegar' }).click();
+  await expect(page.getByText('Volverá a mirar a las 09:00')).toBeVisible();
+  await expect(page.getByText('Sin cambios')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Desplegar ahora' })).toHaveCount(0);
+  await nexus.expectAccessible();
+  await page.getByRole('button', { name: 'No desplegar' }).click();
+  await expect(page.getByText('Sin desplegar')).toBeVisible();
+  await expect(page.getByText('Sin cambios')).toBeVisible();
+});
+
 test('goes back from what was deployed by itself', async ({ nexus, page }) => {
   const deployed = run({
     state: 'deployed',

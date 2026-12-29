@@ -92,7 +92,13 @@ export async function describeNexusSchedule(services: Services, id: string) {
 
 /** Something may still wait for its day after others have ended without anything new. */
 export const mainOf = (latestFirst: NexusRun[]) =>
-  latestFirst.find(({ status }) => UNFINISHED.includes(status)) ?? latestFirst[0];
+  latestFirst.find(({ status }) => UNFINISHED.includes(status)) ??
+  latestFirst.find(isLooking) ??
+  latestFirst[0];
+
+/** It had nothing to create, and at the time to deploy it looks for what others have created. */
+export const isLooking = ({ status, attemptAt }: NexusRun) =>
+  status === 'unchanged' && attemptAt !== null;
 
 type Plan = Pick<NexusSchedule, 'action' | 'deployTime' | 'deployDay'>;
 
@@ -121,13 +127,13 @@ export function describeRun({ release }: Services, run: NexusRun) {
   return {
     ...rest,
     version,
-    state: retired ? ('retired' as const) : status,
+    state: retired ? ('retired' as const) : isLooking(run) ? ('looking' as const) : status,
     url:
       run.deploymentId && release.repository
         ? `https://github.com/${release.repository}/actions/runs/${run.deploymentId}`
         : null,
     installed: version === release.version,
-    unfinished: UNFINISHED.includes(status),
+    unfinished: UNFINISHED.includes(status) || isLooking(run),
   };
 }
 

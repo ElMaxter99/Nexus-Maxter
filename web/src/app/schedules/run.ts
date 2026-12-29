@@ -22,6 +22,7 @@ export type RunState =
   | 'approval'
   | 'staging'
   | 'waiting'
+  | 'looking'
   | 'created'
   | 'unchanged'
   | 'review'
@@ -110,6 +111,8 @@ export function badgeOfRun({
         kind: 'wait',
         label: deployAt ? `Desplegará ${untilWhen(deployAt)}` : 'Te espera',
       };
+    case 'looking':
+      return { kind: 'wait', label: `Volverá a mirar ${untilWhen(deployAt ?? '')}` };
     case 'approval':
     case 'pending':
     case 'review':
@@ -135,6 +138,7 @@ export function badgeOfRun({
 
 /** In a list of what has happened, the reason says more than the failure. */
 export function outcomeOf(run: Omit<PastRun, 'id' | 'tag'>): BadgeText {
+  if (run.state === 'looking') return badgeOfRun({ ...run, state: 'unchanged', deployAt: null });
   if (run.state !== 'failed' || !run.reason) return badgeOfRun({ ...run, deployAt: null });
   return { kind: 'bad', label: reasonName(run.reason) };
 }
@@ -157,6 +161,7 @@ export function noteOfRun(run: Run): { kind: 'bad' | 'wait'; text: string } | un
 export type RunStep = { name: string; status: DotStatus; detail: string };
 
 const NOT_DONE = { status: 'waiting', detail: 'No' } as const;
+const UNCHANGED = { status: 'waiting', detail: 'Sin cambios' } as const;
 
 export function stepsOf(run: Run, schedule: Pick<Schedule, 'action' | 'requirePre'>): RunStep[] {
   if (run.state === 'unchanged') return [];
@@ -198,7 +203,7 @@ const moved = ({ movedFrom, movedBy }: Run): RunStep[] =>
     : [];
 
 function creation(run: Run): Omit<RunStep, 'name'> {
-  const { state, taggedAt, plannedAt, deployAt, reason } = run;
+  const { state, tag, previousTag, taggedAt, plannedAt, deployAt, reason } = run;
   if (taggedAt) return { status: 'succeeded', detail: clockTime(taggedAt) };
   if (state === 'failed') return { status: 'failed', detail: clockTime(plannedAt) };
   if (state === 'review' || state === 'approval') {
@@ -207,6 +212,7 @@ function creation(run: Run): Omit<RunStep, 'name'> {
   if (state === 'waiting' && deployAt) {
     return { status: 'waiting', detail: momentFrom(plannedAt, deployAt) };
   }
+  if (state === 'looking' || (state === 'skipped' && !tag && previousTag)) return UNCHANGED;
   if (state !== 'creating') return NOT_DONE;
   const awaited = reason && waits[reason as Blocker];
   return { status: 'running', detail: awaited ? `Esperando ${awaited}` : 'Creando' };
@@ -222,7 +228,7 @@ function deployment(run: Run): Omit<RunStep, 'name'> {
   const { action, state, deployment: step, deployAt, taggedAt, plannedAt, reason } = run;
   const planned = deployAt ? momentFrom(plannedAt, deployAt) : '';
   if (step) return launched(step, plannedAt);
-  if (state === 'waiting') return { status: 'approval', detail: planned };
+  if (state === 'waiting' || state === 'looking') return { status: 'approval', detail: planned };
   if (state === 'creating' || state === 'staging') return { status: 'waiting', detail: planned };
   if (state === 'failed' && action === 'deploy') {
     return { status: 'failed', detail: clockTime(plannedAt) };

@@ -77,7 +77,7 @@ export class RunPage {
     effect((onCleanup) => {
       const { run } = this.details.value() ?? {};
       if (!run?.unfinished) return;
-      const isStill = ['waiting', 'approval', 'pending'].includes(run.state);
+      const isStill = ['waiting', 'looking', 'approval', 'pending'].includes(run.state);
       const timer = setInterval(
         () => void this.details.load(),
         isStill ? REFRESH_WHILE_STILL : REFRESH_WHILE_RUNNING,

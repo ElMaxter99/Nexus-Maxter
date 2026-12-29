@@ -153,6 +153,7 @@ nx-schedule-run {
 }
 
 .schedule-table td.version {
+  display: table-cell;
   vertical-align: middle;
 }
 
@@ -346,22 +347,28 @@ nx-past-runs {
   }
 
   .schedule-table th:nth-child(1) {
-    width: 22%;
+    width: 21%;
   }
 
   .schedule-table th:nth-child(2) {
-    width: 16%;
-  }
-
-  .schedule-table th:nth-child(3) {
     width: 13%;
   }
 
+  .schedule-table th:nth-child(3) {
+    width: 15%;
+  }
+
   .schedule-table th:nth-child(4) {
-    width: 9%;
+    width: 10%;
   }
 
   .schedule-table th:nth-child(5) {
-    width: 24%;
+    width: 17%;
+  }
+
+  .schedule-table .badge {
+    height: auto;
+    min-height: 26px;
+    white-space: normal;
   }
 }
