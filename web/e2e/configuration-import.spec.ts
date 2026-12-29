@@ -66,14 +66,14 @@ test('imports a file and undoes it', async ({ nexus, page }) => {
 
   const kinds = (name: string) =>
     page.getByRole('group', { name: `Tipo de ${name}` }).filter(visible);
-  await kinds('ORS_API_KEY').getByRole('radio', { name: 'Configuración' }).click({ force: true });
+  await kinds('ORS_API_KEY').getByText('Configuración', { exact: true }).click();
   const warning = page.getByRole('dialog', { name: 'Pasar ORS_API_KEY a configuración' });
   await expect(warning.getByText('Quedará sin cifrar en GitHub')).toBeVisible();
   await nexus.expectAccessible();
   await look(page, '21-sin-cifrar');
   await warning.getByRole('button', { name: 'Cancelar' }).click();
   await expect(kinds('ORS_API_KEY').getByRole('radio', { name: 'Secreto' })).toBeChecked();
-  await kinds('SUPPORT_NAME').getByRole('radio', { name: 'Configuración' }).click({ force: true });
+  await kinds('SUPPORT_NAME').getByText('Configuración', { exact: true }).click();
   await page.getByRole('button', { name: 'Pasar a configuración' }).click();
 
   await expect(page.getByText('Sin archivo')).toBeVisible();
