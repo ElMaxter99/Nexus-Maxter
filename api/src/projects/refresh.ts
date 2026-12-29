@@ -136,8 +136,42 @@ async function observe(
 }
 
 async function refreshLibrary(services: Services, component: Component) {
-  const published = await asking('npm', () => readLatest(component.externalId ?? ''));
-  await asking('github', () => compareLibrary(services, component, published));
+  const published = await asking('npm', () =>
+    readLatest(component.externalId ?? '').catch((error) => {
+      if (isNewPackage(component, error)) return null;
+      throw error;
+    }),
+  );
+  await asking('github', () =>
+    published
+      ? compareLibrary(services, component, published)
+      : observeNewPackage(services, component),
+  );
+}
+
+/** Without a known repository, or once it has been out, a missing package is a problem. */
+const isNewPackage = ({ repository, environments }: Component, error: unknown) =>
+  error instanceof Problem &&
+  error.code === 'notFound' &&
+  repository !== '' &&
+  environments.every(({ deployedVersion }) => deployedVersion === null);
+
+async function observeNewPackage(
+  services: Services,
+  { userId, id: componentId, repository, externalId }: Component,
+) {
+  const token = await repositoryToken(services, userId, repository, { contents: 'read' });
+  const { defaultBranch } = await readRepository(token, repository);
+  const [head, file] = await Promise.all([
+    branchHead(token, repository, defaultBranch),
+    readPackage(token, repository, '', defaultBranch),
+  ]);
+  if (file?.name !== externalId) throw new Problem('providerRejected', { reason: 'missing' });
+  await save(
+    services,
+    { userId, componentId, environment: 'pro' },
+    { availableCommit: head, availableVersion: file?.version ?? null },
+  );
 }
 
 async function compareLibrary(

@@ -73,7 +73,12 @@ export type ConnectionDetails = {
   manageUrl?: string;
 };
 
-export type NpmAccount = { name: string; libraries: number | null; inUse: Use[] };
+export type NpmAccount = {
+  name: string;
+  libraries: number | null;
+  inUse: Use[];
+  key?: { savedAt: string; accepted: boolean | null } | null;
+};
 
 export type NpmDetails = { libraries: number; npmAccounts: NpmAccount[] };
 

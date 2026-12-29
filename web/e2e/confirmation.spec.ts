@@ -142,7 +142,7 @@ test('confirms who you are before adding libraries', async ({ nexus, page }) => 
     [added]: unconfirmed({ id: 'c1' }),
   });
   await page.goto('/projects/p1/libraries/new');
-  await page.getByRole('checkbox', { name: 'Seleccionar todas' }).check();
+  await page.getByRole('checkbox', { name: /^acme\b/ }).check();
   const add = page.getByRole('button', { name: 'Añadir 2' });
   await add.click();
   await expect(asking(page)).toBeVisible();

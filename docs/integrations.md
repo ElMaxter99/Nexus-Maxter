@@ -59,18 +59,17 @@ El resto se lleva también desde *Integraciones → Telegram*: foto, nombre y de
 
 ## Publicar en npm
 
-Nexus no guarda claves de npm: lanza `publish.yml` en GitHub Actions y npm reconoce ese workflow como [publicador de confianza](https://docs.npmjs.com/trusted-publishers). No le afecta que npm retire los tokens que publican sin segundo factor, [previsto para el 28 de febrero de 2027](https://github.blog/changelog/2026-12-14-npm-ending-bypass-2fa-direct-publishing-feb-28-2027-whats-next-ga/).
+Nexus lanza `publish.yml` en GitHub Actions y npm reconoce ese workflow como [publicador de confianza](https://docs.npmjs.com/trusted-publishers). No le afecta que npm retire los tokens que publican sin segundo factor, [previsto para el 28 de febrero de 2027](https://github.blog/changelog/2026-12-14-npm-ending-bypass-2fa-direct-publishing-feb-28-2027-whats-next-ga/).
 
 ### La primera versión de un paquete nuevo
+npm solo admite un publicador en un paquete que ya existe, así que la primera versión necesita una clave. Se guarda una vez por cuenta en *Ajustes → Conexiones → npm → Clave*:
 
-npm solo admite un publicador en un paquete que ya existe. La primera versión se publica a mano, desde la carpeta de la librería:
+1. En npm, *Access Tokens → Generate New Token*, con el permiso *Read and write (stage only)*, limitado a la organización o al usuario (`@cuenta`) y con la caducidad que se prefiera. Con ese permiso, npm deja las versiones a la espera de que alguien las apruebe con su segundo factor.
+2. Pegarla en Nexus, que comprueba que npm la acepta y la guarda cifrada.
 
-```bash
-npm login
-npm publish --access public
-```
+Nexus propone los paquetes de los repositorios del usuario cuyo `package.json` tiene el nombre de una cuenta conectada (`@cuenta/libreria`), no es privado y todavía no está en npm. El repositorio necesita el workflow de la plantilla `npm@3` o posterior: los anteriores hay que actualizarlos desde *Publicar → Actualizar*.
 
-`npm login` abre el navegador para iniciar sesión, y al publicar npm pide ahí el segundo factor. Después la librería ya se puede añadir en Nexus.
+Al publicar esa primera versión, Nexus guarda la clave como secreto `NPM_STAGE_TOKEN` del repositorio y lo borra en cuanto termina el workflow. La versión se aprueba en npm, y después se configura el publicador para las siguientes. Hasta entonces, npm reserva el nombre con una versión `0.0.0-stage`, que Nexus no cuenta como publicada.
 
 ### Preparar una librería
 
@@ -86,7 +85,7 @@ La cuenta de npm necesita segundo factor. También se puede hacer desde la termi
 npm trust github @cuenta/libreria --repo cuenta/libreria --file publish.yml --allow-stage-publish
 ```
 
-Si npm rechaza un publicador bien configurado, puede que haya caducado: hay que borrarlo y crearlo de nuevo. También hay [un fallo abierto en npm](https://github.com/npm/cli/issues/9969) con repositorios de GitHub creados o renombrados después del 15 de julio de 2026. No afecta a todos. Mientras tanto, esa versión se puede publicar a mano, igual que la primera.
+Si npm rechaza un publicador bien configurado, puede que haya caducado: hay que borrarlo y crearlo de nuevo. También hay [un fallo abierto en npm](https://github.com/npm/cli/issues/9969) con repositorios de GitHub creados o renombrados después del 15 de julio de 2026. No afecta a todos. Mientras tanto, esa versión se puede publicar a mano, con `npm login` y `npm publish --access public` desde la carpeta de la librería.
 
 ### Qué pasa al publicar
 

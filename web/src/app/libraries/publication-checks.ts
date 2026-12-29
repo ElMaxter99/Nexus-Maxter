@@ -48,4 +48,7 @@ export class PublicationChecks {
 }
 
 const dotOf = ({ name, status }: Check): DotStatus =>
-  (name === 'workflow' || name === 'publisher') && status !== 'passed' ? 'approval' : status;
+  ((name === 'workflow' || name === 'publisher') && status !== 'passed') ||
+  (name === 'npmKey' && status === 'none')
+    ? 'approval'
+    : status;

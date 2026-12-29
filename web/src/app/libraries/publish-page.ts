@@ -3,11 +3,12 @@ import { Router, RouterLink } from '@angular/router';
 import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { Toasts } from '../core/toasts';
-import type { Activity, Plan } from '../deploy/deployment';
+import type { Activity, Check, Plan } from '../deploy/deployment';
 import { poll } from '../deploy/poll';
 import { deploymentProblem } from '../deploy/wording';
 import type { FullComponent } from '../projects/project-details';
 import { Page } from '../shell/page';
+import { Badge } from '../ui/badge';
 import { Field } from '../ui/field';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
@@ -15,7 +16,7 @@ import { createLoader } from '../ui/loader';
 import { Note } from '../ui/note';
 import { TargetIcon } from '../ui/target-icon';
 import { libraryVersions } from './library-versions';
-import type { Publication } from './publication';
+import { accountOf, type Publication } from './publication';
 import { PublicationChecks } from './publication-checks';
 import { Publisher } from './publisher';
 
@@ -23,8 +24,12 @@ type PublicationPlan = Plan & { publication: Publication };
 
 const RECHECK_EVERY = 15_000;
 
+const lacksKey = ({ name, status }: Check) =>
+  name === 'npmKey' && (status === 'none' || status === 'failed');
+
 @Component({
   imports: [
+    Badge,
     Field,
     Icon,
     LoadError,
@@ -74,6 +79,9 @@ const RECHECK_EVERY = 15_000;
                   <nx-icon name="chevron" [size]="16" />
                 }
                 <strong>{{ version() }}</strong>
+                @if (isFirst()) {
+                  <nx-badge kind="new" icon="plus">Primera versión</nx-badge>
+                }
               } @else {
                 <span class="skeleton text"></span>
               }
@@ -90,6 +98,16 @@ const RECHECK_EVERY = 15_000;
                     <li><span class="skeleton dot"></span><span class="skeleton text"></span></li>
                   }
                 </ul>
+              }
+              @if (missingKey(); as missing) {
+                <a
+                  class="button primary"
+                  [routerLink]="['/connections/npm', missing.account, 'key']"
+                  [queryParams]="{ library: libraryId() }"
+                >
+                  <nx-icon name="key" [size]="18" />
+                  {{ missing.label }}
+                </a>
               }
             </section>
             @if (unusedPublisher(); as publication) {
@@ -180,21 +198,42 @@ export class PublishPage {
     const unknown = this.plan()?.checks.find(
       ({ status, blocking }) => blocking && status === 'unknown',
     );
-    return unknown && `${unknown.name === 'unpublished' ? 'npm' : 'GitHub'} no responde`;
+    const inNpm = unknown?.name === 'unpublished' || unknown?.name === 'npmKey';
+    return unknown && `${inNpm ? 'npm' : 'GitHub'} no responde`;
   });
-  private readonly waitsForCi = computed(() => {
+  protected readonly isFirst = computed(() => {
+    const plan = this.plan();
+    return plan ? plan.checks.some(({ name }) => name === 'packageName') : !this.from();
+  });
+  protected readonly missingKey = computed(() => {
+    const { checks = [], publication } = this.plan() ?? {};
+    const key = checks.find(lacksKey);
+    if (!key || !publication) return undefined;
+    return {
+      account: accountOf(publication.packageName),
+      label: key.status === 'none' ? 'Añadir clave' : 'Cambiar clave',
+    };
+  });
+  private readonly waits = computed(() => {
     const plan = this.plan();
     return (
       !!plan &&
       !plan.ready &&
       plan.checks.every(
-        ({ status, blocking }) => !blocking || status === 'passed' || status === 'running',
+        (check) =>
+          !check.blocking ||
+          check.status === 'passed' ||
+          check.status === 'running' ||
+          lacksKey(check),
       )
     );
   });
+  private readonly waitsForCi = computed(
+    () => this.waits() && !!this.plan()?.checks.some(({ status }) => status === 'running'),
+  );
   protected readonly ready = computed(() => !this.checking() && !!this.plan()?.ready);
   protected readonly recheckable = computed(
-    () => !this.checking() && !this.ready() && !this.waitsForCi(),
+    () => !this.checking() && !this.ready() && !this.waits(),
   );
   protected readonly working = computed(() => this.checking() || this.launching());
   protected readonly confirmed = computed(
@@ -207,7 +246,7 @@ export class PublishPage {
   protected readonly unusedPublisher = computed(() => {
     const plan = this.plan();
     const publisher = plan?.checks.find(({ name }) => name === 'publisher');
-    return publisher?.status === 'passed' ? undefined : plan?.publication;
+    return !publisher || publisher.status === 'passed' ? undefined : plan?.publication;
   });
   protected readonly ciUrl = computed(() => {
     const { publication, candidate } = this.plan() ?? {};

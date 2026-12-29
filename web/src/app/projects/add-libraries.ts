@@ -16,6 +16,7 @@ import { Progress } from '../ui/progress';
 import type { ProjectDetails } from './project-details';
 
 type Account = { name: string; packages: string[] | null };
+type NewPackage = { name: string; version: string; repository: string };
 type Status = 'todo' | 'run' | 'ok' | 'bad';
 
 const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -75,7 +76,7 @@ const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
               }
             </ul>
           } @else {
-            @if (current.accounts.length) {
+            @if (canAdd()) {
               <label class="search wide">
                 <span class="visually-hidden">Buscar librerías</span>
                 <nx-icon name="search" [size]="18" />
@@ -93,7 +94,60 @@ const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
                 />
               </label>
               <p class="visually-hidden" role="status">{{ searchText() }}</p>
-              @if (visible().length) {
+              @if (hasFreshSection()) {
+                <h2>Sin publicar</h2>
+                @if (unpublished.value()) {
+                  <div class="list" role="group" aria-label="Sin publicar">
+                    @for (one of shownFresh(); track one.name) {
+                      <label class="row check-row">
+                        <input
+                          type="checkbox"
+                          [checked]="chosen().has(one.name)"
+                          (change)="toggle([one.name])"
+                        />
+                        <span class="lines">
+                          <span class="package-name">{{ one.name }}</span>
+                          <span class="label-sub">{{ one.version }}</span>
+                        </span>
+                      </label>
+                    }
+                  </div>
+                } @else if (unpublished.failure()) {
+                  <div class="list">
+                    <div class="row">
+                      <span class="tile"><nx-icon name="branch" [size]="19" /></span>
+                      <span class="lines">
+                        <span class="label-main">GitHub</span>
+                        <span class="label-sub bad-text">Sin respuesta</span>
+                      </span>
+                      <button
+                        class="button ghost"
+                        type="button"
+                        aria-label="Reintentar GitHub"
+                        (click)="unpublished.load()"
+                      >
+                        Reintentar
+                      </button>
+                    </div>
+                  </div>
+                } @else {
+                  <div class="list" role="status" aria-label="Buscando en GitHub" aria-busy="true">
+                    @for (width of [46, 58, 50]; track $index) {
+                      <div class="row check-row">
+                        <span class="skeleton check"></span>
+                        <span class="lines stack tight">
+                          <span class="skeleton text" [style.width.%]="width"></span>
+                          <span class="skeleton text" [style.width.%]="22"></span>
+                        </span>
+                      </div>
+                    }
+                  </div>
+                }
+                @if (shown().length) {
+                  <h2>En npm</h2>
+                }
+              }
+              @if (current.accounts.length > 1 && visible().length) {
                 <div class="list">
                   <label class="row check-row">
                     <input
@@ -154,7 +208,8 @@ const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
                     </div>
                   </div>
                 }
-              } @empty {
+              }
+              @if (!shown().length && !hasFreshSection()) {
                 <div class="empty small">
                   <span class="emblem accent"><nx-icon name="search" [size]="32" /></span>
                   <h2>Sin resultados</h2>
@@ -184,7 +239,7 @@ const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
             }
           </div>
         }
-        @if (!found.failure() && (!found.value() || found.value()?.accounts?.length)) {
+        @if (!found.failure() && (!found.value() || canAdd())) {
           <ng-container foot>
             @if (adding()) {
               <button class="button primary" type="button" disabled aria-busy="true">
@@ -225,6 +280,10 @@ export class AddLibraries {
     query: this.draft.listQuery(),
   }));
 
+  private readonly present = signal<ReadonlySet<string | undefined>>(new Set());
+  protected readonly unpublished = createLoader(() =>
+    this.api.get<NewPackage[]>('/connections/npm/unpublished'),
+  );
   protected readonly found = createLoader(async () => {
     const [connections, project] = await Promise.all([
       this.api.get<Connection[]>('/connections'),
@@ -233,14 +292,14 @@ export class AddLibraries {
     if (!connections.find(({ provider }) => provider === 'npm')?.account) {
       return { connected: false, accounts: [] };
     }
-    const present = new Set(project.components.map((component) => component.package));
+    this.present.set(new Set(project.components.map((component) => component.package)));
     const answers = await this.api.get<{ account: string; packages: string[] | null }[]>(
       '/connections/npm/packages',
     );
     const accounts = answers
       .map(({ account, packages }) => ({
         name: account,
-        packages: packages?.filter((name) => !present.has(name)) ?? null,
+        packages: packages?.filter((name) => !this.present().has(name)) ?? null,
       }))
       .filter(({ packages }) => packages?.length !== 0);
     return { connected: true, accounts };
@@ -260,16 +319,30 @@ export class AddLibraries {
   protected readonly visible = computed(() =>
     this.shown().flatMap(({ packages }) => packages ?? []),
   );
+  protected readonly fresh = computed(() =>
+    (this.unpublished.value() ?? []).filter(({ name }) => !this.present().has(name)),
+  );
+  protected readonly shownFresh = computed(() =>
+    this.fresh().filter(({ name }) => plain(name).includes(plain(this.search()))),
+  );
+  protected readonly searchesGitHub = computed(() => !this.unpublished.value());
+  protected readonly canAdd = computed(() => {
+    const { connected, accounts } = this.found.value() ?? {};
+    return !!connected && (!!accounts?.length || this.searchesGitHub() || !!this.fresh().length);
+  });
+  protected readonly hasFreshSection = computed(
+    () => this.searchesGitHub() || this.shownFresh().length > 0,
+  );
   protected readonly searchText = computed(() => {
     if (!plain(this.search())) return '';
-    return this.visible().length
-      ? plural(this.visible().length, 'librería', 'librerías')
-      : 'Sin resultados';
+    const count = this.visible().length + this.shownFresh().length;
+    return count ? plural(count, 'librería', 'librerías') : 'Sin resultados';
   });
   protected readonly names = computed(() =>
-    (this.found.value()?.accounts ?? [])
-      .flatMap(({ packages }) => packages ?? [])
-      .filter((name) => this.chosen().has(name)),
+    [
+      ...this.fresh().map(({ name }) => name),
+      ...(this.found.value()?.accounts ?? []).flatMap(({ packages }) => packages ?? []),
+    ].filter((name) => this.chosen().has(name)),
   );
   protected readonly done = computed(
     () => Object.values(this.statuses() ?? {}).filter((status) => status === 'ok').length,
@@ -305,7 +378,7 @@ export class AddLibraries {
 
   protected async reload() {
     this.reloading.set(true);
-    await this.found.load();
+    await Promise.all([this.found.load(), this.unpublished.load()]);
     this.reloading.set(false);
   }
 
@@ -337,6 +410,7 @@ export class AddLibraries {
         this.api.post(`/projects/${this.projectId()}/components`, {
           target: 'npm',
           packages: [name],
+          repository: this.fresh().find((one) => one.name === name)?.repository,
         }),
       );
       if (outcome === cancelled) return this.statuses.set(undefined);

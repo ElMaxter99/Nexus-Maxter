@@ -187,7 +187,7 @@ test('a superadmin invites somebody, who connects everything and adds a componen
 
   await link(page, 'Añadir componente').click();
   await choose(page, /Librerías npm/);
-  await page.getByRole('checkbox', { name: 'Seleccionar todas' }).check();
+  await page.getByRole('checkbox', { name: new RegExp(`^${shop} `) }).check();
   await expect(button(page, 'Añadir 3')).toBeEnabled();
   await page.getByRole('checkbox', { name: /iconos/ }).uncheck();
   await button(page, 'Añadir 2').click();

@@ -39,4 +39,6 @@ export function publicationBadge(
     : undefined;
 }
 
+export const accountOf = (packageName: string) => packageName.split('/')[0]?.slice(1) ?? '';
+
 export const packageUrl = (name: string) => `https://www.npmjs.com/package/${name}`;

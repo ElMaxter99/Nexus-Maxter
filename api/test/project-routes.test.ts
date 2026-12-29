@@ -731,6 +731,95 @@ describe('libraries', () => {
     expect(npmCalls()).toBe(2);
   });
 
+  describe('that npm does not have yet', () => {
+    const NEW_LIBRARY = `${GITHUB}/repos/ana/nuevo`;
+    const latest = 'GET https://registry.npmjs.org/@ana%2fnuevo/latest';
+    const next = 'GET https://registry.npmjs.org/@ana%2fnuevo/next';
+    const request = { target: 'npm', packages: ['@ana/nuevo'], repository: 'ana/nuevo' };
+    const repository = (name: string, archived = false) => ({
+      full_name: `ana/${name}`,
+      private: true,
+      default_branch: 'main',
+      archived,
+    });
+    const manifest = (values: object) => ({ object: { text: JSON.stringify(values) } });
+
+    beforeEach(() => {
+      const repositories = ['nuevo', 'parser', 'interno', 'ajeno', 'web', 'roto'].map((name) =>
+        repository(name),
+      );
+      Object.assign(replies, {
+        [`${GITHUB}/installation/repositories`]: {
+          repositories: [...repositories, repository('viejo', true)],
+        },
+        'POST https://api.github.com/graphql': {
+          data: {
+            r0: manifest({ name: '@ana/nuevo', version: '1.0.0' }),
+            r1: manifest({ name: '@ana/parser', version: '1.0.7' }),
+            r2: manifest({ name: '@ana/interno', version: '1.0.0', private: true }),
+            r3: manifest({ name: '@otra/ajeno', version: '1.0.0' }),
+            r4: { object: null },
+            r5: { object: { text: '{' } },
+          },
+        },
+        [latest]: () => failure(404),
+        [next]: () => failure(404),
+        [NEW_LIBRARY]: repository('nuevo'),
+        [`${NEW_LIBRARY}/branches/main`]: head('n2'),
+        [`${NEW_LIBRARY}/contents/package.json`]: { name: '@ana/nuevo', version: '1.0.0' },
+        [`${NEW_LIBRARY}/commits`]: ['n2', 'n1'].map((sha) => ({
+          sha,
+          html_url: `https://github.com/ana/nuevo/commit/${sha}`,
+          commit: { message: `Cambio ${sha}`, committer: { date: '2026-12-23T10:00:00Z' } },
+        })),
+      });
+    });
+
+    it('are found in the repositories of the user', async () => {
+      expect((await ana.get('/connections/npm/unpublished')).body).toEqual([
+        { name: '@ana/nuevo', version: '1.0.0', repository: 'ana/nuevo' },
+      ]);
+      replies['POST https://api.github.com/graphql'] = () => failure(503);
+      expect((await ana.get('/connections/npm/unpublished')).status).toBe(502);
+    });
+
+    it('are added with their repository and wait for their first version', async () => {
+      const id = await add(await newProject(), request);
+      expect(await refresh(id)).toMatchObject({
+        name: 'nuevo',
+        repository: 'ana/nuevo',
+        state: { kind: 'neverPublished' },
+        environments: [{ deployed: null, available: { version: '1.0.0', commit: 'n2' } }],
+      });
+      const pending = (await ana.get(`/components/${id}/pending`)).body;
+      expect(pending.map(({ commit }: { commit: string }) => commit)).toEqual(['n2', 'n1']);
+
+      replies[latest] = { name: '@ana/nuevo', version: '0.0.0-stage' };
+      expect((await refresh(id)).state).toEqual({ kind: 'neverPublished' });
+
+      replies[next] = { name: '@ana/nuevo', version: '1.0.0-beta.1', gitHead: 'n1' };
+      replies[`${NEW_LIBRARY}/compare/n1...n2`] = { status: 'ahead', ahead_by: 1 };
+      expect((await refresh(id)).state).toEqual({ kind: 'readyToPublish', version: '1.0.0' });
+
+      replies[latest] = { name: '@ana/nuevo', version: '1.0.0', gitHead: 'n2' };
+      expect((await refresh(id)).state).toEqual({ kind: 'upToDate' });
+
+      replies[latest] = replies[next] = () => failure(404);
+      expect((await refresh(id)).environments[0]).toMatchObject({
+        checkFailure: 'notFound',
+        failingProvider: 'npm',
+      });
+    });
+
+    it('need a repository that is really theirs', async () => {
+      const path = `/projects/${await newProject()}/components`;
+      replies[`${NEW_LIBRARY}/contents/package.json`] = { name: '@ana/otro', version: '1.0.0' };
+      expect((await ana.post(path, request)).status).toBe(400);
+      const several = { ...request, packages: ['@ana/nuevo', '@ana/parser'] };
+      expect((await ana.post(path, several)).status).toBe(400);
+    });
+  });
+
   it('blame GitHub, not npm, when their repository is out of reach', async () => {
     const id = await add(await newProject(), { target: 'npm', packages: ['@ana/parser'] });
     const access = Object.keys(replies).find((key) => key.endsWith('/access_tokens')) ?? '';

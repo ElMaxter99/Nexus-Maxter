@@ -36,7 +36,7 @@ const filters = [
               [busy]="checking()"
               (retry)="refresh($event)"
             />
-          } @else if (unpublished().length) {
+          } @else if (ahead().length) {
             <nx-note kind="wait" icon="warning">{{ aheadText() }}</nx-note>
           }
           <nx-segments class="narrow" label="Mostrar" [options]="filters" [(value)]="filter" />
@@ -49,17 +49,21 @@ const filters = [
                       <nx-target-icon target="npm" [small]="true" />
                       <span class="lines">
                         <span class="label-main">{{ library.name }}</span>
+                        @if (library.isNew) {
+                          <span class="label-sub">Repositorio {{ library.repository }}</span>
+                        } @else {
                         <span class="label-sub mono">
                           {{ library.published }}
                           @if (library.published !== library.repository) {
                             › <strong>{{ library.repository }}</strong>
                           }
                         </span>
+                        }
                       </span>
                       @if (library.waiting) {
                         <span class="skeleton pill"></span>
                       } @else {
-                        <nx-badge [kind]="library.badge.kind">{{ library.badge.label }}</nx-badge>
+                        <nx-badge [kind]="library.badge.kind" [icon]="library.badge.icon">{{ library.badge.label }}</nx-badge>
                       }
                     </a>
                   </li>
@@ -89,7 +93,7 @@ const filters = [
                         @if (library.waiting) {
                           <span class="skeleton pill"></span>
                         } @else {
-                          <nx-badge [kind]="library.badge.kind">{{ library.badge.label }}</nx-badge>
+                          <nx-badge [kind]="library.badge.kind" [icon]="library.badge.icon">{{ library.badge.label }}</nx-badge>
                         }
                       </td>
                     </tr>
@@ -150,7 +154,8 @@ export class Libraries {
     (this.libraries.value() ?? []).map((library) => {
       const { published, repository } = libraryVersions(library);
       const pending = stateBadge(library.state);
-      const unpublished = pending.label === 'Por publicar';
+      const isNew = library.state.kind === 'neverPublished';
+      const unpublished = isNew || pending.label === 'Por publicar';
       return {
         id: library.id,
         name: library.name,
@@ -158,6 +163,7 @@ export class Libraries {
         repository,
         badge: (unpublished && publicationBadge(library.publication, repository)) || pending,
         unpublished,
+        isNew,
         waiting:
           this.refresher.pending().has(library.id) &&
           library.environments.every(({ checkedAt }) => !checkedAt),
@@ -167,13 +173,14 @@ export class Libraries {
   protected readonly unpublished = computed(() =>
     this.rows().filter(({ unpublished }) => unpublished),
   );
+  protected readonly ahead = computed(() => this.unpublished().filter(({ isNew }) => !isNew));
   protected readonly visible = computed(() =>
     this.filter() === 'all'
       ? [...this.unpublished(), ...this.rows().filter(({ unpublished }) => !unpublished)]
       : this.unpublished(),
   );
   protected readonly aheadText = computed(
-    () => `${plural(this.unpublished().length, 'librería', 'librerías')} por delante de npm`,
+    () => `${plural(this.ahead().length, 'librería', 'librerías')} por delante de npm`,
   );
 
   protected refresh(ids: string[]) {

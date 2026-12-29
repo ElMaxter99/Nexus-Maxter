@@ -1,4 +1,6 @@
+import { blake2b } from '@noble/hashes/blake2.js';
 import { and, eq } from 'drizzle-orm';
+import nacl from 'tweetnacl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
 import { openSession } from '../src/auth/sessions';
@@ -12,6 +14,7 @@ import {
   projects,
 } from '../src/db/schema';
 import { deploymentGateway } from '../src/schedules/gateway';
+import { encodeBase64 } from '../src/security/encoding';
 import type { Services } from '../src/services';
 import { npmTemplate } from '../src/templates/catalog/npm';
 import { sign } from '../src/templates/mark';
@@ -442,6 +445,133 @@ describe('a publication', () => {
       .from(operations)
       .where(and(eq(operations.userId, userId), eq(operations.componentId, 'parser')));
     expect(operation).toMatchObject({ status: 'failed', failure: 'version' });
+  });
+
+  describe('of the first version of a package', () => {
+    const SECRET = `${REPO}/actions/secrets/NPM_STAGE_TOKEN`;
+    const WHOAMI = 'GET https://registry.npmjs.org/-/whoami';
+    const pair = nacl.box.keyPair();
+
+    beforeEach(async () => {
+      const { database, cipher } = services;
+      await database.update(environments).set({ deployedCommit: null, deployedVersion: null });
+      const stored = JSON.stringify({ stageKey: 'npm_demo', savedAt: clock.now.toISOString() });
+      await database
+        .update(connections)
+        .set({ encryptedCredential: await cipher.encrypt(stored, { userId, connectionId: 'npm' }) })
+        .where(eq(connections.id, 'npm'));
+      Object.assign(replies, {
+        [`GET ${PACKAGE}/latest`]: () => failure(404),
+        [`GET ${PACKAGE}/next`]: () => failure(404),
+        [WHOAMI]: { username: 'ana' },
+        [`GET ${REPO}/actions/secrets/public-key`]: {
+          key_id: 'k1',
+          key: encodeBase64(pair.publicKey),
+        },
+        [`PUT ${SECRET}`]: () => new Response(null, { status: 201 }),
+        [`DELETE ${SECRET}`]: () => new Response(null, { status: 204 }),
+      });
+    });
+
+    it.each([true, false])('leaves it waiting in npm (approval: %s)', async (approval) => {
+      replies['POST https://api.github.com/graphql'] = repositoryState(
+        await publishWorkflow(approval),
+        { name: '@demo/parser', version: '1.0.7' },
+      );
+      const { body } = await plan();
+      expect(body).toMatchObject({
+        ready: true,
+        current: { version: null },
+        publication: { command: 'npm stage publish' },
+      });
+      expect(statuses(body.checks)).toEqual({
+        ci: 'passed',
+        version: 'passed',
+        packageName: 'passed',
+        workflow: 'passed',
+        npmKey: 'passed',
+      });
+    });
+
+    it('lends the key to the repository only while it is sent', async () => {
+      const { body } = await publish();
+      const { key_id, encrypted_value } = bodyOf(`PUT ${SECRET}`);
+      expect(key_id).toBe('k1');
+      const sealed = Uint8Array.from(atob(encrypted_value), (one) => one.charCodeAt(0));
+      const sender = sealed.slice(0, 32);
+      const nonce = blake2b(Uint8Array.of(...sender, ...pair.publicKey), { dkLen: 24 });
+      const opened = nacl.box.open(sealed.slice(32), nonce, sender, pair.secretKey);
+      expect(new TextDecoder().decode(opened ?? undefined)).toBe('npm_demo');
+      expect(sent(`DELETE ${SECRET}`)).toHaveLength(0);
+
+      expect((await follow(body.operationId)).stages.at(-1).id).toBe('npmApproval');
+      expect(sent(`DELETE ${SECRET}`)).toHaveLength(1);
+      replies[VERSION] = latest({ version: '1.0.7' });
+      expect((await follow(body.operationId)).status).toBe('succeeded');
+      expect(sent(`DELETE ${SECRET}`)).toHaveLength(1);
+    });
+
+    it('takes the key back when the workflow does not start', async () => {
+      replies[`POST ${REPO}/actions/workflows/publish.yml/dispatches`] = () => failure(422);
+      expect((await publish()).status).toBe(502);
+      expect(sent(`PUT ${SECRET}`)).toHaveLength(1);
+      expect(sent(`DELETE ${SECRET}`)).toHaveLength(1);
+    });
+
+    it('is over once a prerelease is out', async () => {
+      replies[`GET ${PACKAGE}/next`] = latest({ version: '1.0.7-beta.1' });
+      await services.database.update(environments).set({ deployedVersion: '1.0.7-beta.1' });
+      const { checks } = (await plan()).body;
+      expect(statuses(checks)).toMatchObject({ unpublished: 'passed', publisher: 'none' });
+      expect(statuses(checks)).not.toHaveProperty('npmKey');
+    });
+
+    it('says that npm refuses the key and lends the new one when repeating', async () => {
+      const { body } = await publish();
+      replies[`GET ${REPO}/actions/runs/90`] = run({ conclusion: 'failure' });
+      replies[`GET ${REPO}/actions/runs/90/jobs`] = publishJob('failure');
+      expect(await follow(body.operationId)).toMatchObject({ failure: 'npmKey' });
+      const again = await browser.post(`/operations/${body.operationId}/retry`, {
+        confirmation: '1.0.7',
+      });
+      expect(again.status).toBe(202);
+      expect(sent(`PUT ${SECRET}`)).toHaveLength(2);
+    });
+
+    it.each([
+      ['there is no key', { npmKey: 'none' }, () => ({})],
+      ['npm refuses the key', { npmKey: 'failed' }, () => ({ [WHOAMI]: () => failure(401) })],
+      ['npm does not answer', { npmKey: 'unknown' }, () => ({ [WHOAMI]: () => failure(503) })],
+      [
+        'another repository has the name',
+        { packageName: 'failed' },
+        () => ({ [`GET ${PACKAGE}/latest`]: latest({ repository: 'github:otra/parser' }) }),
+      ],
+      [
+        'the workflow cannot use the key',
+        { workflow: 'none' },
+        async () => {
+          const content = (await publishWorkflow()).replaceAll('NPM_STAGE_TOKEN', 'OTHER');
+          const manifest = { name: '@demo/parser', version: '1.0.7' };
+          return { 'POST https://api.github.com/graphql': repositoryState(content, manifest) };
+        },
+      ],
+    ])('does not go out when %s', async (_, expected, answers) => {
+      Object.assign(replies, await answers());
+      if ('npmKey' in expected && expected.npmKey === 'none') {
+        const encryptedCredential = await services.cipher.encrypt('{}', {
+          userId,
+          connectionId: 'npm',
+        });
+        await services.database
+          .update(connections)
+          .set({ encryptedCredential })
+          .where(eq(connections.id, 'npm'));
+      }
+      expect(statuses((await plan()).body.checks)).toMatchObject(expected);
+      expect((await publish()).body.code).toBe('checksFailed');
+      expect(sent(`PUT ${SECRET}`)).toHaveLength(0);
+    });
   });
 
   it('cannot be scheduled', async () => {

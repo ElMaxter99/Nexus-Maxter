@@ -23,12 +23,20 @@ const STAGE_STEP = 'Enviar a npm';
 const PUBLISH_STEP = 'Publicar en npm';
 export const PUBLISH_STEPS = [STAGE_STEP, PUBLISH_STEP];
 
+/** Nexus saves it only while the first version of a package goes out: the rest identify by OIDC. */
+export const STAGE_KEY = 'NPM_STAGE_TOKEN';
+const stageKey = expression(`secrets.${STAGE_KEY}`);
+const directCommand = expression(`secrets.${STAGE_KEY} && 'npm stage publish' || 'npm publish'`);
+
 export const publishesDirectly = (workflow = '') =>
-  workflow.includes('npm publish') && !workflow.includes('npm stage publish');
+  workflow.includes('npm publish') &&
+  (workflow.includes(directCommand) || !workflow.includes('npm stage publish'));
+
+export const publishesNewPackages = (workflow: string) => workflow.includes(stageKey);
 
 export const npmTemplate = defineTemplate({
   id: 'npm',
-  version: 2,
+  version: 3,
   target: 'npm',
   reads: ['package.json', 'package-lock.json'],
   settings: z.object({ approval: z.boolean().default(true) }),
@@ -121,8 +129,12 @@ const publishJob = (approval: boolean): Job => {
       },
       {
         name,
-        env: { TAG: expression('inputs.tag') },
-        run: publish(approval ? 'npm stage publish' : 'npm publish'),
+        env: {
+          TAG: expression('inputs.tag'),
+          NODE_AUTH_TOKEN: stageKey,
+          ...(!approval && { COMMAND: directCommand }),
+        },
+        run: publish(approval ? 'npm stage publish' : '$COMMAND'),
       },
     ],
   };

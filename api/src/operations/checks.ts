@@ -5,7 +5,15 @@ import type { Component } from './drivers/driver';
 import type { ChecksState } from './github';
 
 export type CheckName =
-  'ci' | 'version' | 'workedInPre' | 'server' | 'unpublished' | 'workflow' | 'publisher';
+  | 'ci'
+  | 'version'
+  | 'workedInPre'
+  | 'server'
+  | 'unpublished'
+  | 'workflow'
+  | 'publisher'
+  | 'packageName'
+  | 'npmKey';
 export type Check = { name: CheckName; status: ChecksState; blocking: boolean };
 
 export const passedIf = (value: unknown): ChecksState => (value ? 'passed' : 'failed');

@@ -1,12 +1,18 @@
 import semver from 'semver';
 import { z } from 'zod';
+import { describeNpmKey } from '../connections/npm-keys';
 import { planStages, type Stage } from '../domain/stages';
 import { Problem } from '../http/problem';
 import { readPackage } from '../providers/github';
 import { readState } from '../providers/github-setup';
 import { isPublished, readLatest } from '../providers/npm';
 import type { Services } from '../services';
-import { npmTemplate, PUBLISH_WORKFLOW, publishesDirectly } from '../templates/catalog/npm';
+import {
+  npmTemplate,
+  PUBLISH_WORKFLOW,
+  publishesDirectly,
+  publishesNewPackages,
+} from '../templates/catalog/npm';
 import { findDeployments } from '../templates/existing';
 import { installedVersion } from '../templates/proposal';
 import { WORKFLOWS_DIRECTORY } from '../templates/workflow';
@@ -44,6 +50,7 @@ const manifest = z.object({ name: z.string(), version: z.string() });
 export async function planPublication(
   services: Services,
   component: Component,
+  publishedVersion: string | null,
   requested: string | undefined,
 ) {
   const { repository, externalId: packageName } = component;
@@ -67,7 +74,9 @@ export async function planPublication(
   if (!commit) throw new Problem('notFound');
 
   const latest = await readLatest(packageName).catch(noRelease);
-  const checks: Check[] = await Promise.all([
+  const namesake = publishedVersion === null && latest && latest.repository !== repository;
+  const isFirst = (latest === null && publishedVersion === null) || Boolean(namesake);
+  const common: Promise<Check>[] = [
     commitChecks(token, repository, commit.sha, [PUBLISH_WORKFLOW])
       .catch(unknownState)
       .then((status) => ({ name: 'ci' as const, status, blocking: status !== 'none' })),
@@ -76,6 +85,8 @@ export async function planPublication(
       status,
       blocking: true,
     })),
+  ];
+  const later = (): (Check | Promise<Check>)[] => [
     unpublishedState(packageName, version, latest).then((status) => ({
       name: 'unpublished' as const,
       status,
@@ -91,12 +102,22 @@ export async function planPublication(
       status: latest ? (latest.trusted ? 'passed' : 'none') : 'unknown',
       blocking: false,
     },
-  ]);
+  ];
+  const first = (): (Check | Promise<Check>)[] => [
+    { name: 'packageName', status: passedIf(!namesake), blocking: true },
+    {
+      name: 'workflow',
+      status: publishesNewPackages(workflow) ? 'passed' : 'none',
+      blocking: true,
+    },
+    keyState(services, component).then((status) => ({ name: 'npmKey', status, blocking: true })),
+  ];
+  const checks = await Promise.all([...common, ...(isFirst ? first() : later())]);
   const publication: Publication = {
     packageName,
     repository: state.snapshot.fullName,
     workflow: PUBLISH_WORKFLOW,
-    command: publishesDirectly(workflow) ? 'npm publish' : 'npm stage publish',
+    command: !isFirst && publishesDirectly(workflow) ? 'npm publish' : 'npm stage publish',
   };
   return {
     candidate: { commit: commit.sha, version, number: null, title: commit.title, targetId: tag },
@@ -141,6 +162,15 @@ async function unpublishedState(
   if (latest === undefined) return 'unknown';
   if (latest && !semver.prerelease(version) && semver.lte(version, latest.version)) return 'failed';
   return isPublished(packageName, version).then((published) => passedIf(!published), unknownState);
+}
+
+async function keyState(
+  services: Services,
+  { userId, connectionId }: Component,
+): Promise<ChecksState> {
+  const key = await describeNpmKey(services, userId, connectionId ?? '');
+  if (!key) return 'none';
+  return key.accepted === null ? 'unknown' : passedIf(key.accepted);
 }
 
 async function workflowState(files: Record<string, string>): Promise<ChecksState> {

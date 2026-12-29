@@ -24,7 +24,7 @@ import { type Publication, packageUrl } from './publication';
         </li>
       }
     </ul>
-    <a class="button" [href]="settingsUrl()" target="_blank" rel="noopener">
+    <a class="button" [class.primary]="primary()" [href]="settingsUrl()" target="_blank" rel="noopener">
       <nx-icon name="external" [size]="18" />
       Configurar en npm
     </a>
@@ -32,6 +32,7 @@ import { type Publication, packageUrl } from './publication';
 })
 export class Publisher {
   readonly publication = input.required<Publication>();
+  readonly primary = input(false);
   protected readonly fields = computed(() => {
     const { repository, workflow, command } = this.publication();
     const [owner = '', name = ''] = repository.split('/');

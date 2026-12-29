@@ -47,6 +47,13 @@ const checkTexts: Record<CheckName, Partial<Record<CheckStatus, string>>> = {
     none: 'Publicador sin estrenar',
     unknown: 'Publicador sin estrenar',
   },
+  packageName: { passed: 'Nombre libre en npm', failed: 'Nombre ocupado en npm' },
+  npmKey: {
+    passed: 'Clave de npm',
+    none: 'Falta la clave de npm',
+    failed: 'npm no acepta la clave',
+    unknown: 'Clave sin comprobar',
+  },
 };
 
 export const checkText = (name: CheckName, status: CheckStatus) => checkTexts[name][status] ?? '';
