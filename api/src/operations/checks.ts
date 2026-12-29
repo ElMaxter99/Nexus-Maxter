@@ -9,12 +9,19 @@ export type CheckName =
   | 'version'
   | 'workedInPre'
   | 'server'
+  | 'configuration'
   | 'unpublished'
   | 'workflow'
   | 'publisher'
   | 'packageName'
   | 'npmKey';
-export type Check = { name: CheckName; status: ChecksState; blocking: boolean };
+export type Check = {
+  name: CheckName;
+  status: ChecksState;
+  blocking: boolean;
+  /** The variables that the version needs and nobody has published. */
+  missing?: string[];
+};
 
 export const passedIf = (value: unknown): ChecksState => (value ? 'passed' : 'failed');
 

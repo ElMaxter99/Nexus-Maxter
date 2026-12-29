@@ -29,13 +29,19 @@ export type CheckName =
   | 'version'
   | 'workedInPre'
   | 'server'
+  | 'configuration'
   | 'unpublished'
   | 'workflow'
   | 'publisher'
   | 'packageName'
   | 'npmKey';
 export type CheckStatus = 'passed' | 'failed' | 'running' | 'none' | 'unknown';
-export type Check = { name: CheckName; status: CheckStatus; blocking: boolean };
+export type Check = {
+  name: CheckName;
+  status: CheckStatus;
+  blocking: boolean;
+  missing?: string[];
+};
 
 export type Note = { title: string; pullRequest: number | null; commit: string };
 export type ReleaseNotes = {

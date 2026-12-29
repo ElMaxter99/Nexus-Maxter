@@ -142,7 +142,10 @@ const actions = {
               </div>
             }
             @if (found.checks.length > 0) {
-              <nx-checks [checks]="found.checks" />
+              <nx-checks
+                [checks]="found.checks"
+                [configuration]="{ component: component().id, environment: environment() }"
+              />
             }
             @if (keepsDatabase()) {
               <nx-note kind="wait" icon="warning">La base de datos no cambia</nx-note>

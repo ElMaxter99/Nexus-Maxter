@@ -24,7 +24,8 @@ export const deploymentGateway: DeploymentGateway = {
         async review(plan) {
           const verdict = await judge(await readFacts(services, plan, expectedCommit));
           if (verdict.kind !== 'allowed') refusal = verdict;
-          return verdict.kind === 'allowed';
+          else if (lacksVariables(plan)) refusal = { kind: 'blocked', blockers: ['notSupported'] };
+          return !refusal;
         },
       });
       return { kind: 'started', deploymentId: operationId };
@@ -40,6 +41,8 @@ export const deploymentGateway: DeploymentGateway = {
     }
   },
 };
+
+const lacksVariables = ({ checks }: Plan) => checks.some(({ name }) => name === 'configuration');
 
 async function readFacts(
   services: Services,

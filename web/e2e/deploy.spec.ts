@@ -196,6 +196,24 @@ test('deploys to PRO after typing it', async ({ nexus, page, isMobile }) => {
   expect(sent).toEqual([{ environment: 'pro', ref: 'v1.3.0', confirmation: 'PRO' }]);
 });
 
+test('does not deploy until a missing variable is added', async ({ nexus, page }) => {
+  const lacking = { name: 'configuration', status: 'failed', blocking: true };
+  await answer(nexus, {
+    ...component,
+    'GET /components/api': { ...api, project: { id: 'shop', name: 'Tienda' } },
+    'POST /components/api/deployments/plan': plan({
+      checks: [...checks, { ...lacking, missing: ['REDIS_URL'] }],
+      ready: false,
+    }),
+  });
+  await page.goto('/components/api/deploy?environment=pro');
+  await expect(page.getByText('Falta REDIS_URL')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Desplegar en PRO' })).toBeDisabled();
+  await nexus.expectAccessible();
+  await page.getByRole('link', { name: 'Añadir REDIS_URL' }).click();
+  await expect(page).toHaveURL(/configuration\?environment=pro&variable=REDIS_URL$/);
+});
+
 const blocked: [string, Answers, string, string | RegExp][] = [
   [
     'CI on its way',

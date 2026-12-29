@@ -1,4 +1,5 @@
 import { and, eq } from 'drizzle-orm';
+import { missingToDeploy } from '../configuration/configuration';
 import { repositoryToken } from '../connections/access';
 import { deployments, type operationKinds, type operationMethods, operations } from '../db/schema';
 import type { ReleaseNotes } from '../domain/release-notes';
@@ -236,8 +237,21 @@ async function runChecks(
     const state = await serverState(services, component);
     if (state !== 'none') add('server', state !== 'unknown', async () => state);
   }
-  return Promise.all(checks);
+  const [found, missing] = await Promise.all([
+    Promise.all(checks),
+    target === 'server' && kind === 'deploy'
+      ? missingToDeploy(services, placeOf(component, environment), candidate.commit)
+      : [],
+  ]);
+  if (missing.length === 0) return found;
+  return [...found, { name: 'configuration', status: 'failed', blocking: true, missing }];
 }
+
+const placeOf = ({ userId, id }: Component, { name }: Environment) => ({
+  userId,
+  componentId: id,
+  environment: name,
+});
 
 async function versionState(
   token: string,

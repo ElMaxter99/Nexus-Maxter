@@ -36,6 +36,7 @@ const checkTexts: Record<CheckName, Partial<Record<CheckStatus, string>>> = {
     failed: 'Servidor sin conexión',
     unknown: 'Servidor sin comprobar',
   },
+  configuration: {},
   unpublished: {
     passed: 'Versión libre en npm',
     failed: 'Versión no disponible',

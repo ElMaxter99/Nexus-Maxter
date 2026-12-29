@@ -408,6 +408,26 @@ async function readCurrent(services: Services, place: Place) {
   } satisfies State;
 }
 
+/** Nothing while the server still reads its own file instead of what Nexus publishes. */
+export async function missingToDeploy(services: Services, place: Place, commit: string) {
+  try {
+    const { repository, token, target, component, ...located } = await locate(services, place);
+    const [{ files, manifest }, declared] = await Promise.all([
+      readEnvironment(token, repository, target.path, located.commit),
+      readDeclared(services, place.userId, component.repository, commit),
+    ]);
+    if (!readManifest(manifest)) return [];
+    return missingVariables(readSpec(declared, target.service), readContents(files));
+  } catch (error) {
+    if (error instanceof Problem && isUnmanaged(error)) return [];
+    throw error;
+  }
+}
+
+const isUnmanaged = ({ code, details }: Problem) =>
+  code === 'repositoryNotReady' ||
+  (code === 'providerRejected' && details?.reason === 'permissions');
+
 async function readDeclared(
   services: Services,
   userId: string,
