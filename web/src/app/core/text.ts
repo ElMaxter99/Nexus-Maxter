@@ -18,6 +18,8 @@ const messages: Partial<Record<string, string>> = {
   passkeyMissing: 'Todavía no tienes una passkey',
   passkeyRejected: 'Esta passkey ya no sirve para entrar',
   passkeyRepeated: 'Este dispositivo ya tiene una passkey',
+  passkeyUnable: 'Este dispositivo no abre secretos',
+  repositoryChanged: 'Ha cambiado en GitHub',
   offline: 'Sin conexión con Nexus',
   usernameTaken: 'Ya hay un usuario con ese nombre',
 };
@@ -29,6 +31,14 @@ const mailReasons: Partial<Record<string, string>> = {
   sender: 'rechaza el remitente',
   recipient: 'rechaza el destinatario',
   quota: 'ha llegado al límite de envíos',
+};
+
+const unreadyReasons: Partial<Record<string, string>> = {
+  registry: 'Falta registry.yaml en nexus-config',
+  public: 'nexus-config tiene que ser privado',
+  keys: 'Las claves de nexus-config no son las tuyas',
+  environment: 'Falta este componente en registry.yaml',
+  recovery: 'Falta el código de recuperación',
 };
 
 const providerReasons: Partial<Record<string, string>> = {
@@ -48,6 +58,9 @@ export function problemText(error: unknown, service?: string) {
   if (error.code === 'providerRejected') {
     return `${service ?? 'El proveedor'} ${providerReasons[reason ?? ''] ?? 'no responde'}`;
   }
+  if (error.code === 'repositoryNotReady') return unreadyReasons[reason ?? ''] ?? 'Algo ha fallado';
+  if (error.code === 'checksFailed' && reason === 'unsigned')
+    return 'Hay cambios sin firmar en GitHub';
   return messages[error.code] ?? 'Algo ha fallado';
 }
 

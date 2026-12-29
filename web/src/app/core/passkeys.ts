@@ -32,8 +32,11 @@ export class Passkeys {
     const optionsJSON = await this.api.post<PublicKeyCredentialCreationOptionsJSON>(
       '/account/passkeys/options',
     );
-    const answer = await startRegistration({ optionsJSON }).catch(explain);
-    return this.api.post<Passkey>('/account/passkeys', answer);
+    const extensions = { ...optionsJSON.extensions, prf: {} };
+    const answer = await startRegistration({
+      optionsJSON: { ...optionsJSON, extensions },
+    }).catch(explain);
+    return this.api.post<Passkey>('/account/passkeys', { ...answer, clientExtensionResults: {} });
   }
 
   stopWaiting() {
@@ -54,6 +57,25 @@ export class Passkeys {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
     const challenge = bufferToBase64URLString(digest);
     return startAuthentication({ optionsJSON: { ...optionsJSON, challenge } }).catch(explain);
+  }
+
+  /** A secret that only this passkey can give, always the same one. It never leaves the device. */
+  async readSecret(purpose: string, passkeyId?: string) {
+    const optionsJSON = await this.api.post<PublicKeyCredentialRequestOptionsJSON>(
+      '/account/confirmation/passkey/options',
+    );
+    const allowCredentials = optionsJSON.allowCredentials?.filter(
+      ({ id }) => !passkeyId || id === passkeyId,
+    );
+    if (!allowCredentials?.length) throw new ApiProblem('passkeyMissing');
+    const salt = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(purpose));
+    const extensions = { ...optionsJSON.extensions, prf: { eval: { first: salt } } };
+    const { id, clientExtensionResults } = await startAuthentication({
+      optionsJSON: { ...optionsJSON, allowCredentials, extensions },
+    }).catch(explain);
+    const { prf } = clientExtensionResults as { prf?: { results?: { first?: BufferSource } } };
+    const first = prf?.results?.first;
+    return { id, secret: first && new Uint8Array(first as ArrayBuffer) };
   }
 
   private async use(optionsPath: string, answerPath: string) {

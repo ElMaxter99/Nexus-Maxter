@@ -1,0 +1,169 @@
+nx-import-review[hidden] {
+  display: none;
+}
+
+.vault {
+  width: 100%;
+}
+
+.vault .steps {
+  padding: 0;
+  order: 0;
+}
+
+nx-recovery-creation,
+nx-code-card,
+nx-code-form,
+nx-written-secrets {
+  display: contents;
+}
+
+.code-groups {
+  margin: 0;
+  padding: 24px 16px;
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  justify-content: space-evenly;
+  gap: 18px 12px;
+  counter-reset: group;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  list-style: none;
+}
+
+.code-groups li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  counter-increment: group;
+}
+
+.code-groups li::before {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  content: counter(group) / "";
+}
+
+.code-actions,
+.code-form-actions {
+  flex-wrap: wrap;
+}
+
+.code-input {
+  min-height: 76px;
+  text-transform: uppercase;
+}
+
+.places-count {
+  color: var(--wait);
+  font-size: 14px;
+}
+
+.places-count.enough {
+  color: var(--ok);
+}
+
+.copy-order .button {
+  width: auto;
+}
+
+.code-sheet {
+  display: none;
+}
+
+.opener-heading {
+  font-size: 20px;
+}
+
+.opener-wait {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text);
+}
+
+.opener-wait > nx-icon {
+  color: var(--accent);
+}
+
+.countdown {
+  color: var(--text-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.export-list .toggle-row {
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 767px) {
+  .vault:has(> :is(nx-code-form, nx-written-secrets)) {
+    flex: 1;
+  }
+
+  .vault nx-code-form form {
+    flex: 1;
+  }
+
+  .code-form-actions {
+    margin-top: auto;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .vault nx-written-secrets .actions:last-of-type {
+    margin-top: auto;
+    flex-direction: column;
+  }
+}
+
+@media (min-width: 768px) {
+  .vault {
+    max-width: 640px;
+  }
+
+  .vault nx-copy-button .button {
+    width: auto;
+  }
+
+  .code-groups {
+    grid-template-columns: repeat(3, max-content);
+  }
+
+  .table.variables .cell-actions {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .table.variables .col-actions {
+    width: 152px;
+  }
+}
+
+@media print {
+  body:has(.code-sheet) * {
+    visibility: hidden;
+  }
+
+  .code-sheet,
+  .code-sheet * {
+    visibility: visible !important;
+  }
+
+  .code-sheet {
+    position: fixed;
+    inset: 0;
+    padding: 12mm;
+    display: block;
+    background: #fff;
+    color: #000;
+  }
+
+  .code-sheet dl {
+    display: grid;
+    grid-template-columns: 28mm 1fr;
+    gap: 3mm;
+  }
+}

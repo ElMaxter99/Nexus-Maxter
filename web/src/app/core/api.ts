@@ -31,6 +31,7 @@ export type ProblemCode =
   | 'passkeyMissing'
   | 'passkeyRejected'
   | 'passkeyRepeated'
+  | 'passkeyUnable'
   | 'providerRejected'
   | 'repositoryChanged'
   | 'repositoryNotReady'

@@ -134,6 +134,22 @@ export const routes: Routes = [
             loadComponent: () => import('./account/passkeys').then((file) => file.PasskeysPage),
           },
           {
+            path: 'recovery',
+            title: 'Código de recuperación',
+            loadComponent: () => import('./vault/recovery-page').then((file) => file.RecoveryPage),
+          },
+          {
+            path: 'recovery/check',
+            title: 'Comprobar el código',
+            loadComponent: () =>
+              import('./vault/recovery-check').then((file) => file.RecoveryCheck),
+          },
+          {
+            path: 'recovery/change',
+            title: 'Cambiar código',
+            loadComponent: () => import('./vault/code-change').then((file) => file.CodeChange),
+          },
+          {
             path: 'scan',
             title: 'Escanear QR',
             loadComponent: () => import('./phone/scan-page').then((file) => file.ScanPage),
@@ -305,6 +321,11 @@ export const routes: Routes = [
             title: 'Importar .env',
             loadComponent: () =>
               import('./configuration/import-page').then((file) => file.ImportPage),
+          },
+          {
+            path: 'configuration/recovery',
+            title: 'Recuperar secretos',
+            loadComponent: () => import('./vault/code-change').then((file) => file.CodeChange),
           },
           {
             path: 'configuration/:environment/review',

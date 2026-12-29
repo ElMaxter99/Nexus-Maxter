@@ -8,11 +8,13 @@ const recipient = z.string().startsWith('age1');
 
 const registry = z.object({
   version: z.literal(1),
-  recipients: z.object({
-    recovery: recipient,
-    personal: recipient.optional(),
-    viewer: recipient.optional(),
-  }),
+  recipients: z
+    .object({
+      recovery: recipient.optional(),
+      personal: recipient.optional(),
+      viewer: recipient.optional(),
+    })
+    .default({}),
   projects: z.record(
     z.string().regex(SERVICE),
     z.object({
@@ -88,6 +90,34 @@ export function findTarget(
   );
   if (targets.length === 1) return targets[0] ?? null;
   return targets.find(({ service }) => service === name.toLowerCase()) ?? null;
+}
+
+export type Location = { path: string; server?: string | undefined };
+
+/** Every environment of the registry, although its component is not in Nexus. */
+export function readLocations(text: string) {
+  const found = registry.safeParse(parseYaml(text)).data;
+  if (!found) return null;
+  const locations = Object.entries(found.projects).flatMap(([project, { services }]) =>
+    Object.entries(services).flatMap(([service, { environments }]) =>
+      Object.entries(environments).map(
+        ([environment, { recipient: server }]): Location => ({
+          path: `${project}/${service}/${environment}`,
+          server,
+        }),
+      ),
+    ),
+  );
+  return { recipients: found.recipients, locations };
+}
+
+/** Changes who can open the secrets without touching the rest of the file. */
+export function writeRecipients(text: string, keys: { recovery: string; viewer: string | null }) {
+  const document = parseDocument(text);
+  document.setIn(['recipients', 'recovery'], keys.recovery);
+  if (keys.viewer) document.setIn(['recipients', 'viewer'], keys.viewer);
+  else document.deleteIn(['recipients', 'viewer']);
+  return document.toString();
 }
 
 export function readSpec(text: string | null, service: string): Spec | null {

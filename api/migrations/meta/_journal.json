@@ -218,6 +218,13 @@
       "when": 1798579240351,
       "tag": "0030_configuration_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1798581867098,
+      "tag": "0031_secret_keys",
+      "breakpoints": true
     }
   ]
 }

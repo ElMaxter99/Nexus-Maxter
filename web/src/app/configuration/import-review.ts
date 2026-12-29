@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Attempt } from '../access/attempt';
 import { Api } from '../core/api';
@@ -85,6 +85,15 @@ type ChosenFile = { fileName: string; content: string };
           </button>
         }
       </div>
+      @if (lacksCode()) {
+        <nx-note kind="wait" icon="warning">
+          Falta el código de recuperación
+          <button action class="button primary" type="button" (click)="codeAsked.emit()">
+            <nx-icon name="key" [size]="18" />
+            Crear código
+          </button>
+        </nx-note>
+      }
       @if (attempt.notice(); as notice) {
         <nx-note [kind]="notice.kind">{{ notice.text }}</nx-note>
       }
@@ -227,7 +236,7 @@ type ChosenFile = { fileName: string; content: string };
           type="button"
           busyLabel="Guardando"
           [busy]="attempt.busy()"
-          [disabled]="total() === 0 || attempt.locked()"
+          [disabled]="total() === 0 || attempt.locked() || lacksCode()"
           (click)="save()"
         >
           Guardar {{ total() }}
@@ -242,7 +251,7 @@ type ChosenFile = { fileName: string; content: string };
           type="button"
           busyLabel="Guardando"
           [busy]="attempt.busy()"
-          [disabled]="total() === 0 || attempt.locked()"
+          [disabled]="total() === 0 || attempt.locked() || lacksCode()"
           (click)="save()"
         >
           Guardar {{ total() }}
@@ -296,6 +305,7 @@ export class ImportReview {
   readonly configuration = input.required<Configuration>();
   readonly source = input.required<ImportSource>();
   readonly back = input.required<BackLink>();
+  readonly codeAsked = output<void>();
 
   protected readonly mask = SECRET_MASK;
   protected readonly states = states;
@@ -336,6 +346,13 @@ export class ImportReview {
   );
   protected readonly total = computed(
     () => this.pending().length + this.fileRows().filter(({ fileName }) => fileName).length,
+  );
+
+  protected readonly lacksCode = computed(
+    () =>
+      !this.configuration().recipients.recovery &&
+      (this.pending().some(({ kind }) => kind === 'secret') ||
+        this.fileRows().some(({ fileName }) => fileName)),
   );
 
   protected kindOf(state: ImportState) {

@@ -15,8 +15,11 @@ import { SECRET_MASK, type Variable } from './configuration';
       @if (missing()) {
         <nx-badge kind="bad" icon="warning">Falta</nx-badge>
       }
-    } @else if (shown.kind === 'value') {
-      <span class="mono">{{ shown.value }}</span>
+    } @else if (shown.value !== undefined) {
+      <span class="mono" [class.file-value]="shown.kind === 'secret'">{{ shown.value }}</span>
+      @if (shown.kind === 'secret' && left()) {
+        <span class="mono countdown">{{ left() }} s</span>
+      }
     } @else if (shown.hidden) {
       <span class="concealed"><nx-icon name="lock" [size]="16" /> Oculto</span>
     } @else {
@@ -28,5 +31,7 @@ import { SECRET_MASK, type Variable } from './configuration';
 export class VariableValue {
   readonly variable = input.required<Variable | undefined>();
   readonly missing = input(false);
+  /** Seconds until an open secret is covered again. */
+  readonly left = input(0);
   protected readonly mask = SECRET_MASK;
 }

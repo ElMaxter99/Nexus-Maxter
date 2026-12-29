@@ -126,7 +126,7 @@ export class SetupApi {
   static async start(page: Page, changes: Record<string, Reply> = {}) {
     const api = new SetupApi();
     Object.assign(api.replies, changes);
-    await page.route(/\/api\/(projects|components|connections|setup)\b/, async (route) => {
+    await page.route(/\/api\/(projects|components|connections|setup|vault)\b/, async (route) => {
       const request = route.request();
       const path = new URL(request.url()).pathname.replace('/api', '');
       const key = `${request.method()} ${path}`;

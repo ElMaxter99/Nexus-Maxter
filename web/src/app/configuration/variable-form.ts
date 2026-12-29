@@ -1,4 +1,5 @@
 import { Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Attempt } from '../access/attempt';
 import { Api } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
@@ -26,7 +27,7 @@ const LONGEST = 32_000;
 
 @Component({
   selector: 'nx-variable-form',
-  imports: [Dialog, EnvironmentTag, Field, Icon, Note, Segments, SubmitButton, Toggle],
+  imports: [Dialog, EnvironmentTag, Field, Icon, Note, RouterLink, Segments, SubmitButton, Toggle],
   template: `
     <nx-dialog [label]="title()" [filling]="true" (closed)="close()">
       <form (submit)="$event.preventDefault(); save()">
@@ -96,6 +97,15 @@ const LONGEST = 32_000;
             />
           </div>
         }
+        @if (lacksCode()) {
+          <nx-note kind="wait" icon="warning">
+            Falta el código de recuperación
+            <a action class="button primary" routerLink="/account/recovery">
+              <nx-icon name="key" [size]="18" />
+              Crear código
+            </a>
+          </nx-note>
+        }
         <div class="dialog-foot">
           @if (isChange()) {
             <button class="button ghost danger-text" type="button" [disabled]="attempt.busy()" (click)="remove()">
@@ -107,7 +117,7 @@ const LONGEST = 32_000;
           <button class="button wide-only" type="button" [disabled]="attempt.busy()" (click)="close()">
             Cancelar
           </button>
-          <button nxSubmit busyLabel="Guardando" [busy]="attempt.busy()" [disabled]="attempt.locked()">
+          <button nxSubmit busyLabel="Guardando" [busy]="attempt.busy()" [disabled]="attempt.locked() || lacksCode()">
             Guardar
           </button>
         </div>
@@ -158,6 +168,10 @@ export class VariableForm {
     if (!this.isChange()) return 'Añadir variable';
     return this.kind() === 'secret' ? 'Cambiar secreto' : 'Cambiar variable';
   });
+
+  protected readonly lacksCode = computed(
+    () => this.kind() === 'secret' && !this.configuration().recipients.recovery,
+  );
 
   protected readonly nameError = computed(() => {
     if (!this.tried() || this.variable()) return undefined;

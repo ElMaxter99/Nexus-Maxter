@@ -7,6 +7,7 @@ import { adminRoutes } from './admin/routes';
 import { alertRoutes } from './alerts/routes';
 import { authRoutes } from './auth/routes';
 import { configurationRoutes } from './configuration/routes';
+import { vaultRoutes } from './configuration/vault-routes';
 import { connectionRoutes } from './connections/routes';
 import { isNewer, VERSION } from './domain/nexus-versions';
 import { Problem } from './http/problem';
@@ -23,7 +24,7 @@ import { componentVersionRoutes, projectVersionRoutes, versionRoutes } from './v
 const MAX_BODY_BYTES = 32_000;
 const MAX_LARGE_BYTES = 1_000_000;
 const LARGE_BODIES =
-  /^\/api\/(admin\/telegram\/profile|components\/[^/]+\/configuration\/[^/]+\/(changes|publication))$/;
+  /^\/api\/(admin\/telegram\/profile|components\/[^/]+\/configuration\/[^/]+\/(changes|publication)|vault\/rotation)$/;
 
 /** Getting in, looking things up and going on with what has already started. */
 const OPEN_TO_OLD_PAGES =
@@ -92,6 +93,7 @@ export function createApp(services: Services) {
   app.route('/api/components', deploymentRoutes(services));
   app.route('/api/components', componentVersionRoutes(services));
   app.route('/api/components', configurationRoutes(services));
+  app.route('/api/vault', vaultRoutes(services));
   app.route('/api/versions', versionRoutes(services));
   app.route('/api/operations', operationRoutes(services));
   app.route('/api/libraries', libraryRoutes(services));

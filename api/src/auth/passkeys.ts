@@ -6,6 +6,7 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
+import { decodeCredentialPublicKey } from '@simplewebauthn/server/helpers';
 import { and, count, desc, eq, gt, isNull, lte } from 'drizzle-orm';
 import type { z } from 'zod';
 import {
@@ -195,9 +196,54 @@ export async function verifyPasskeySignature(
   services: Services,
   userId: string,
   answer: PasskeyAnswer,
-  challenge: string,
+  text: string,
 ) {
-  await verifyPasskey(services, answer, userId, challenge);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  await verifyPasskey(services, answer, userId, encodeBase64Url(new Uint8Array(digest)));
+}
+
+/** What a server needs to accept the versions signed with this passkey. */
+export async function describeSigner(services: Services, userId: string, id: string) {
+  const [found] = await services.database
+    .select({ publicKey: passkeys.publicKey })
+    .from(passkeys)
+    .where(and(eq(passkeys.userId, userId), eq(passkeys.id, id)));
+  if (!found) throw new Problem('notFound');
+  return {
+    id,
+    type: 'webauthn',
+    publicKey: await exportKey(decodeBase64Url(found.publicKey)),
+    origin: services.origin,
+    relyingParty: relyingParty(services),
+  };
+}
+
+const EC = 2;
+const RSA = 3;
+
+async function exportKey(encoded: Uint8Array<ArrayBuffer>) {
+  const found = decodeCredentialPublicKey(encoded) as unknown as Map<number, unknown>;
+  const text = (key: number) => {
+    const value = found.get(key);
+    if (!(value instanceof Uint8Array)) throw new Problem('notSupported');
+    return encodeBase64Url(new Uint8Array(value));
+  };
+  const read = (key: JsonWebKey, algorithm: { name: string; namedCurve?: string; hash?: string }) =>
+    crypto.subtle.importKey('jwk', key, algorithm, true, ['verify']);
+  const type = found.get(1);
+  if (type !== EC && type !== RSA) throw new Problem('notSupported');
+  const key =
+    type === EC
+      ? await read(
+          { kty: 'EC', crv: 'P-256', x: text(-2), y: text(-3) },
+          { name: 'ECDSA', namedCurve: 'P-256' },
+        )
+      : await read(
+          { kty: 'RSA', n: text(-1), e: text(-2) },
+          { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+        );
+  const exported = (await crypto.subtle.exportKey('spki', key)) as ArrayBuffer;
+  return btoa(String.fromCharCode(...new Uint8Array(exported)));
 }
 
 const checkPasskey = (

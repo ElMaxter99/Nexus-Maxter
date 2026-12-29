@@ -9,13 +9,19 @@ import { Dialog } from '../ui/dialog';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { NeedsConnection } from '../ui/needs-connection';
+import { Note } from '../ui/note';
 import { Segments } from '../ui/segments';
+import { openText } from '../vault/age';
+import { SecretOpener } from '../vault/secret-opener';
 import { ComparisonView } from './comparison-view';
 import {
   type ConfigurationVersion,
+  canBeSeen,
   changeDates,
+  configurationPath,
   environmentNames,
   isSecret,
+  isSet,
   listed,
 } from './configuration';
 import {
@@ -23,21 +29,28 @@ import {
   createConfigurationLoader,
   readVersions,
 } from './configuration-data';
+import { formatDotenv } from './dotenv';
+import { ExportDialog } from './export-dialog';
+import { Revealed } from './revealed';
 import { VariableForm } from './variable-form';
 import { VariableList } from './variable-list';
 
 type View = EnvironmentName | 'compare';
+type Opening = { heading: string; use: (identity: string) => Promise<void> };
 
 @Component({
   imports: [
     Badge,
     ComparisonView,
     Dialog,
+    ExportDialog,
     Icon,
     LoadError,
     NeedsConnection,
+    Note,
     Page,
     RouterLink,
+    SecretOpener,
     Segments,
     VariableForm,
     VariableList,
@@ -53,6 +66,12 @@ type View = EnvironmentName | 'compare';
             <nx-icon name="upload" [size]="18" />
             Importar
           </a>
+          @if (canExport()) {
+            <button nxNeedsConnection class="button wide-only" type="button" (click)="exporting.set(true)">
+              <nx-icon name="export" [size]="18" />
+              Exportar
+            </button>
+          }
           <a nxNeedsConnection class="button wide-only" routerLink="." [queryParams]="{ variable: '' }" queryParamsHandling="merge">
             <nx-icon name="plus" [size]="18" />
             Añadir
@@ -63,6 +82,12 @@ type View = EnvironmentName | 'compare';
         </ng-container>
       }
       @if (data.value(); as current) {
+        @if (exported(); as name) {
+          <nx-note kind="wait" icon="warning">
+            {{ name }} descargado sin cifrar
+            <button action class="button" type="button" (click)="exported.set(undefined)">Hecho</button>
+          </nx-note>
+        }
         <div class="configuration-bar">
           @if (views().length > 1) {
             <nx-segments label="Entorno" [options]="views()" [value]="view()" (valueChange)="show($event)" />
@@ -76,6 +101,19 @@ type View = EnvironmentName | 'compare';
             } @else {
               <nx-badge class="version-link" kind="off" icon="clock">Sin publicar</nx-badge>
             }
+          } @else if (comparison() && canCompareSecrets()) {
+            @if (revealed.any()) {
+              <button class="button" type="button" (click)="revealed.conceal()">
+                <nx-icon name="conceal" [size]="18" />
+                Tapar secretos
+                <span class="mono countdown">{{ revealed.left() }} s</span>
+              </button>
+            } @else {
+              <button nxNeedsConnection class="button" type="button" (click)="opening.set({ heading: 'Ver secretos', use: revealAll })">
+                <nx-icon name="eye" [size]="18" />
+                Ver secretos
+              </button>
+            }
           }
         </div>
         @if (failure(); as problem) {
@@ -87,7 +125,7 @@ type View = EnvironmentName | 'compare';
             <nx-variable-list heading="Configuración" [variables]="plain()" [missing]="shown.missing" [dates]="dates()" />
           }
           @if (secrets().length) {
-            <nx-variable-list heading="Secretos" [variables]="secrets()" [missing]="shown.missing" [dates]="dates()" />
+            <nx-variable-list heading="Secretos" [variables]="secrets()" [missing]="shown.missing" [dates]="dates()" [left]="revealed.left()" [canOpen]="true" (opened)="reveal($event)" (concealed)="revealed.conceal()" />
           }
           @if (!plain().length && !secrets().length) {
             <div class="empty">
@@ -107,7 +145,7 @@ type View = EnvironmentName | 'compare';
             <nx-variable-form
               [componentId]="id()"
               [environment]="environment()"
-              [place]="current.component.name + ' · ' + current.component.project.name"
+              [place]="place()"
               [configuration]="shown"
               [name]="variable() || undefined"
               (saved)="settle()"
@@ -142,7 +180,19 @@ type View = EnvironmentName | 'compare';
           <nx-icon name="upload" [size]="20" />
           <span class="lines label-main">Importar .env</span>
         </a>
+        @if (canExport()) {
+          <button class="row menu-row" type="button" (click)="choosing.set(false); exporting.set(true)">
+            <nx-icon name="export" [size]="20" />
+            <span class="lines label-main">Exportar .env</span>
+          </button>
+        }
       </nx-dialog>
+    }
+    @if (exporting() && configuration()) {
+      <nx-export-dialog [environment]="environment()" [place]="place()" [configuration]="configuration()!" (exported)="export($event)" (closed)="exporting.set(false)" />
+    }
+    @if (opening(); as opening) {
+      <nx-secret-opener [heading]="opening.heading" [componentId]="id()" [use]="opening.use" (closed)="stopOpening()" />
     }
   `,
 })
@@ -155,7 +205,12 @@ export class ConfigurationPage {
   readonly variable = input<string>();
 
   protected readonly data = createConfigurationLoader(this.id);
+  protected readonly revealed = new Revealed();
   protected readonly choosing = signal(false);
+  protected readonly exporting = signal(false);
+  /** The file that has just been downloaded. */
+  protected readonly exported = signal<string | undefined>(undefined);
+  protected readonly opening = signal<Opening | undefined>(undefined);
   protected readonly problemText = configurationProblem;
   private readonly versions = signal<Partial<Record<EnvironmentName, ConfigurationVersion[]>>>({});
 
@@ -184,6 +239,14 @@ export class ConfigurationPage {
   });
   protected readonly configuration = computed(() =>
     this.view() === 'compare' ? undefined : this.valueOf(this.environment()),
+  );
+  protected readonly place = computed(() => {
+    const component = this.data.value()?.component;
+    return component ? `${component.name} · ${component.project.name}` : '';
+  });
+  protected readonly canExport = computed(() => !!this.configuration()?.variables.some(isSet));
+  protected readonly canCompareSecrets = computed(() =>
+    Object.values(this.comparison() ?? {}).some(({ variables }) => variables.some(canBeSeen)),
   );
   protected readonly comparison = computed(() => {
     const [pre, pro] = [this.valueOf('pre'), this.valueOf('pro')];
@@ -214,11 +277,70 @@ export class ConfigurationPage {
   }
 
   protected show(view: View) {
+    this.revealed.conceal();
     void this.navigate({ environment: view, variable: null }, true);
   }
 
   protected edit(name: string | null) {
     void this.navigate({ variable: name }, name === null);
+  }
+
+  protected reveal(name: string) {
+    const environment = this.environment();
+    const use = async (identity: string) => {
+      const secrets = await this.openSecrets(identity, environment, name);
+      this.revealed.show({ [environment]: secrets });
+    };
+    this.opening.set({ heading: `Ver ${name}`, use });
+  }
+
+  protected readonly revealAll = async (identity: string) => {
+    const [pre, pro] = await Promise.all([
+      this.openSecrets(identity, 'pre'),
+      this.openSecrets(identity, 'pro'),
+    ]);
+    this.revealed.show({ pre, pro });
+  };
+
+  protected stopOpening() {
+    this.opening.set(undefined);
+  }
+
+  protected export(withSecrets: boolean) {
+    this.exporting.set(false);
+    const environment = this.environment();
+    if (!withSecrets) {
+      this.download(environment, new Map());
+      return;
+    }
+    const use = async (identity: string) =>
+      this.download(environment, await this.openSecrets(identity, environment));
+    this.opening.set({ heading: 'Exportar', use });
+  }
+
+  private download(environment: EnvironmentName, secrets: ReadonlyMap<string, string>) {
+    const variables = this.valueOf(environment)?.variables ?? [];
+    const values = variables.flatMap(({ name, kind, value }) => {
+      const found = kind === 'value' ? value : secrets.get(name);
+      return found === undefined ? [] : [[name, found] as const];
+    });
+    const link = document.createElement('a');
+    link.download = `${environment}.env`;
+    link.href = `data:text/plain;charset=utf-8,${encodeURIComponent(formatDotenv(values))}`;
+    link.click();
+    this.exported.set(link.download);
+  }
+
+  private async openSecrets(identity: string, environment: EnvironmentName, only?: string) {
+    const visible = (this.valueOf(environment)?.variables ?? [])
+      .filter((variable) => canBeSeen(variable) && (!only || variable.name === only))
+      .map(({ name }) => name);
+    const path = `${configurationPath(this.id(), environment)}/secrets`;
+    const sealed = await this.api.get<Record<string, string>>(path);
+    const opened = visible.map(
+      async (name) => [name, await openText(sealed[name] ?? '', identity)] as const,
+    );
+    return new Map(await Promise.all(opened));
   }
 
   protected async settle() {
@@ -236,7 +358,7 @@ export class ConfigurationPage {
 
   private valueOf(name: EnvironmentName) {
     const outcome = this.data.value()?.outcomes[name];
-    return outcome && 'value' in outcome ? outcome.value : undefined;
+    return outcome && 'value' in outcome ? this.revealed.applyTo(outcome.value, name) : undefined;
   }
 
   /** The list is complete without them. */

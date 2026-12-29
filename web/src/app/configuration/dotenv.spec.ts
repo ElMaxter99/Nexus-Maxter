@@ -1,4 +1,4 @@
-import { parseDotenv } from './dotenv';
+import { formatDotenv, parseDotenv } from './dotenv';
 
 const read = (text: string) => Object.fromEntries(parseDotenv(text).values);
 const problems = (text: string) =>
@@ -53,4 +53,18 @@ C="sin cerrar`;
     [5, 'B', 'Hay texto tras las comillas'],
     [6, 'C', 'Comillas sin cerrar'],
   ]);
+});
+
+it('reads what it writes', () => {
+  const values = new Map([
+    ['API_PORT', '3303'],
+    ['EMPTY', ''],
+    ['URL', 'mongodb://radar:a#b$c@mongo:27017/radar?x=1'],
+    ['TEXT', ' con "comillas" y espacios '],
+    ['QUOTE', "l'altra $HOME \\n \\"],
+    ['KEY', '-----BEGIN-----\nabc$1\r\n\tdef\n-----END-----\n'],
+  ]);
+  const text = formatDotenv(values);
+  expect(parseDotenv(text)).toEqual({ values, problems: [] });
+  expect(text).toContain('API_PORT=3303\nEMPTY=\n');
 });
