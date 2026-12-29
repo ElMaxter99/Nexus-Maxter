@@ -1,6 +1,7 @@
 import { Component, input, output } from '@angular/core';
 import type { ReleaseNotes } from '../deploy/deployment';
 import { Dialog } from '../ui/dialog';
+import { Icon } from '../ui/icon';
 import { SubmitButton } from '../ui/submit-button';
 import { VersionNotes } from './version-notes';
 
@@ -10,17 +11,25 @@ export type VersionChange = {
   migrations: number;
   reversible: boolean;
   removed?: ReleaseNotes | null;
+  /** It waits for the CI instead of starting now. */
+  waits?: boolean;
 };
 
 @Component({
   selector: 'nx-confirm-version',
-  imports: [Dialog, SubmitButton, VersionNotes],
+  imports: [Dialog, Icon, SubmitButton, VersionNotes],
   template: `
     @let next = change();
     <nx-dialog [label]="title()" (closed)="closed.emit()">
       <form (submit)="$event.preventDefault(); confirmed.emit()">
         <h2>{{ title() }}</h2>
         <dl class="data">
+          @if (next.waits) {
+            <div>
+              <dt>Cuándo</dt>
+              <dd>Al pasar la CI</dd>
+            </div>
+          }
           <div>
             <dt>Ahora</dt>
             <dd>{{ from() }}</dd>
@@ -59,7 +68,12 @@ export type VersionChange = {
             [class.danger]="next.action === 'Volver'"
             [busy]="busy()"
           >
-            {{ next.action === 'Volver' ? 'Volver a ' + next.version : next.action }}
+            @if (next.waits) {
+              <nx-icon name="clock" [size]="18" />
+              Programar
+            } @else {
+              {{ next.action === 'Volver' ? 'Volver a ' + next.version : next.action }}
+            }
           </button>
         </div>
       </form>

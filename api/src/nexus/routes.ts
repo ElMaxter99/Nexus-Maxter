@@ -3,19 +3,24 @@ import { z } from 'zod';
 import { VERSION } from '../domain/nexus-versions';
 import { Problem } from '../http/problem';
 import { readBody } from '../http/request';
-import { recordAction, type SessionVariables } from '../http/session';
+import { actorOf, recordAction, type SessionVariables } from '../http/session';
 import { retryRequest } from '../operations/ci-runs';
 import type { Services } from '../services';
 import { describeActivity } from './activity';
+import {
+  awaitedRequest,
+  awaitNexusVersion,
+  describeAwaitedNexus,
+  forgetAwaitedNexus,
+} from './awaited';
 import { cancelCi, describeCi, retryCi, retryCiJob, usualDurations } from './ci';
 import { createVersion, prepareVersion, versionRequest } from './creation';
-import { activityId, deployVersion, followDeployment, launchVersion } from './deployments';
+import { deployVersion, followDeployment, launchVersion } from './deployments';
 import { describeNexusHistory, describeNexusVersion } from './history';
-import { nextLook } from './launches';
+import { recordCreation, recordLaunch } from './records';
 import { getNexusRules, nexusRulesRequest, saveNexusRules } from './rules';
 import { nexusScheduleRoutes } from './schedule-routes';
 import { describeNexus, findNewVersion } from './status';
-import { recordNexusStep } from './steps';
 
 const COMMIT = /^[0-9a-f]{40,64}$/;
 const creation = versionRequest.extend({ deploy: z.boolean().default(false) });
@@ -23,20 +28,10 @@ const creation = versionRequest.extend({ deploy: z.boolean().default(false) });
 export function nexusRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
 
-  const recordLaunch = async (context: Context<SessionVariables>, version: string, id: string) => {
-    await recordNexusStep(services, context.get('session').user, {
-      kind: 'deploy',
-      version,
-      deploymentId: id,
-      followAt: nextLook(services),
-    });
-    await recordAction(services, context, {
-      action: 'nexus',
-      summary: `Despliegue de Nexus ${version}`,
-      change: { before: services.release.version, after: version },
-      operationId: activityId(id),
-    });
-  };
+  const requesterOf = (context: Context<SessionVariables>) => ({
+    ...actorOf(services, context),
+    username: context.get('session').user.username,
+  });
 
   routes.get('/', async (context) => context.json(await describeNexus(services)));
 
@@ -58,15 +53,12 @@ export function nexusRoutes(services: Services) {
     const { deploy, ...request } = await readBody(context, creation);
     const { version } = request;
     await createVersion(services, request);
-    await recordNexusStep(services, context.get('session').user, { kind: 'create', version });
-    await recordAction(services, context, {
-      action: 'nexus',
-      summary: `Nexus ${version} creada`,
-    }).catch(console.error);
+    await recordCreation(services, requesterOf(context), version).catch(console.error);
+    await forgetAwaitedNexus(services).catch(console.error);
     if (!deploy) return context.json({ version }, 201);
     try {
       const id = await launchVersion(services, version);
-      await recordLaunch(context, version, id).catch(console.error);
+      await recordLaunch(services, requesterOf(context), version, id).catch(console.error);
       return context.json({ version, deployment: { id } }, 201);
     } catch (error) {
       if (!(error instanceof Problem)) console.error(error);
@@ -74,6 +66,30 @@ export function nexusRoutes(services: Services) {
         error instanceof Problem ? error : { code: 'unexpected', details: {} };
       return context.json({ version, problem: { code, details } }, 201);
     }
+  });
+
+  routes.get('/versions/awaited', async (context) =>
+    context.json(await describeAwaitedNexus(services)),
+  );
+
+  routes.post('/versions/awaited', async (context) => {
+    await awaitNexusVersion(
+      services,
+      await readBody(context, awaitedRequest),
+      requesterOf(context),
+    );
+    return context.json(await describeAwaitedNexus(services));
+  });
+
+  routes.delete('/versions/awaited', async (context) => {
+    const forgotten = await forgetAwaitedNexus(services);
+    if (forgotten?.status === 'waiting') {
+      await recordAction(services, context, {
+        action: 'nexus',
+        summary: `Nexus ${forgotten.version} ya no se crea al pasar la CI`,
+      });
+    }
+    return context.body(null, 204);
   });
 
   routes.get('/ci', async (context) => {
@@ -116,7 +132,7 @@ export function nexusRoutes(services: Services) {
   routes.post('/deployments', async (context) => {
     const { version } = await readBody(context, z.object({ version: z.string().regex(VERSION) }));
     const id = await deployVersion(services, version);
-    await recordLaunch(context, version, id);
+    await recordLaunch(services, requesterOf(context), version, id);
     return context.json({ id }, 202);
   });
 

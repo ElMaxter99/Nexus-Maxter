@@ -3,6 +3,7 @@ import { purgeActivity } from './audit/activity';
 import { purgeMails } from './audit/mails';
 import { checkOldestConnection } from './connections/check';
 import { checkOldestIntegration } from './integrations/health';
+import { runAwaitedNexus } from './nexus/awaited';
 import { purgeNexusRuns } from './nexus/history';
 import { runNexusSchedules } from './nexus/schedule-runs';
 import { refreshRunning } from './operations/operations';
@@ -12,12 +13,16 @@ import { purgeRuns } from './schedules/history';
 import { runDueSchedules } from './schedules/runner';
 import type { Services } from './services';
 import { purgePeople } from './telegram/people';
+import { runAwaitedVersions } from './versions/awaited';
 
 const tasks = {
   runningDeployments: (services: Services) => refreshRunning(services, 1),
-  /** Both together would go over what a Worker can ask for in one run. */
+  /** All of them together would go over what a Worker can ask for in one run. */
   schedules: async (services: Services) =>
-    (await runNexusSchedules(services)) || runDueSchedules(services, deploymentGateway),
+    (await runAwaitedNexus(services)) ||
+    (await runAwaitedVersions(services)) ||
+    (await runNexusSchedules(services)) ||
+    runDueSchedules(services, deploymentGateway),
   alerts: deliverAlerts,
   components: refreshOldest,
   connections: checkOldestConnection,

@@ -1,4 +1,4 @@
-import type { Request, Route } from '@playwright/test';
+import type { Page, Request, Route } from '@playwright/test';
 import { expect, type Nexus, PASSWORD, test } from './fixtures';
 
 const COMMIT = '409e431'.padEnd(40, '0');
@@ -167,6 +167,8 @@ const settings = {
   workflows: ['deploy-pro.yml'],
 };
 
+const checksOf = (page: Page) => page.locator('.checks-card > details > summary');
+
 type Answers = Record<string, unknown>;
 
 async function answer({ page }: Nexus, changes: Answers = {}) {
@@ -177,6 +179,7 @@ async function answer({ page }: Nexus, changes: Answers = {}) {
     'GET /components/api/activity': [],
     'GET /components/api/ci': [],
     'GET /components/api/version': next(),
+    'GET /components/api/version/awaited': null,
     'GET /components/api/version/summary': settings.settings,
     'GET /components/api/version/settings': settings,
     ...changes,
@@ -234,6 +237,8 @@ test('rehearses a version, creates it and follows it until PRO', async ({ nexus,
   await nexus.expectAccessible();
   isHeld = false;
   await expect(page.getByText('9 cambios')).toBeVisible();
+  await expect(checksOf(page)).toContainText('Todo en verde');
+  await checksOf(page).click();
   await expect(page.getByText('Versión 1.3.0 en package.json')).toBeVisible();
   const create = page.getByRole('button', { name: 'Crear v1.3.0' }).filter({ visible: true });
   await expect(create).toBeDisabled();
@@ -302,11 +307,14 @@ test('follows the CI of a project, cuts it and repeats it', async ({ nexus, page
     [`POST ${CI}/${COMMIT}/retry`]: {},
   });
   await page.goto('/components/api/versions/new');
-  await expect(page.getByText('CI en curso')).toBeVisible();
+  await expect(checksOf(page)).toContainText('CI en curso · 1 de 3 trabajos');
+  await checksOf(page).click();
   await expect(page.getByText('Precios por provincia')).toBeVisible();
   await expect(page.getByText('Quedan unos 6 min')).toBeVisible();
   await expect(page.getByText(/^2 min \d+ s de 6 min$/)).toBeVisible();
-  const waits = page.getByRole('button', { name: 'Esperando a la CI' }).filter({ visible: true });
+  const waits = page
+    .getByRole('button', { name: 'Crear v1.3.0 al pasar la CI' })
+    .filter({ visible: true });
   await expect(waits).toBeDisabled();
   await nexus.expectAccessible();
 
@@ -325,7 +333,7 @@ test('follows the CI of a project, cuts it and repeats it', async ({ nexus, page
   answers['POST /versions/next/advance'] = version({ checks: checks({ ci: 'failed' }) });
   const ended = { status: 'cancelled', finishedAt: secondsAgo(0), jobs: [] };
   answers[`GET ${CI}`] = { current: ciRun(ended), others: [] };
-  await expect(page.getByText('CI cortada')).toBeVisible();
+  await expect(checksOf(page)).toContainText('CI cortada');
   const again = page.getByRole('button', { name: 'Volver a ensayar' }).filter({ visible: true });
   await expect(again).toBeEnabled();
   await nexus.expectAccessible();
@@ -334,7 +342,7 @@ test('follows the CI of a project, cuts it and repeats it', async ({ nexus, page
   answers['POST /versions/next/advance'] = waiting;
   const queued = { status: 'queued', startedAt: secondsAgo(0), jobs: [] };
   answers[`GET ${CI}`] = { current: ciRun(queued), others: [] };
-  await expect(page.getByText('CI en cola')).toBeVisible();
+  await expect(checksOf(page)).toContainText('CI en cola');
   await expect(page.getByText('Suele tardar 8 min')).toBeVisible();
   await expect(waits).toBeDisabled();
 
@@ -343,7 +351,7 @@ test('follows the CI of a project, cuts it and repeats it', async ({ nexus, page
     current: ciRun({ status: 'passed', finishedAt: secondsAgo(0) }),
     others: [],
   };
-  await expect(page.getByText('CI en verde')).toBeVisible({ timeout: 20_000 });
+  await expect(checksOf(page)).toContainText('Todo en verde', { timeout: 20_000 });
   await expect(page.getByLabel('Escribe PRO')).toBeEnabled();
 });
 
@@ -414,6 +422,7 @@ test('cuts a CI that the version of a project does not need', async ({ nexus, pa
   await page.goto('/components/api/versions/new');
   await expect(page.getByRole('heading', { name: 'Otras CI en marcha' })).toBeVisible();
   await expect(page.getByText('fix/municipios')).toBeVisible();
+  await checksOf(page).click();
   await expect(page.getByRole('link', { name: 'Ver en GitHub' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cortar CI' })).toBeHidden();
   await expect(page.getByRole('progressbar', { name: 'Progreso de la CI' })).toBeHidden();
@@ -421,6 +430,120 @@ test('cuts a CI that the version of a project does not need', async ({ nexus, pa
   answers[`GET ${CI}`] = { current: external, others: [] };
   await page.getByRole('button', { name: 'Cortar la CI de Buscador de municipios' }).click();
   await expect(page.getByText('Cortada')).toBeVisible();
+});
+
+const awaited = (changes: object = {}) => ({
+  versionId: 'next',
+  tag: 'v1.3.0',
+  commit: COMMIT,
+  deployPre: true,
+  status: 'waiting',
+  reason: null,
+  createdAt: new Date().toISOString(),
+  ...changes,
+});
+const AWAITED = '/components/api/version/awaited';
+
+test('leaves a version to be created when the CI passes', async ({ nexus, page }) => {
+  test.slow();
+  const waiting = version({ checks: checks({ ci: 'running' }) });
+  const sent: unknown[] = [];
+  const answers = await answer(nexus, {
+    'POST /components/api/version/rehearsals': waiting,
+    'POST /versions/next/advance': waiting,
+    [`GET ${CI}`]: { current: ciRun(), others: [] },
+    [`GET ${CI}/usual`]: usualCi,
+    'POST /versions/next/await': { code: 'providerRejected' },
+    [`DELETE ${AWAITED}`]: () => {
+      answers[`GET ${AWAITED}`] = null;
+      return {};
+    },
+  });
+  await page.goto('/components/api/versions/new');
+  const button = page
+    .getByRole('button', { name: 'Crear v1.3.0 al pasar la CI' })
+    .filter({ visible: true });
+  await expect(button).toBeDisabled();
+  await page.getByRole('switch', { name: 'Desplegar también en PRE' }).click();
+  await page.getByLabel('Escribe PRO').fill('PRO');
+  await button.click();
+  await expect(page.getByText('No se ha programado')).toBeVisible();
+
+  answers['POST /versions/next/await'] = (request: Request) => {
+    sent.push(request.postDataJSON());
+    answers[`GET ${AWAITED}`] = awaited();
+    return {};
+  };
+  await button.click();
+  const card = page.getByRole('region', { name: 'Programada' });
+  await expect(card).toContainText('v1.3.0 se crea al pasar la CI');
+  await expect(card).toContainText('Sale a PRO · Hoy');
+  await expect(page.getByLabel('Escribe PRO')).toBeHidden();
+  await expect(page.getByRole('switch', { name: 'Desplegar también en PRE' })).toBeDisabled();
+  expect(sent).toEqual([{ confirmation: 'PRO', deployPre: true }]);
+  await nexus.expectAccessible();
+
+  await page.reload();
+  await expect(card).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Desplegar también en PRE' })).toBeChecked();
+  await card.getByRole('button', { name: 'No crear' }).click();
+  await expect(card).toBeHidden();
+  await expect(page.getByLabel('Escribe PRO')).toBeEnabled();
+
+  answers[`GET ${AWAITED}`] = awaited();
+  answers['GET /versions/next'] = deploying();
+  await page.reload();
+  await expect(card).toBeVisible();
+  answers[`GET ${AWAITED}`] = awaited({ status: 'created' });
+  await expect(page).toHaveURL(/\/components\/api\/versions\/next$/, { timeout: 15_000 });
+});
+
+test('says why a version was not created', async ({ nexus, page }) => {
+  test.slow();
+  const waiting = version({ checks: checks({ ci: 'running' }) });
+  const failed = version({ checks: checks({ ci: 'failed' }) });
+  const forgotten: string[] = [];
+  const jobs = [ciJob('Lint', 'succeeded', 130, 82), ciJob('Tests', 'failed', 130, 1)];
+  const answers = await answer(nexus, {
+    'POST /components/api/version/rehearsals': waiting,
+    'POST /versions/next/advance': waiting,
+    [`GET ${AWAITED}`]: awaited(),
+    [`GET ${CI}`]: { current: ciRun(), others: [] },
+    [`GET ${CI}/usual`]: usualCi,
+    [`DELETE ${AWAITED}`]: (request: Request) => {
+      forgotten.push(request.method());
+      answers[`GET ${AWAITED}`] = null;
+      return {};
+    },
+  });
+  await page.goto('/components/api/versions/new');
+  await expect(page.getByRole('region', { name: 'Programada' })).toBeVisible();
+  answers['POST /versions/next/advance'] = failed;
+  answers[`GET ${CI}`] = {
+    current: ciRun({ status: 'failed', finishedAt: secondsAgo(1), jobs }),
+    others: [],
+  };
+  answers[`GET ${AWAITED}`] = awaited({ status: 'failed', reason: 'ciFailed' });
+  await expect(page.getByRole('alert')).toHaveText('v1.3.0 no se ha creado: la CI ha fallado', {
+    timeout: 15_000,
+  });
+  await expect(checksOf(page)).toContainText('1 trabajo sin pasar');
+  await expect(page.getByRole('button', { name: 'Repetir Tests' })).toBeVisible();
+  await nexus.expectAccessible();
+  answers['POST /components/api/version/rehearsals'] = version();
+  answers[`GET ${CI}`] = {
+    current: ciRun({ status: 'passed', finishedAt: secondsAgo(1) }),
+    others: [],
+  };
+  await page.getByRole('button', { name: 'Volver a ensayar' }).filter({ visible: true }).click();
+  await expect(page.getByLabel('Escribe PRO')).toBeEnabled();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(forgotten).toHaveLength(1);
+
+  answers[`GET ${AWAITED}`] = awaited({ versionId: 'old', status: 'failed', reason: 'moved' });
+  await page.reload();
+  await expect(page.getByRole('alert')).toHaveText('La rama ha cambiado. No se ha creado nada');
+  await expect.poll(() => forgotten).toHaveLength(2);
 });
 
 test('stops when two branches collide', async ({ nexus, page }) => {
@@ -596,6 +719,7 @@ test('brings the number of Android and iOS up to date', async ({ nexus, page }) 
     }),
   });
   await page.goto('/components/api/versions/new');
+  await checksOf(page).click();
   await expect(page.getByText('Subir Android e iOS a 1.3.0')).toBeVisible();
   await expect(page.getByLabel('Escribe PRO')).toBeEnabled();
   await nexus.expectAccessible();
@@ -603,6 +727,7 @@ test('brings the number of Android and iOS up to date', async ({ nexus, page }) 
     checks: [native('passed'), ...checks()],
   });
   await page.reload();
+  await checksOf(page).click();
   await expect(page.getByText('Versión 1.3.0 en Android e iOS')).toBeVisible();
 });
 

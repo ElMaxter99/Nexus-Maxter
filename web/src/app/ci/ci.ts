@@ -129,6 +129,19 @@ export function describeParts(run: CurrentCi, usual: UsualDurations, now: number
 export const retryableJobs = (run: CurrentCi) =>
   run.jobs.flatMap((part) => [part, ...(part.jobs ?? [])]).filter((job) => job.isRetryable);
 
+const leavesOf = (run: CurrentCi) =>
+  run.jobs.flatMap((part): CiJob[] => (part.jobs?.length ? part.jobs : [part]));
+
+export const countUnfinished = (run: CurrentCi) => leavesOf(run).filter(isUnfinished).length;
+
+/** How many have ended, when there are several. */
+export function tallyOf({ jobs }: CurrentCi) {
+  if (jobs.length < 2) return '';
+  const ended = jobs.filter(({ status }) => status !== 'running' && status !== 'waiting').length;
+  const kind = jobs.some(({ jobs: inside }) => inside?.length) ? 'workflows' : 'trabajos';
+  return `${ended} de ${jobs.length} ${kind}`;
+}
+
 const isUnfinished = ({ status, isCut }: CiStep) => status === 'failed' || isCut;
 
 function rankOf(step: CiStep) {

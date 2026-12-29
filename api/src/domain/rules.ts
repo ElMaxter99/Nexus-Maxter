@@ -22,6 +22,7 @@ export const runReasons = [
   'protected',
   'tagWorkflow',
   'preFailed',
+  'moved',
 ] as const;
 
 export type RuleKind = (typeof ruleKinds)[number];

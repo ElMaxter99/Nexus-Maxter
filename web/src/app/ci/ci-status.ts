@@ -1,18 +1,11 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, inject, input, signal } from '@angular/core';
 import { Dot } from '../deploy/dot';
 import { shortCommit } from '../deploy/wording';
 import { Dialog } from '../ui/dialog';
 import { Icon } from '../ui/icon';
-import {
-  type CiRun,
-  expectedTime,
-  isActive,
-  progressOf,
-  retryableJobs,
-  stateDots,
-  stateTexts,
-} from './ci';
+import { type CiRun, isActive, stateDots, stateTexts } from './ci';
 import { CiJobs } from './ci-jobs';
+import { CiTime } from './ci-time';
 import { CiWatch } from './ci-watch';
 
 const fallbackTexts = {
@@ -24,7 +17,7 @@ const fallbackTexts = {
 
 @Component({
   selector: 'nx-ci-status',
-  imports: [CiJobs, Dialog, Dot, Icon],
+  imports: [CiJobs, CiTime, Dialog, Dot, Icon],
   template: `
     @if (known() === 'passed') {
       <div class="ci-line">
@@ -51,24 +44,7 @@ const fallbackTexts = {
             </span>
           </span>
         </div>
-        <div class="ci-time">
-          @if (run.progress.percent !== null) {
-            <div
-              class="progress accent"
-              role="progressbar"
-              aria-label="Progreso de la CI"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              [attr.aria-valuenow]="run.progress.percent"
-            >
-              <span [style.width.%]="run.progress.percent"></span>
-            </div>
-          }
-          <div class="progress-status">
-            <span>{{ run.progress.elapsed }}</span>
-            <span class="muted ci-left">{{ run.progress.left }}</span>
-          </div>
-        </div>
+        <nx-ci-time [progress]="run.progress" />
         @if (run.jobs.length) {
           <nx-ci-jobs [run]="run" />
         }
@@ -162,15 +138,7 @@ export class CiStatus {
   protected readonly shortCommit = shortCommit;
   protected readonly isActive = isActive;
 
-  protected readonly view = computed(() => {
-    const run = this.watch.current();
-    if (!run) return null;
-    return {
-      ...run,
-      progress: progressOf(run, expectedTime(run, this.watch.usual()), this.watch.now()),
-      unfinished: retryableJobs(run).length,
-    };
-  });
+  protected readonly view = this.watch.view;
 
   protected cut(run: CiRun) {
     this.cutting.set(null);

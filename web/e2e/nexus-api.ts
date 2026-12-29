@@ -173,6 +173,7 @@ export class NexusApi {
       'GET /new-version': { version: null },
       'GET /activity': { deployment: null, ci: null },
       'GET /schedules': [],
+      'GET /versions/awaited': () => ({ body: null }),
       'GET /history': { official: true, entries: [] },
       'GET /rules': noRules,
       'POST /schedules/preview': moments,

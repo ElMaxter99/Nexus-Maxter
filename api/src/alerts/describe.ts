@@ -1,5 +1,5 @@
 import { and, eq, isNull, ne } from 'drizzle-orm';
-import { projects, scheduleRuns, schedules } from '../db/schema';
+import { type awaitedVersions, projects, scheduleRuns, schedules } from '../db/schema';
 import { componentLabel, versionLabel } from '../domain/names';
 import type { Blocker, RunReason } from '../domain/rules';
 import type { AlertContent } from '../mail/messages';
@@ -187,6 +187,31 @@ export async function describeRunProblem(
     key: `run:${id}:${startedAt.getTime()}:${reason}`,
     projectId: component.projectId,
     content: content(),
+  };
+}
+
+/** A version that was waiting for its CI. */
+export async function describeNotCreated(
+  services: Services,
+  { userId, componentId, versionId, tag, createdAt }: typeof awaitedVersions.$inferSelect,
+  reason: RunReason,
+): Promise<Alert> {
+  const { component, environment } = await getEnvironment(services, userId, componentId, 'pro');
+  return {
+    userId,
+    key: `awaited:${versionId}:${createdAt.getTime()}`,
+    projectId: component.projectId,
+    content: {
+      kind: 'notCreated',
+      component: await labelOf(services, component),
+      environment: 'pro',
+      version: tag,
+      reason,
+      branches: [],
+      at: services.now().toISOString(),
+      activeVersion: await activeVersion(services, component, environment),
+      path: `/components/${componentId}/versions/new`,
+    },
   };
 }
 
