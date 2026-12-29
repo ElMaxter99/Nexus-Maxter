@@ -73,7 +73,7 @@ export async function listNpmPackages(
   }));
 }
 
-export const scopeOf = (name: string) => /^@([^/]+)\//.exec(name)?.[1] ?? '';
+export const scopeOf = (name: string) => /^@([^/]+)\/[\w.~-]+$/.exec(name)?.[1] ?? '';
 
 /** Those of the connected accounts that answer, and those where they already publish. */
 export function knownScopes(accounts: AccountPackages[]) {
