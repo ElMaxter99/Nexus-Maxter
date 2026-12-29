@@ -203,7 +203,7 @@ export class VariableForm {
       const changes = { [this.finalName()]: await prepare() };
       const path = `${configurationPath(this.componentId(), this.environment())}/changes`;
       outcome = await this.confirmation.guard(() => this.api.put(path, { changes }));
-    });
+    }, 'GitHub');
     if (done && outcome !== cancelled) this.saved.emit();
   }
 

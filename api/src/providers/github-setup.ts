@@ -161,6 +161,23 @@ export async function commitFiles(
   return commit.sha;
 }
 
+/** The default branch when none is given. */
+export async function readHead(token: string, repository: string, branch: string | null) {
+  const name =
+    branch ??
+    (
+      await read(
+        await request(token, 'GET', `/repos/${repository}`),
+        z.object({ default_branch: z.string() }),
+      )
+    ).default_branch;
+  const { object } = await read(
+    await request(token, 'GET', `/repos/${repository}/git/ref/heads/${name}`),
+    z.object({ object: sha }),
+  );
+  return { branch: name, commit: object.sha };
+}
+
 export async function branchExists(token: string, repository: string, branch: string) {
   const response = await request(token, 'GET', `/repos/${repository}/git/ref/heads/${branch}`);
   if (response.status === 404) return false;

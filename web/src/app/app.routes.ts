@@ -301,6 +301,12 @@ export const routes: Routes = [
               import('./configuration/configuration-page').then((file) => file.ConfigurationPage),
           },
           {
+            path: 'configuration/import',
+            title: 'Importar .env',
+            loadComponent: () =>
+              import('./configuration/import-page').then((file) => file.ImportPage),
+          },
+          {
             path: 'configuration/:environment/review',
             title: 'Revisar cambios',
             loadComponent: () =>

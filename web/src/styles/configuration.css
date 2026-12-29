@@ -280,3 +280,86 @@ li.compared {
     justify-self: end;
   }
 }
+
+nx-import-source,
+nx-import-review {
+  display: contents;
+}
+
+.card.drop {
+  min-height: 150px;
+  padding: 24px;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px dashed var(--border-strong);
+  color: var(--accent);
+  transition:
+    border-color var(--fast),
+    background-color var(--fast);
+}
+
+.card.drop.wrong {
+  border-color: var(--bad);
+}
+
+.card.drop.over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.drop-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.row.line-problem {
+  align-items: flex-start;
+  padding: 14px 0;
+}
+
+.line-problem .mono.muted {
+  min-width: 72px;
+  font-size: 14px;
+}
+
+.line-problem .field-error {
+  display: block;
+  margin-top: 2px;
+}
+
+.imported {
+  padding: 14px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.file-value {
+  white-space: pre-wrap;
+}
+
+@media (min-width: 768px) {
+  .environment-segments .segments {
+    width: 280px;
+  }
+
+  .table.variables.imports .col-name {
+    width: 27%;
+  }
+
+  .table.variables.imports .col-kind {
+    width: 280px;
+  }
+
+  .table.variables.imports .col-state {
+    width: 120px;
+  }
+
+  .table.variables.imports .segment {
+    min-height: 40px;
+    padding: 0 8px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+}

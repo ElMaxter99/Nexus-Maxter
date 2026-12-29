@@ -18,11 +18,13 @@ import {
   newChanges,
   type Place,
   pastVersion,
+  proposeSpecification,
   publication,
   publishConfiguration,
   readSecrets,
   restoreVersion,
   saveChanges,
+  specification,
 } from './configuration';
 
 export function configurationRoutes(services: Services) {
@@ -60,6 +62,20 @@ export function configurationRoutes(services: Services) {
       summary: `Configuración ${version} de ${name} publicada en ${place.environment.toUpperCase()}`,
     });
     return context.json({ version });
+  });
+
+  routes.post('/:id/configuration/:environment/specification', recent, async (context) => {
+    const request = await readBody(context, specification);
+    const { repository, pullRequest } = await proposeSpecification(
+      services,
+      placeOf(context),
+      request,
+    );
+    await recordAction(services, context, {
+      action: 'project',
+      summary: `PR de nexus.yaml abierta en ${repository}`,
+    });
+    return context.json(pullRequest);
   });
 
   routes.get('/:id/configuration/:environment/versions', async (context) =>

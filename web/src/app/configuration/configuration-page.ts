@@ -49,6 +49,10 @@ type View = EnvironmentName | 'compare';
           <button class="icon-button phone-only" type="button" aria-label="Más" aria-haspopup="dialog" (click)="choosing.set(true)">
             <nx-icon name="more" [size]="22" [weight]="2.5" />
           </button>
+          <a nxNeedsConnection class="button wide-only" routerLink="import" [queryParams]="{ environment: environment() }">
+            <nx-icon name="upload" [size]="18" />
+            Importar
+          </a>
           <a nxNeedsConnection class="button wide-only" routerLink="." [queryParams]="{ variable: '' }" queryParamsHandling="merge">
             <nx-icon name="plus" [size]="18" />
             Añadir
@@ -89,7 +93,11 @@ type View = EnvironmentName | 'compare';
             <div class="empty">
               <span class="emblem accent"><nx-icon name="key" [size]="32" /></span>
               <h2>{{ environment().toUpperCase() }} no tiene variables</h2>
-              <a nxNeedsConnection class="button primary" routerLink="." [queryParams]="{ variable: '' }" queryParamsHandling="merge">
+              <a nxNeedsConnection class="button primary" routerLink="import" [queryParams]="{ environment: environment() }">
+                <nx-icon name="upload" [size]="18" />
+                Importar .env
+              </a>
+              <a nxNeedsConnection class="button" routerLink="." [queryParams]="{ variable: '' }" queryParamsHandling="merge">
                 <nx-icon name="plus" [size]="18" />
                 Añadir una
               </a>
@@ -130,6 +138,10 @@ type View = EnvironmentName | 'compare';
           <nx-icon name="plus" [size]="20" />
           <span class="lines label-main">Añadir variable</span>
         </button>
+        <a class="row menu-row" routerLink="import" [queryParams]="{ environment: environment() }">
+          <nx-icon name="upload" [size]="20" />
+          <span class="lines label-main">Importar .env</span>
+        </a>
       </nx-dialog>
     }
   `,
