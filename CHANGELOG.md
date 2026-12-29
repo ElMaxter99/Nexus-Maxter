@@ -13,6 +13,15 @@
 ### Cambios
 - Fijar las acciones por commit y explicar cómo proteger master (#110)
 
+## [v1.10.3] - 2026-12-29
+### Funciones
+- Enseñar los cambios al crear una versión y escribirlos en CHANGELOG.md (#108)
+- Crear y desplegar una versión cuando pase la CI (#109)
+
+## [v1.10.2] - 2026-12-29
+### Funciones
+- Mantener en la lista los programados que aún pueden desplegar (#107)
+
 ## [v1.10.1] - 2026-12-29
 ### Funciones
 - Proponer los paquetes nuevos de las organizaciones donde ya publica la cuenta (#105)

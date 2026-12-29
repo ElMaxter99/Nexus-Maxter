@@ -1,6 +1,6 @@
 # Arquitectura de Nexus
 
-Nexus será una web en Angular con una API pequeña, alojada en Cloudflare con una base de datos SQLite (D1). Tiene usuarios propios, y cada usuario conecta sus cuentas de GitHub, Vercel, Render y npm. Un proyecto agrupa componentes, y cada componente dice si lo desplegado es lo último del repositorio. Alojarlo cuesta 0 € al mes, y puede pasar a una Raspberry Pi sin reescribirlo.
+Nexus es una web en Angular con una API pequeña, alojada en Cloudflare con una base de datos SQLite (D1). Tiene usuarios propios, y cada usuario conecta sus cuentas de GitHub, Vercel, Render y npm. Un proyecto agrupa componentes, y cada componente dice si lo desplegado es lo último del repositorio. Alojarlo cuesta 0 € al mes, y puede pasar a una Raspberry Pi sin reescribirlo.
 
 ## Decisiones
 
@@ -17,7 +17,24 @@ Nexus será una web en Angular con una API pequeña, alojada en Cloudflare con u
 
 ## Cómo encajan las piezas
 
-![Nexus da las órdenes y GitHub Actions hace el trabajo](images/architecture.png)
+```mermaid
+flowchart TB
+  device["Móvil u ordenador<br/>Sesión propia de Nexus"] <--> nexus
+
+  subgraph nexus["Nexus en Cloudflare"]
+    direction LR
+    web["Web<br/>Angular"] <--> api["API<br/>Reglas, horarios y aprobaciones"]
+    api <--> database[("D1<br/>Estado, historial y conexiones")]
+  end
+
+  nexus -->|avisa| alerts["Correo, Telegram y app"]
+  nexus <-->|lanza workflows y consulta su estado| actions["GitHub Actions en cada repo<br/>Compila, prueba y despliega"]
+  nexus <-->|despliega y consulta| providers["Vercel y Render"]
+  nexus <-->|publica versiones firmadas| configuration["nexus-config<br/>Configuración y secretos cifrados"]
+  actions --> server["Servidor propio<br/>Docker, PRE y PRO"]
+  actions --> releases["GitHub Releases<br/>APK, AAB e IPA"]
+  actions --> npm["npm<br/>Librerías"]
+```
 
 Nexus no entra en la Pi ni publica en npm por su cuenta: esos despliegues pasan por un workflow del repo.
 
@@ -49,14 +66,14 @@ Si lanzas a mano un workflow desde GitHub, GitHub no dice qué versión elegiste
 
 ### Qué permite cada conexión
 
-| Conexión | Qué hará Nexus | Límite |
+| Conexión | Qué hace Nexus | Límite |
 | --- | --- | --- |
 | GitHub | Lanzar workflows, leer su estado y abrir PR | Solo los repos donde instales la App |
 | Vercel | Ver qué hay en PRO, pasar una versión a PRO y volver atrás | Con el plan gratuito se vuelve al instante solo a la versión anterior; las demás se compilan de nuevo |
 | Render | Ver qué hay en PRO, desplegar un commit y volver atrás | En Hobby conserva 5 versiones; en servicios gratuitos caducan a los 7 días |
-| npm | Leer versiones públicas, sin credencial | Publicar desde Nexus queda para el final |
+| npm | Leer versiones públicas, sin credencial, y publicar con un workflow del repo | Solo la primera versión de un paquete nuevo necesita [una clave](integrations.md#la-primera-versión-de-un-paquete-nuevo) |
 
-Render solo envía avisos automáticos en su plan Pro, así que Nexus consultará su API: cada pocos segundos durante un despliegue y, el resto del tiempo, dos componentes por minuto, sin repetir ninguno antes de cinco minutos. En Vercel, volver atrás pausa el despliegue automático. En Render no se pausa al hacerlo por su API, así que Nexus lo apaga justo antes; si no puede apagarlo, no vuelve atrás, y si la vuelta falla, lo deja como estaba. En ambos casos, Nexus mostrará la pausa con un botón para reanudarlo. Consultar la API de Render no despierta un servicio gratuito dormido; abrir su URL sí.
+Render solo envía avisos automáticos en su plan Pro, así que Nexus consulta su API: cada pocos segundos durante un despliegue y, el resto del tiempo, dos componentes por minuto, sin repetir ninguno antes de cinco minutos. En Vercel, volver atrás pausa el despliegue automático. En Render no se pausa al hacerlo por su API, así que Nexus lo apaga justo antes; si no puede apagarlo, no vuelve atrás, y si la vuelta falla, lo deja como estaba. En ambos casos, Nexus muestra la pausa con un botón para reanudarlo. Consultar la API de Render no despierta un servicio gratuito dormido; abrir su URL sí.
 
 ### Cómo se identifica cada versión
 
@@ -71,7 +88,7 @@ En Vercel, cada despliegue conserva su propia dirección, así que una versión 
 | Web | Angular 22, instalable en el móvil | Una sola web para escritorio y móvil |
 | API | TypeScript con Hono | Funciona igual en Cloudflare y en Node, así que cambiar de alojamiento no obliga a reescribirla |
 | Datos | SQLite (D1) con Drizzle | Poco volumen y sin servidor que mantener |
-| Tiempo real | Webhooks de GitHub y WebSocket | El estado cambia en pantalla sin recargar |
+| Estado en pantalla | La web pregunta a la API cada pocos segundos mientras hay algo en marcha | Sin webhooks ni conexiones abiertas que mantener |
 | Pruebas | Vitest, Playwright y axe | Lógica, recorridos en móvil y accesibilidad |
 
 ## Dónde se aloja
@@ -96,14 +113,14 @@ Los cupos gratuitos que importan son 100.000 peticiones al día, 5 millones de f
 2. Crear un archivo SQLite en la Raspberry con esa exportación y comparar el número de filas de cada tabla.
 3. Arrancar la misma API en Node, dentro de un contenedor.
 4. Volver a poner las claves, que nunca viajan en la exportación.
-5. Apuntar el dominio y el webhook de GitHub a la Raspberry mediante un túnel.
+5. Apuntar el dominio a la Raspberry mediante un túnel. Si cambia la dirección, hay que actualizar también las de la GitHub App y la de Vercel, y volver a guardar el bot de Telegram.
 
 Para que esto siga siendo posible, el código respeta cuatro reglas:
 
-- La lógica no usa nada propio de Cloudflare: base de datos, tiempo real, tareas programadas y claves están detrás de una interfaz, con una versión para Cloudflare y otra para Node.
+- La lógica no usa nada propio de Cloudflare: base de datos, correo SMTP, tareas programadas y claves están detrás de una interfaz, con una versión para Cloudflare y otra para Node.
 - Solo se usa SQL que entienda SQLite normal, sin tablas virtuales, que D1 no sabe exportar.
 - Las pruebas de la API se ejecutan en los dos entornos.
-- La exportación y la carga se ensayan en la CI antes de la primera versión. La documentación de Cloudflare no garantiza la carga en SQLite normal, así que se comprueba en cada PR con `npm run rehearse:move`. La carga se hace con las referencias entre tablas desactivadas y se revisan al terminar. El mismo ensayo restaura la exportación en otra base D1.
+- La exportación y la carga se ensayan en la CI. La documentación de Cloudflare no garantiza la carga en SQLite normal, así que se comprueba en cada PR con `npm run rehearse:move`. La carga se hace con las referencias entre tablas desactivadas y se revisan al terminar. El mismo ensayo restaura la exportación en otra base D1.
 
 Lo que se pierde al salir es la recuperación de la base a cualquier momento de los últimos 7 días, que habría que sustituir por copias diarias. Además, si la Raspberry cae, Nexus cae con ella.
 
@@ -131,17 +148,17 @@ Lo que se pierde al salir es la recuperación de la base a cualquier momento de 
 - **De los proyectos:** el navegador los cifra con la clave pública del repo y Nexus los envía a GitHub Actions. Nexus guarda el nombre y la fecha, nunca el valor.
 - **De Nexus:** la clave de la App y la que cifra las conexiones van en los secretos de Cloudflare. La del correo la pone el superadmin y se guarda cifrada en la base de datos.
 - **De las conexiones:** GitHub y Vercel se conectan con «Continuar con…», y Render, con una clave. Un token de Vercel queda como alternativa. Con «Continuar con…» Nexus guarda solo el identificador de la instalación y pide un token de una hora cuando lo necesita. Tokens y claves propios se guardan cifrados en la base de datos y no se vuelven a mostrar. En Vercel, el token puede limitarse a un equipo o proyecto y tener caducidad; en Render, la clave puede limitarse a leer y modificar servicios y a desplegar. El permiso de modificar hace falta para pausar el despliegue automático.
-- **Por entorno:** en un repo privado, los secretos por entorno requieren GitHub Pro. Con el plan Free usaré nombres terminados en `_PRE` y `_PRO`.
-- **El `.env` de la Pi** se queda donde está. Nexus no lo lee ni lo modifica.
+- **De los workflows:** en un repo privado, los secretos por entorno de GitHub requieren GitHub Pro, así que las plantillas usan secretos del repositorio, como los de la firma de la app móvil.
+- **El `.env` del servidor** solo lo escribe el propio servidor. Nexus no entra en él.
 - **Configuración por entorno:** se ve, se cambia, se compara, se publica, se importa y se exporta (`api/src/configuration/` y `web/src/app/configuration/`). La configuración y los secretos de un componente con servidor propio viven en `nexus-config`, un repositorio privado del mismo dueño. La configuración va en claro y cada secreto, cifrado con [age](https://age-encryption.org). El navegador cifra los secretos y la API nunca recibe uno sin cifrar ni una clave que lo abra. Los cambios sin publicar se guardan aparte, en `configuration_drafts`. Publicar crea una versión en un solo commit, firmada con una passkey. No pisa otra más nueva ni firma lo que alguien haya cambiado en GitHub por su cuenta. El `nexus.yaml` de cada aplicación dice qué variables necesita. Al importar, el navegador lee el `.env` y Nexus puede proponer ese `nexus.yaml` en una PR.
 - **Ver un secreto:** lo descifra el navegador, con la passkey cada vez, y se tapa a los 30 segundos. Cada passkey guarda en Nexus la clave de lectura cifrada con lo que solo ella puede generar (WebAuthn PRF). Los secretos marcados como ocultos no se cifran para esa clave, así que nadie los ve desde Nexus.
 - **Código de recuperación:** 30 caracteres que abren todos los secretos si se pierden las passkeys. Se genera en el navegador y Nexus solo conoce su clave pública (`api/src/vault/` y `web/src/app/vault/`). Cambiarlo vuelve a cifrar todos los entornos y los firma de una vez.
 
 ## Estado
 
-GitHub manda en ejecuciones y código. Nexus guarda proyectos, entornos, despliegues, aprobaciones, reglas, programaciones y avisos. Cada despliegue registra versión, commit, entorno, ejecución, resultado y a qué versión sustituyó.
+GitHub manda en ejecuciones y código, y `nexus-config`, en la configuración publicada. Nexus guarda proyectos, entornos, despliegues, aprobaciones, reglas, programaciones, avisos y los cambios de configuración sin publicar. Cada despliegue registra versión, commit, entorno, ejecución, resultado y a qué versión sustituyó.
 
-Si se pierde un webhook, una revisión cada cinco minutos corrige el estado.
+Nexus no recibe webhooks de GitHub: pregunta. Un despliegue en marcha se consulta mientras alguien lo mira y, si no, en la tarea de cada minuto. El resto de los componentes se repasan por turnos, como mucho cada cinco minutos.
 
 ## Despliegue, aprobación y rollback
 
@@ -255,19 +272,10 @@ Cada token sirve solo para ese repositorio. Nexus nunca escribe en la rama por d
 
 ## Límites que conviene conocer
 
-- **Registro en vivo:** verás cada etapa y paso al momento, pero GitHub no entrega el texto del registro hasta que termina el trabajo. Mientras tanto habrá un enlace a GitHub.
+- **Registro en vivo:** cada etapa y paso se ve en marcha, pero GitHub no entrega el texto del registro hasta que termina el trabajo. Mientras tanto hay un enlace a GitHub.
 - **Minutos de Actions:** GitHub Free incluye 12 USD al mes para repos privados. Son unos 2.000 minutos de Linux o 190 de macOS, así que compilar iOS conviene solo en releases. Los runners propios no gastan cuota.
-- **npm:** publicar sin token es posible con trusted publishing desde máquinas de GitHub. Las configuraciones nuevas dejan la versión en espera de una aprobación tuya en npm, salvo que permitas la publicación directa. Por eso primero llega el aviso y al final el botón de publicar.
+- **npm:** publicar sin token es posible con trusted publishing desde máquinas de GitHub. Las configuraciones nuevas dejan la versión en espera de una aprobación tuya en npm, salvo que permitas la publicación directa.
 - **Correo:** Resend gratuito permite 100 correos al día y 3.000 al mes.
-
-## Orden de construcción
-
-1. Diseño: 0.1, 0.2, 0.3 y 0.3.1 aprobados.
-2. Acceso, conexiones, proyectos y qué falta por desplegar o publicar, solo lectura.
-3. Desplegar, aprobar y volver atrás con un primer proyecto real, primero en PRE.
-4. Crear los workflows de un repo nuevo con las plantillas.
-5. Desplegar y volver atrás en Vercel y Render.
-6. Programados, reglas, avisos por correo y, al final, publicar en npm.
 
 ## Fuentes
 
