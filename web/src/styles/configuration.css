@@ -67,6 +67,7 @@ nx-variable-value .mono {
 }
 
 .plain-badge .badge {
+  gap: 0;
   padding: 0 10px;
 }
 
