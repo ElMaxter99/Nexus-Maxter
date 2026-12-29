@@ -23,7 +23,7 @@ import {
 import { componentState, environmentState } from '../domain/pending';
 import { Problem } from '../http/problem';
 import { resumeAutoDeploy } from '../operations/auto-deploy';
-import { listCommits, readRepository } from '../providers/github';
+import { listCommits, listRecentCommits, readPackage, readRepository } from '../providers/github';
 import { readService } from '../providers/render';
 import { readProject } from '../providers/vercel';
 import { randomToken } from '../security/random';
@@ -82,10 +82,13 @@ export const newComponent = z.discriminatedUnion('target', [
     ),
   }),
   z.object({ target: z.literal('render'), name: projectName.optional(), externalId }),
-  z.object({
-    target: z.literal('npm'),
-    packages: z.array(z.string().max(214)).min(1).max(LIBRARIES_PER_REQUEST),
-  }),
+  z
+    .object({
+      target: z.literal('npm'),
+      packages: z.array(z.string().max(214)).min(1).max(LIBRARIES_PER_REQUEST),
+      repository: repositoryName.optional(),
+    })
+    .refine(({ packages, repository }) => !repository || packages.length === 1),
 ]);
 
 export const projectChanges = z.object({ name: projectName });
@@ -306,10 +309,7 @@ export async function addComponents(
 
   const values =
     request.target === 'npm'
-      ? newLibraries(
-          project.components,
-          await describeLibraries(services, userId, request.packages),
-        )
+      ? newLibraries(project.components, await describeLibraries(services, userId, request))
       : [await describeNew(services, userId, request)];
   const taken = ({ name }: ComponentValues) =>
     project.components.some((component) => sameName(component.name, name));
@@ -344,12 +344,15 @@ export async function listPendingCommits(services: Services, userId: string, id:
   const production = component.environments.find(({ name }) => name === 'pro');
   const { deployedCommit, availableCommit, comparison } = production ?? {};
   const newest = (await findSettings(services, userId, id))?.source ?? availableCommit;
-  if (!deployedCommit || !newest || deployedCommit === newest) return [];
+  const isNew = component.target === 'npm' && production?.deployedVersion === null;
+  if (!newest || (!deployedCommit && !isNew) || deployedCommit === newest) return [];
   if (comparison === 'identical' || comparison === 'behind') return [];
   const token = await repositoryToken(services, userId, component.repository, {
     contents: 'read',
   });
-  return listCommits(token, component.repository, deployedCommit, newest);
+  return deployedCommit
+    ? listCommits(token, component.repository, deployedCommit, newest)
+    : listRecentCommits(token, component.repository, newest);
 }
 
 async function describeNew(
@@ -429,12 +432,18 @@ function newLibraries(present: ComponentTree[], libraries: ComponentValues[]) {
 async function describeLibraries(
   services: Services,
   userId: string,
-  packages: string[],
+  { packages, repository }: Extract<NewComponent, { target: 'npm' }>,
 ): Promise<ComponentValues[]> {
   const chosen = await findPackageOwners(services, userId, [...new Set(packages)]);
+  if (repository) {
+    const token = await repositoryToken(services, userId, repository, { contents: 'read' });
+    const { defaultBranch } = await readRepository(token, repository);
+    const file = await readPackage(token, repository, '', defaultBranch);
+    if (file?.name !== packages[0]) throw new Problem('invalidRequest');
+  }
   return chosen.map(({ name, owner }) => ({
     name: name.replace(`@${owner.name}/`, ''),
-    repository: '',
+    repository: repository ?? '',
     target: 'npm' as const,
     connectionId: owner.id,
     externalId: name,

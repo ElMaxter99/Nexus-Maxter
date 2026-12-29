@@ -44,9 +44,13 @@ test('adds and removes npm accounts', async ({ nexus, page }) => {
 
   await expect(page.getByText('ana-dev añadida')).toBeVisible();
   await expect(page.getByText('2 cuentas')).toBeVisible();
+  const keys = page.getByText('Solo para paquetes nuevos');
+  await expect(keys).toHaveCount(2);
   await expect(page.getByRole('main').getByRole('listitem')).toContainText([
-    /tienda.*4 librerías · \d en uso/s,
-    /ana-dev.*3 librerías/s,
+    /Librerías.*4 · \d en uso/s,
+    /Clave/,
+    /Librerías.*3/s,
+    /Clave/,
   ]);
   await nexus.expectAccessible();
   await look(page, '3-dos-cuentas');

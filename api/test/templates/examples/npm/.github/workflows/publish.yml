@@ -1,4 +1,4 @@
-# Nexus · npm@2 · f22b4f23fdf9ea03
+# Nexus · npm@3 · 7a89eca01eff5e49
 name: Publicar en npm
 on:
   workflow_dispatch:
@@ -78,6 +78,7 @@ jobs:
       - name: Enviar a npm
         env:
           TAG: ${{ inputs.tag }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_STAGE_TOKEN }}
         run: |
           case "$TAG" in
             *-*) npm stage publish ./package.tgz --ignore-scripts --access public --tag next ;;

@@ -1,9 +1,11 @@
 import { repositoryToken } from '../../connections/access';
+import { findNpmKey } from '../../connections/npm-keys';
 import type { Stage } from '../../domain/stages';
 import { Problem } from '../../http/problem';
-import { createTag } from '../../providers/github-setup';
+import { createTag, deleteSecret, readSecretsKey, saveSecret } from '../../providers/github-setup';
 import { isPublished } from '../../providers/npm';
-import { PUBLISH_STEPS, PUBLISH_WORKFLOW } from '../../templates/catalog/npm';
+import { seal } from '../../security/sealed-box';
+import { PUBLISH_STEPS, PUBLISH_WORKFLOW, STAGE_KEY } from '../../templates/catalog/npm';
 import { resolveCommit } from '../github';
 import { releaseStage } from '../publication';
 import { actionsDriver } from './actions';
@@ -11,9 +13,11 @@ import type { Driver, Progress, Task } from './driver';
 
 const REJECTED_PUBLISHER =
   /npm error code (ENEEDAUTH|E401|E404)\b|npm error .*OIDC permission denied/;
+const REJECTED_KEY = /npm error code (ENEEDAUTH|E401|E404)\b|npm error .*with these credentials/;
 
 export const npmDriver: Driver = {
   async launch(task) {
+    if (isFirst(task)) await lendKey(task);
     await ensureTag(task);
     return actionsDriver.launch({
       ...task,
@@ -28,6 +32,7 @@ export const npmDriver: Driver = {
   },
 
   async retry(task, previous) {
+    if (isFirst(task)) await lendKey(task);
     return actionsDriver.retry?.(task, previous) ?? npmDriver.launch(task);
   },
 
@@ -38,6 +43,7 @@ export const npmDriver: Driver = {
     if (release.status === 'running') return followRelease(task, operation.stages);
 
     const run = await actionsDriver.follow(task);
+    if (run.outcome !== 'running' && isFirst(task)) await returnKey(task).catch(console.error);
     const jobs = withoutRelease(run.stages);
     if (run.outcome === 'succeeded') {
       const startedAt = task.services.now().toISOString();
@@ -57,6 +63,26 @@ export const npmDriver: Driver = {
 
   cancel: (task) => actionsDriver.cancel(task),
 };
+
+const isFirst = ({ operation }: Task) => operation.replacedVersion === null;
+
+async function lendKey({ services, component }: Task) {
+  const { userId, connectionId, repository } = component;
+  const key = await findNpmKey(services, userId, connectionId ?? '');
+  if (!key) return;
+  const token = await repositoryToken(services, userId, repository, { secrets: 'write' });
+  const { keyId, key: publicKey } = await readSecretsKey(token, repository);
+  await saveSecret(token, repository, {
+    name: STAGE_KEY,
+    keyId,
+    encryptedValue: seal(key, publicKey),
+  });
+}
+
+async function returnKey({ services, component: { userId, repository } }: Task) {
+  const token = await repositoryToken(services, userId, repository, { secrets: 'write' });
+  await deleteSecret(token, repository, STAGE_KEY);
+}
 
 const withoutRelease = (stages: Stage[]) =>
   stages.filter((stage) => stage !== releaseStage(stages));
@@ -101,5 +127,8 @@ async function explainFailure(task: Task, { stages }: Progress) {
   const step = failed?.steps.find(({ status }) => status === 'failed');
   if (!failed || !step || !PUBLISH_STEPS.includes(step.name)) return undefined;
   const lines = await actionsDriver.log(withStages(task, stages), failed.id).catch(() => null);
-  return lines?.some(({ text }) => REJECTED_PUBLISHER.test(text)) ? 'publisher' : undefined;
+  const [rejection, failure] = isFirst(task)
+    ? [REJECTED_KEY, 'npmKey']
+    : [REJECTED_PUBLISHER, 'publisher'];
+  return lines?.some(({ text }) => rejection.test(text)) ? failure : undefined;
 }

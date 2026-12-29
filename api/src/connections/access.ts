@@ -39,21 +39,35 @@ export async function renderAccess(services: Services, userId: string) {
 }
 
 export async function listRepositories(services: Services, userId: string) {
+  const found = await readRepositories(
+    services,
+    userId,
+    { metadata: 'read' },
+    (_, repositories) => repositories,
+  );
+  return found.toSorted((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function readRepositories<Found>(
+  services: Services,
+  userId: string,
+  permissions: github.Permissions,
+  work: (token: string, repositories: github.Repository[]) => Found[] | Promise<Found[]>,
+): Promise<Found[]> {
   const { credential } = await getConnection(services, userId, 'github');
   const app = await requireIntegration(services, 'github');
   const found = await Promise.all(
     credential.installations.map(async (installation) => {
-      const permissions: github.Permissions = { metadata: 'read' };
       const token = await github.installationToken(
         app,
         installation,
         { permissions },
         services.now(),
       );
-      return token ? github.listRepositories(token) : [];
+      return token ? work(token, await github.listRepositories(token)) : [];
     }),
   );
-  return found.flat().toSorted((a, b) => a.name.localeCompare(b.name));
+  return found.flat();
 }
 
 export async function describeRepository(services: Services, userId: string, repository: string) {

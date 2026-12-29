@@ -33,6 +33,8 @@ import {
   saveConnection,
 } from './connections';
 import { addNpmAccount, listNpmPackages, removeNpmAccounts } from './npm-accounts';
+import { saveNpmKey } from './npm-keys';
+import { listUnpublishedPackages } from './unpublished';
 
 const token = z.string().trim().min(1).max(500);
 const authorization = z.object({
@@ -92,6 +94,22 @@ export function connectionRoutes(services: Services) {
   routes.get('/npm/packages', async (context) => {
     const accounts = await listNpmPackages(services, context.get('session').userId);
     return context.json(accounts.map(({ name, packages }) => ({ account: name, packages })));
+  });
+
+  routes.get('/npm/unpublished', async (context) =>
+    context.json(await listUnpublishedPackages(services, context.get('session').userId)),
+  );
+
+  routes.put('/npm/:account/key', recent, async (context) => {
+    const { success, data: account } = npmAccount.safeParse(context.req.param('account'));
+    if (!success) throw new Problem('notFound');
+    const { key } = await readBody(context, z.object({ key: token }));
+    await saveNpmKey(services, context.get('session').userId, account, key);
+    await recordAction(services, context, {
+      action: 'connection',
+      summary: `Clave de npm de ${account} guardada`,
+    });
+    return context.body(null, 204);
   });
 
   routes.delete('/npm/:account', recent, async (context) => {

@@ -25,7 +25,15 @@ export type DeploymentRequest = {
 };
 
 export type CheckName =
-  'ci' | 'version' | 'workedInPre' | 'server' | 'unpublished' | 'workflow' | 'publisher';
+  | 'ci'
+  | 'version'
+  | 'workedInPre'
+  | 'server'
+  | 'unpublished'
+  | 'workflow'
+  | 'publisher'
+  | 'packageName'
+  | 'npmKey';
 export type CheckStatus = 'passed' | 'failed' | 'running' | 'none' | 'unknown';
 export type Check = { name: CheckName; status: CheckStatus; blocking: boolean };
 

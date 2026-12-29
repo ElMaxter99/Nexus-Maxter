@@ -32,6 +32,7 @@ import { createLoader } from '../ui/loader';
 import { Note } from '../ui/note';
 import { Progress } from '../ui/progress';
 import {
+  accountOf,
   awaitsApproval,
   happensInNpm,
   isApproval,
@@ -71,7 +72,19 @@ const launchStage = (status: Stage['status'], startedAt: string): Stage => ({
             <h2>{{ current.version }} en npm</h2>
             <p class="muted">{{ name() }}</p>
             <div class="stack tight">
-              <a class="button primary" [href]="npmUrl()" target="_blank" rel="noopener">
+              @if (isFirst()) {
+                <a class="button primary" [routerLink]="['/libraries', libraryId(), 'publisher']">
+                  <nx-icon name="shield" [size]="18" />
+                  Configurar publicador
+                </a>
+              }
+              <a
+                class="button"
+                [class.primary]="!isFirst()"
+                [href]="npmUrl()"
+                target="_blank"
+                rel="noopener"
+              >
                 <nx-icon name="external" [size]="18" />
                 Ver en npm
               </a>
@@ -149,6 +162,17 @@ const launchStage = (status: Stage['status'], startedAt: string): Stage => ({
                   @if (rejectedPublisher() && stage.status === 'failed') {
                     <nx-note kind="bad">npm no reconoce el publicador</nx-note>
                     <nx-publisher [publication]="publication()" />
+                  } @else if (current.failure === 'npmKey' && stage.status === 'failed') {
+                    <h2>{{ stageName(stage.name) }}</h2>
+                    <nx-note kind="bad">npm no acepta la clave</nx-note>
+                    <a
+                      class="button primary inline-action"
+                      [routerLink]="['/connections/npm', account(), 'key']"
+                      [queryParams]="{ library: libraryId(), publication: id() }"
+                    >
+                      <nx-icon name="key" [size]="18" />
+                      Cambiar clave
+                    </a>
                   } @else {
                     <div class="stage-heading">
                       <h2>{{ stageName(stage.name) }}</h2>
@@ -187,7 +211,7 @@ const launchStage = (status: Stage['status'], startedAt: string): Stage => ({
                         </li>
                       }
                     </ul>
-                  } @else {
+                  } @else if (current.failure !== 'npmKey' || stage.status !== 'failed') {
                     <nx-stage-log
                       provider="GitHub"
                       [operationId]="current.id"
@@ -280,6 +304,8 @@ export class PublicationPage {
     path: `/libraries/${this.libraryId()}`,
     label: this.published() ? this.name() : 'Librería',
   }));
+  protected readonly isFirst = computed(() => this.operation.value()?.replacedVersion === null);
+  protected readonly account = computed(() => accountOf(this.publication().packageName));
   protected readonly npmUrl = computed(() => packageUrl(this.publication().packageName));
   protected readonly publication = computed<Publication>(() => {
     const { component, stages = [] } = this.operation.value() ?? {};

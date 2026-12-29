@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { RepositorySnapshot } from '../templates/template';
 import { WORKFLOWS_DIRECTORY } from '../templates/workflow';
-import { request } from './github';
+import { type Repository, request } from './github';
 import { read, rejection } from './request';
 
 const blob = z.object({ text: z.string().nullish() }).nullable();
@@ -73,6 +73,52 @@ export async function readState(
       ),
     },
   };
+}
+
+const REPOSITORIES_PER_QUERY = 50;
+const packageFile = z.object({
+  name: z.string().optional(),
+  version: z.string().optional(),
+  private: z.boolean().optional(),
+});
+const packageFiles = z.object({
+  data: z.record(z.string(), z.object({ object: blob }).nullable()),
+});
+
+export async function readPackageFiles(token: string, repositories: Repository[]) {
+  const chunks = Array.from(
+    { length: Math.ceil(repositories.length / REPOSITORIES_PER_QUERY) },
+    (_, index) =>
+      repositories.slice(index * REPOSITORIES_PER_QUERY, (index + 1) * REPOSITORIES_PER_QUERY),
+  );
+  const found = await Promise.all(
+    chunks.map(async (chunk) => {
+      const fields = chunk.map((repository, index) => {
+        const [owner, name] = repository.name.split('/').map((part) => JSON.stringify(part));
+        return `r${index}: repository(owner: ${owner}, name: ${name}) {
+          object(expression: "HEAD:package.json") { ... on Blob { text } }
+        }`;
+      });
+      const query = `{ ${fields.join('\n')} }`;
+      const { data } = await read(
+        await request(token, 'POST', '/graphql', { query }),
+        packageFiles,
+      );
+      return chunk.map(({ name }, index) => ({
+        repository: name,
+        file: packageFile.safeParse(parseJson(data[`r${index}`]?.object?.text)).data,
+      }));
+    }),
+  );
+  return found.flat().flatMap(({ repository, file }) => (file ? [{ repository, file }] : []));
+}
+
+function parseJson(content: string | null | undefined): unknown {
+  try {
+    return JSON.parse(content ?? '');
+  } catch {
+    return undefined;
+  }
 }
 
 const sha = z.object({ sha: z.string() });
@@ -178,4 +224,9 @@ export async function saveSecret(
     encrypted_value: encryptedValue,
   });
   if (!response.ok) throw rejection(response);
+}
+
+export async function deleteSecret(token: string, repository: string, name: string) {
+  const response = await request(token, 'DELETE', `/repos/${repository}/actions/secrets/${name}`);
+  if (!response.ok && response.status !== 404) throw rejection(response);
 }

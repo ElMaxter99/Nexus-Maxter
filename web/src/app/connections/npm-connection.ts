@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, ApiProblem } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
-import { plural, problemText } from '../core/text';
+import { onDay, plural, problemText } from '../core/text';
 import { Toasts } from '../core/toasts';
 import { groupPage } from '../settings/groups';
 import { Page } from '../shell/page';
@@ -28,40 +28,11 @@ type Question = { account?: string };
               </span>
               <nx-badge kind="ok">Conectado</nx-badge>
             </div>
-            <dl class="facts text">
-              <div>
-                <dt>Librerías</dt>
-                <dd>{{ connection.libraries }}</dd>
-              </div>
-            </dl>
           </div>
-          <h2>Cuentas y organizaciones</h2>
-          <ul class="list">
-            @for (account of connection.npmAccounts; track account.name) {
-              <li class="row">
-                <span class="tile"><nx-icon name="package" [size]="19" /></span>
-                <span class="lines">
-                  <span class="label-main">{{ account.name }}</span>
-                  @if (account.libraries === null) {
-                    <span class="label-sub bad-text">Sin respuesta</span>
-                  } @else {
-                    <span class="label-sub">{{ describe(account) }}</span>
-                  }
-                </span>
-                @if (account.libraries === null) {
-                  <button
-                    class="button ghost"
-                    type="button"
-                    [disabled]="retrying()"
-                    [attr.aria-label]="'Reintentar ' + account.name"
-                    (click)="retry()"
-                  >
-                    @if (retrying()) {
-                      <nx-icon name="spinner" [size]="18" />
-                    }
-                    Reintentar
-                  </button>
-                }
+          @for (account of connection.npmAccounts; track account.name) {
+            <section class="column">
+              <div class="stage-heading">
+                <h2>{{ account.name }}</h2>
                 @if (connection.npmAccounts.length > 1) {
                   <span class="row-actions">
                     <button
@@ -74,9 +45,53 @@ type Question = { account?: string };
                     </button>
                   </span>
                 }
-              </li>
-            }
-          </ul>
+              </div>
+              <ul class="list">
+                <li class="row">
+                  <span class="tile"><nx-icon name="package" [size]="19" /></span>
+                  <span class="lines">
+                    <span class="label-main">Librerías</span>
+                    @if (account.libraries === null) {
+                      <span class="label-sub bad-text">Sin respuesta</span>
+                    } @else {
+                      <span class="label-sub">{{ describe(account) }}</span>
+                    }
+                  </span>
+                  @if (account.libraries === null) {
+                    <button
+                      class="button ghost"
+                      type="button"
+                      [disabled]="retrying()"
+                      [attr.aria-label]="'Reintentar ' + account.name"
+                      (click)="retry()"
+                    >
+                      @if (retrying()) {
+                        <nx-icon name="spinner" [size]="18" />
+                      }
+                      Reintentar
+                    </button>
+                  }
+                </li>
+                <li class="row">
+                  <span class="tile"><nx-icon name="key" [size]="19" /></span>
+                  <span class="lines">
+                    <span class="label-main">Clave</span>
+                    <span class="label-sub" [class.bad-text]="account.key?.accepted === false">
+                      {{ describeKey(account) }}
+                    </span>
+                  </span>
+                  <a
+                    class="button"
+                    [class.ghost]="account.key && account.key.accepted !== false"
+                    [routerLink]="['/connections/npm', account.name, 'key']"
+                    [attr.aria-label]="(account.key ? 'Cambiar' : 'Añadir') + ' clave de ' + account.name"
+                  >
+                    {{ account.key ? 'Cambiar' : 'Añadir' }}
+                  </a>
+                </li>
+              </ul>
+            </section>
+          }
           <a class="button" routerLink="/connections/npm/add">
             <nx-icon name="plus" [size]="18" />
             Añadir cuenta
@@ -185,8 +200,12 @@ export class NpmConnection {
   });
 
   protected describe({ libraries, inUse }: NpmAccount) {
-    const total = plural(libraries ?? 0, 'librería', 'librerías');
-    return inUse.length ? `${total} · ${inUse.length} en uso` : total;
+    return inUse.length ? `${libraries} · ${inUse.length} en uso` : `${libraries}`;
+  }
+
+  protected describeKey({ key }: NpmAccount) {
+    if (!key) return 'Solo para paquetes nuevos';
+    return key.accepted === false ? 'npm no la acepta' : `Guardada ${onDay(key.savedAt)}`;
   }
 
   protected async retry() {

@@ -115,7 +115,7 @@ import { StatusWatch } from './status-watch';
                     @if (environment.waiting) {
                       <span class="skeleton pill"></span>
                     } @else {
-                      <nx-badge [kind]="environment.badge.kind">{{ environment.badge.label }}</nx-badge>
+                      <nx-badge [kind]="environment.badge.kind" [icon]="environment.badge.icon">{{ environment.badge.label }}</nx-badge>
                     }
                   </div>
                   @if (environment.waiting) {

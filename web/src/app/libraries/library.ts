@@ -108,7 +108,7 @@ const FOLLOW_EVERY = 10_000;
             @if (checking() && !checkedAt()) {
               <span class="skeleton pill"></span>
             } @else if (!unpublished()) {
-              <nx-badge [kind]="badge().kind">{{ badge().label }}</nx-badge>
+              <nx-badge [kind]="badge().kind" [icon]="badge().icon">{{ badge().label }}</nx-badge>
             }
           </div>
         </div>
@@ -137,7 +137,7 @@ const FOLLOW_EVERY = 10_000;
         <span class="skeleton heading"></span>
         <span class="skeleton half-block"></span>
       }
-      @if (publication() || changesUrl()) {
+      @if (publication() || publishable() || changesUrl()) {
         <ng-container foot>
           @if (changesUrl(); as url) {
             @if (publication() || publishable()) {
@@ -248,7 +248,9 @@ export class Library {
   );
   protected readonly unpublished = computed(() => this.badge().label === 'Por publicar');
   protected readonly pendingText = computed(() =>
-    plural(this.pending.value()?.length ?? 0, 'cambio sin publicar', 'cambios sin publicar'),
+    this.library.value()?.state.kind === 'neverPublished'
+      ? 'Cambios'
+      : plural(this.pending.value()?.length ?? 0, 'cambio sin publicar', 'cambios sin publicar'),
   );
   protected readonly changesUrl = computed(() => {
     const repository = this.library.value()?.repository;

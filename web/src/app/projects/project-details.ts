@@ -1,4 +1,5 @@
 import type { Badge } from '../ui/badge';
+import type { IconName } from '../ui/icons';
 import type { Target } from '../ui/target-icon';
 
 export type EnvironmentName = 'pre' | 'pro';
@@ -112,7 +113,7 @@ export type Dependent = {
 export type Commit = { commit: string; title: string; url: string; createdAt: string | null };
 
 type BadgeKind = ReturnType<Badge['kind']>;
-export type StateBadge = { kind: BadgeKind; label: string };
+export type StateBadge = { kind: BadgeKind; label: string; icon?: IconName };
 
 export const targetNames: Record<Target, string> = {
   server: 'GitHub Actions',
@@ -139,8 +140,9 @@ export function stateBadge(state: State): StateBadge {
       return { kind: 'wait', label: `${state.commits} por desplegar` };
     case 'readyToPublish':
     case 'needsNewVersion':
-    case 'neverPublished':
       return { kind: 'wait', label: 'Por publicar' };
+    case 'neverPublished':
+      return { kind: 'new', label: 'Sin publicar', icon: 'plus' };
     case 'running':
       return { kind: 'run', label: 'Desplegando' };
     case 'failed':

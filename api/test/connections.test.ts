@@ -600,14 +600,52 @@ describe('connections', () => {
         provider: 'npm',
         libraries: 3,
         npmAccounts: [
-          { name: 'ana', libraries: 1, inUse: [] },
-          { name: 'tienda', libraries: 2, inUse: [] },
+          { name: 'ana', libraries: 1, inUse: [], key: null },
+          { name: 'tienda', libraries: 2, inUse: [], key: null },
         ],
       });
       expect((await ana.get('/connections/npm/packages')).body).toEqual([
         { account: 'ana', packages: ['left-pad'] },
         { account: 'tienda', packages: ['@tienda/ui', '@tienda/iconos'] },
       ]);
+    });
+
+    describe('with the key for new packages', () => {
+      const whoami = 'GET https://registry.npmjs.org/-/whoami';
+      const save = (browser: Browser, key: string, account = 'tienda') =>
+        browser.put(`/connections/npm/${account}/key`, { key });
+      const keyOf = async (browser: Browser) =>
+        (await browser.get('/connections/npm')).body.npmAccounts[0].key;
+
+      it('keeps only what npm accepts and never shows it again', async () => {
+        const ana = await signedIn('ana');
+        await connect(ana, 'tienda');
+        replies[whoami] = ({ headers }: Call) =>
+          headers.get('authorization') === 'Bearer npm_buena' ? { username: 'ana' } : failure(401);
+
+        expect(await save(ana, 'npm_mala')).toMatchObject({
+          status: 502,
+          body: { code: 'providerRejected', reason: 'credentials' },
+        });
+        expect(await keyOf(ana)).toBeNull();
+        expect((await save(ana, 'npm_buena', 'otra')).status).toBe(404);
+        expect((await save(ana, 'npm_buena')).status).toBe(204);
+        expect(await keyOf(ana)).toEqual({ savedAt: clock.now.toISOString(), accepted: true });
+
+        replies[whoami] = () => failure(503);
+        expect(await keyOf(ana)).toMatchObject({ accepted: null });
+        replies[whoami] = () => failure(401);
+        expect(await keyOf(ana)).toMatchObject({ accepted: false });
+      });
+
+      it('belongs to its user and needs a recent identity', async () => {
+        const ana = await signedIn('ana');
+        await connect(ana, 'tienda');
+        replies[whoami] = { username: 'ana' };
+        expect((await save(await signedIn('eva'), 'npm_buena')).status).toBe(404);
+        clock.now = new Date(clock.now.getTime() + 13 * 60 * 60_000);
+        expect((await save(ana, 'npm_buena')).body.code).toBe('confirmationRequired');
+      });
     });
 
     it('go on with the accounts that answer', async () => {
@@ -653,7 +691,12 @@ describe('connections', () => {
         expect((await ana.send('DELETE', path)).body.code).toBe('connectionInUse');
       }
       expect((await ana.get('/connections/npm')).body.npmAccounts).toEqual([
-        { name: 'tienda', libraries: 2, inUse: [{ component: 'ui', project: 'Tienda' }] },
+        {
+          name: 'tienda',
+          libraries: 2,
+          inUse: [{ component: 'ui', project: 'Tienda' }],
+          key: null,
+        },
       ]);
     });
   });

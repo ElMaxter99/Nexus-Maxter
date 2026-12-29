@@ -58,6 +58,7 @@ export async function preparePlan(
     const { candidate, checks, publication } = await planPublication(
       services,
       component,
+      environment.deployedVersion,
       request.ref,
     );
     return {

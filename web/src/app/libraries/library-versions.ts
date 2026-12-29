@@ -1,6 +1,6 @@
 import type { ComponentDetails } from '../projects/project-details';
 
-const NONE = '–';
+export const NONE = '—';
 
 export function libraryVersions({ environments }: Pick<ComponentDetails, 'environments'>) {
   const npm = environments.find(({ name }) => name === 'pro');

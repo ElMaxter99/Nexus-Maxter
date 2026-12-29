@@ -20,6 +20,10 @@
   overflow-wrap: anywhere;
 }
 
+.from-to .badge {
+  font-family: var(--font);
+}
+
 .from-to .skeleton {
   width: 90px;
 }
@@ -385,6 +389,7 @@ nx-dot {
     grid-area: 1 / 2 / span 2;
   }
 
+  .inline-action,
   .publish .column > .button,
   nx-publisher > .button {
     align-self: flex-start;

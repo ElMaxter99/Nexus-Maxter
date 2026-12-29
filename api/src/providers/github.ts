@@ -354,13 +354,30 @@ export async function listCommits(token: string, repository: string, base: strin
   return [first, ...rest]
     .flatMap(({ commits }) => commits)
     .toReversed()
-    .map(({ sha, html_url, commit }) => ({
-      commit: sha,
-      title: firstLine(commit.message),
-      url: html_url,
-      createdAt: commit.committer?.date ?? null,
-    }));
+    .map(describeCommit);
 }
+
+const RECENT_COMMITS = 10;
+
+export async function listRecentCommits(token: string, repository: string, ref: string) {
+  const query = new URLSearchParams({ sha: ref, per_page: String(RECENT_COMMITS) });
+  const commits = await read(
+    await get(`/repos/${repository}/commits?${query}`, token),
+    comparedCommits.shape.commits,
+  );
+  return commits.map(describeCommit);
+}
+
+const describeCommit = ({
+  sha,
+  html_url,
+  commit,
+}: z.infer<typeof comparedCommits>['commits'][number]) => ({
+  commit: sha,
+  title: firstLine(commit.message),
+  url: html_url,
+  createdAt: commit.committer?.date ?? null,
+});
 
 const MAX_CHANGE_PAGES = 3;
 const readableChanges = z.object({

@@ -3,6 +3,7 @@ import { connections } from '../db/schema';
 import { Problem } from '../http/problem';
 import { listPackages } from '../providers/npm';
 import type { Services } from '../services';
+import { describeNpmKey } from './npm-keys';
 import { listUses } from './uses';
 
 type Account = { id: string; name: string };
@@ -84,11 +85,13 @@ async function readPackages(account: string) {
 export async function describeNpm(services: Services, userId: string) {
   const accounts = await listNpmPackages(services, userId);
   const npmAccounts = await Promise.all(
-    accounts.map(async ({ id, name, packages }) => ({
-      name,
-      libraries: packages?.length ?? null,
-      inUse: await listUses(services, userId, id),
-    })),
+    accounts.map(async ({ id, name, packages }) => {
+      const [inUse, key] = await Promise.all([
+        listUses(services, userId, id),
+        describeNpmKey(services, userId, id),
+      ]);
+      return { name, libraries: packages?.length ?? null, inUse, key };
+    }),
   );
   return {
     libraries: npmAccounts.reduce((total, { libraries }) => total + (libraries ?? 0), 0),

@@ -527,6 +527,11 @@ export const routes: Routes = [
               import('./connections/add-npm-account').then((file) => file.AddNpmAccount),
           },
           {
+            path: 'connections/npm/:account/key',
+            title: 'Clave de npm',
+            loadComponent: () => import('./connections/npm-key').then((file) => file.NpmKey),
+          },
+          {
             path: 'connections/:provider',
             title: 'Conexión',
             canMatch: [knownProvider],
@@ -608,6 +613,12 @@ export const routes: Routes = [
             title: 'Publicar',
             loadComponent: () =>
               import('./libraries/publication-page').then((file) => file.PublicationPage),
+          },
+          {
+            path: 'libraries/:libraryId/publisher',
+            title: 'Publicador',
+            loadComponent: () =>
+              import('./libraries/publisher-page').then((file) => file.PublisherPage),
           },
           {
             path: 'libraries/:libraryId/settings',

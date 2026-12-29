@@ -257,7 +257,9 @@ export class Simulator {
       const repositories = [...shop.repositories.values()].map(describeRepository);
       return { total_count: repositories.length, repositories };
     }
-    if (path === '/graphql') return snapshot(shop, body);
+    if (path === '/graphql') {
+      return body['variables'] ? snapshot(shop, body) : packageFiles(shop, String(body['query']));
+    }
     const [, name = '', rest = ''] = /^\/repos\/[^/]+\/([^/]+)(.*)$/.exec(path) ?? [];
     if (!shop.repositories.has(name)) return failure(404);
     if (rest.startsWith('/actions')) return this.actions(shop, name, { method, url, rest, body });
@@ -563,6 +565,18 @@ function repositoryAnswer(
     return method === 'POST' ? pullRequest : url.searchParams.has('head') ? [] : undefined;
   }
   return undefined;
+}
+
+function packageFiles(shop: Shop, query: string): Answer {
+  const asked = [...query.matchAll(/(r\d+): repository\(owner: "[^"]+", name: "([^"]+)"\)/g)];
+  return {
+    data: Object.fromEntries(
+      asked.map(([, key = '', name = '']) => {
+        const text = shop.repositories.get(name)?.files['package.json'];
+        return [key, { object: text ? { text } : null }];
+      }),
+    ),
+  };
 }
 
 function snapshot(shop: Shop, body: Call['body']): Answer {
