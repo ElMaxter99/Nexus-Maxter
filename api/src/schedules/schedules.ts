@@ -266,6 +266,16 @@ export async function deleteSchedule({ database, now }: Services, { userId, id }
     .where(and(eq(schedules.userId, userId), eq(schedules.id, id)));
   await database
     .update(scheduleRuns)
+    .set({ attemptAt: null })
+    .where(
+      and(
+        eq(scheduleRuns.userId, userId),
+        eq(scheduleRuns.scheduleId, id),
+        eq(scheduleRuns.status, 'unchanged'),
+      ),
+    );
+  await database
+    .update(scheduleRuns)
     .set({ status: 'skipped', attemptAt: null })
     .where(
       and(

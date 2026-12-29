@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { nexusRules, nexusRuns } from '../db/schema';
 import { allowedFrom, type DeploymentRules } from '../domain/calendar';
@@ -43,7 +43,15 @@ async function moveWaitingRuns({ database, now }: Services, rules: DeploymentRul
   const runs = await database
     .select()
     .from(nexusRuns)
-    .where(and(inArray(nexusRuns.status, ['creating', 'waiting']), isNotNull(nexusRuns.deployAt)));
+    .where(
+      and(
+        isNotNull(nexusRuns.deployAt),
+        or(
+          inArray(nexusRuns.status, ['creating', 'waiting']),
+          and(eq(nexusRuns.status, 'unchanged'), isNotNull(nexusRuns.attemptAt)),
+        ),
+      ),
+    );
   for (const { id, status, deployAt, movedFrom, movedBy } of runs) {
     if (!deployAt || deployAt <= now()) continue;
     const wanted = movedFrom ?? deployAt;
@@ -54,7 +62,7 @@ async function moveWaitingRuns({ database, now }: Services, rules: DeploymentRul
       .set({
         ...planned,
         ...(!isAhead && { movedFrom: wanted, movedBy: planned.movedBy ?? movedBy }),
-        ...(status === 'waiting' && { startedAt: planned.deployAt, attemptAt: planned.deployAt }),
+        ...(status !== 'creating' && { startedAt: planned.deployAt, attemptAt: planned.deployAt }),
       })
       .where(and(eq(nexusRuns.id, id), eq(nexusRuns.status, status)));
   }

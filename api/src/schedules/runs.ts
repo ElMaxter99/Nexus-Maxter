@@ -124,9 +124,11 @@ export async function advanceRun(
     if (claimed.status === 'creating') await create(step);
     else if (claimed.status === 'staging') await stage(step);
     else if (claimed.status === 'waiting') await (claimed.taggedAt ? deploy(step) : resume(step));
+    else if (claimed.status === 'unchanged') await lookAgain(step);
     else await save(step, { attemptAt: null });
   } catch (error) {
     console.error('Scheduled version could not advance', error);
+    if (claimed.status === 'unchanged') return void (await soon(step));
     const permanent = error instanceof Problem && error.code === 'notSupported';
     await (permanent ? fail(step, 'notSupported') : wait(step, 'unavailable'));
   }
@@ -262,9 +264,15 @@ async function rehearse(step: Step) {
   );
   if (unchanged) {
     const pending = run.deployAt && (await findPending(services, run, latest));
-    if (!pending) return finish(step, { status: 'unchanged', previousTag: latest });
-    await replaceOlder(services, run);
-    return prepare(step, pending);
+    if (pending) return deployExisting(step, pending);
+    const { deployAt } = run;
+    return save(step, {
+      status: 'unchanged',
+      previousTag: latest,
+      ...(deployAt && deployAt > services.now()
+        ? { startedAt: deployAt, attemptAt: deployAt }
+        : { attemptAt: null }),
+    });
   }
   const level =
     schedule.level === 'patch' || schedule.level === 'minor' ? schedule.level : recommended;
@@ -276,6 +284,20 @@ async function rehearse(step: Step) {
   const { id } = await startRehearsal(services, userId, componentId, level, 'schedule');
   const { tag, previousTag } = await getVersion(services, userId, id);
   return soon(step, { versionId: id, tag, previousTag });
+}
+
+/** Somebody may have created one between the time to create and the time to deploy. */
+async function lookAgain(step: Step) {
+  const { services, run } = step;
+  if (isLate(services, run)) return finish(step, {});
+  const { latest } = await readPending(services, run.userId, run.componentId);
+  const pending = await findPending(services, run, latest);
+  return pending ? deployExisting(step, pending) : finish(step, {});
+}
+
+async function deployExisting(step: Step, version: Changes) {
+  await replaceOlder(step.services, step.run);
+  return prepare(step, version);
 }
 
 async function created(step: Step, version: Version) {

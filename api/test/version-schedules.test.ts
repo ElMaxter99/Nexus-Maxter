@@ -308,6 +308,28 @@ describe('a version that is created and deployed apart', () => {
       expect(launched).toEqual([{ environment: 'pro', ref: 'v1.2.1' }]);
     });
 
+    it.each([
+      ['at its time', '09:00', '2026-12-28T08:00:00Z'],
+      ['at the new time of its schedule', '10:00', '2026-12-28T09:00:00Z'],
+    ])('is deployed %s when it is created after the time to create', async (_, deployTime, at) => {
+      const tag = git.tags['v1.2.1'];
+      delete git.tags['v1.2.1'];
+      git.files['package.json'] = manifest('1.2.0');
+      const before = git.tags['v1.2.0'];
+      git.tags['v1.2.0'] = { commit: version };
+      const id = await program();
+      await runFrom(EIGHT, 5);
+      expect((await read(id)).run).toMatchObject({ state: 'unchanged' });
+      await signInAgain();
+      expect((await ana.put(`/schedules/${id}`, { ...request, deployTime })).status).toBe(200);
+      if (tag) git.tags['v1.2.1'] = tag;
+      if (before) git.tags['v1.2.0'] = before;
+      await runFrom(new Date(Date.parse(at) - 120_000).toISOString(), 2);
+      expect(launched).toEqual([]);
+      await runFrom(at, 3);
+      expect(launched).toEqual([{ environment: 'pro', ref: 'v1.2.1' }]);
+    });
+
     it('is left alone once it has been tried or skipped', async () => {
       const id = await program({ repeat: 'daily' });
       await runFrom(EIGHT, 5);
