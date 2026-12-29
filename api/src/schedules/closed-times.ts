@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import { scheduleRuns } from '../db/schema';
 import { firstOpening } from '../domain/calendar';
 import type { Services } from '../services';
@@ -40,7 +40,10 @@ export async function moveWaitingRuns(services: Services, userId: string) {
     .where(
       and(
         eq(scheduleRuns.userId, userId),
-        inArray(scheduleRuns.status, ['creating', 'staging', 'waiting']),
+        or(
+          inArray(scheduleRuns.status, ['creating', 'staging', 'waiting']),
+          and(eq(scheduleRuns.status, 'unchanged'), isNotNull(scheduleRuns.attemptAt)),
+        ),
         isNotNull(scheduleRuns.deployAt),
       ),
     );
@@ -53,7 +56,10 @@ export async function moveWaitingRuns(services: Services, userId: string) {
       .update(scheduleRuns)
       .set({
         ...planned,
-        ...(status === 'waiting' && { startedAt: planned.deployAt, attemptAt: planned.deployAt }),
+        ...((status === 'waiting' || status === 'unchanged') && {
+          startedAt: planned.deployAt,
+          attemptAt: planned.deployAt,
+        }),
       })
       .where(
         and(

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { nexusRuns, nexusSchedules, scheduleLevels } from '../db/schema';
 import {
@@ -174,6 +174,10 @@ export async function deleteNexusSchedule({ database }: Services, { id }: NexusS
     .update(nexusRuns)
     .set({ status: 'skipped', attemptAt: null })
     .where(and(eq(nexusRuns.scheduleId, id), inArray(nexusRuns.status, [...PENDING, 'review'])));
+  await database
+    .update(nexusRuns)
+    .set({ attemptAt: null })
+    .where(and(eq(nexusRuns.scheduleId, id), eq(nexusRuns.status, 'unchanged')));
   await database.delete(nexusSchedules).where(eq(nexusSchedules.id, id));
 }
 
@@ -184,7 +188,13 @@ const change = (
 ) => database.update(nexusSchedules).set(values).where(eq(nexusSchedules.id, id));
 
 const pendingRunsOf = (scheduleId: string) =>
-  and(eq(nexusRuns.scheduleId, scheduleId), inArray(nexusRuns.status, [...PENDING]));
+  and(
+    eq(nexusRuns.scheduleId, scheduleId),
+    or(
+      inArray(nexusRuns.status, [...PENDING]),
+      and(eq(nexusRuns.status, 'unchanged'), isNotNull(nexusRuns.attemptAt)),
+    ),
+  );
 
 /** The versions that are already created keep up with the new time of their schedule. */
 async function retime(
@@ -202,14 +212,15 @@ async function retime(
     if (run.action === 'deploy' && !deployTime) continue;
     const after = new Date(Math.max(run.plannedAt.getTime(), now().getTime()));
     const planned = deployTime && plannedFor(nextTime(deployTime, deployDay, after), rules);
-    const stopped = run.createdVersionAt ? 'created' : 'skipped';
+    const isUnchanged = run.status === 'unchanged';
+    const stopped = run.createdVersionAt ? 'created' : isUnchanged ? 'unchanged' : 'skipped';
     await database
       .update(nexusRuns)
       .set(
         planned
           ? {
               ...planned,
-              ...(run.status === 'waiting' && {
+              ...((run.status === 'waiting' || isUnchanged) && {
                 startedAt: planned.deployAt,
                 attemptAt: planned.deployAt,
               }),

@@ -132,10 +132,11 @@ async function advance(services: Services, schedule: NexusSchedule | null, run: 
     if (claimed.status === 'creating') await create(step);
     else if (claimed.status === 'waiting') await deploy(step);
     else if (claimed.status === 'deploying') await follow(step);
+    else if (claimed.status === 'unchanged') await lookAgain(step);
     else await save(step, { attemptAt: null });
   } catch (error) {
     console.error('Scheduled Nexus could not advance', error);
-    if (claimed.status === 'deploying') await later(step);
+    if (claimed.status === 'deploying' || claimed.status === 'unchanged') await later(step);
     else if (error instanceof Problem && error.code === 'notSupported') {
       await fail(step, 'notSupported');
     } else await wait(step, 'unavailable');
@@ -150,7 +151,14 @@ async function create(step: Step) {
   if (run.version && run.version === previousVersion) return created(step);
   if (!hasChanges(draft)) {
     if (await isPending(step, previousVersion)) return deployExisting(step, previousVersion);
-    return finish(step, { status: 'unchanged', previousVersion });
+    const { deployAt } = run;
+    return save(step, {
+      status: 'unchanged',
+      previousVersion,
+      ...(deployAt && deployAt > services.now()
+        ? { startedAt: deployAt, attemptAt: deployAt }
+        : { attemptAt: null }),
+    });
   }
   const { version, free, big } = chooseVersion(draft, schedule?.level ?? 'recommended');
   const numbered = { ...step, run: { ...run, version: version ?? null, previousVersion } };
@@ -168,6 +176,13 @@ async function create(step: Step) {
     return later(step);
   }
   return created(step);
+}
+
+/** Somebody may have created one between the time to create and the time to deploy. */
+async function lookAgain(step: Step) {
+  if (isLate(step)) return finish(step, {});
+  const { last } = await prepareVersion(step.services);
+  return (await isPending(step, last)) ? deployExisting(step, last) : finish(step, {});
 }
 
 /** Whether somebody left it ready and nobody has deployed it, nor decided not to. */

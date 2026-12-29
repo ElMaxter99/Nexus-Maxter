@@ -271,12 +271,24 @@ export async function retimeRun(
   const waiting = and(
     eq(scheduleRuns.userId, userId),
     eq(scheduleRuns.scheduleId, id),
-    inArray(scheduleRuns.status, waitingStatuses),
+    or(
+      inArray(scheduleRuns.status, waitingStatuses),
+      and(eq(scheduleRuns.status, 'unchanged'), isNotNull(scheduleRuns.attemptAt)),
+    ),
     isNotNull(scheduleRuns.deployAt),
   );
-  const [run] = await database.select().from(scheduleRuns).where(waiting);
-  if (!run) return;
-  const { action, deployTime, componentId } = changes;
+  const runs = await database.select().from(scheduleRuns).where(waiting);
+  for (const run of runs) await retime(services, run, changes);
+}
+
+async function retime(
+  services: Services,
+  run: Run,
+  { action, deployTime, componentId }: Pick<Schedule, 'action' | 'deployTime' | 'componentId'>,
+) {
+  const { userId } = run;
+  const isUnchanged = run.status === 'unchanged';
+  const stopped = run.taggedAt ? 'created' : isUnchanged ? 'unchanged' : 'skipped';
   const isSame = componentId === run.componentId;
   /** Its tag deploys, and that still waits for the rules. */
   if (isSame && !run.taggedAt && run.status === 'waiting' && action === 'both' && !deployTime)
@@ -285,18 +297,18 @@ export async function retimeRun(
     deployTime && isSame
       ? await plannedFor(services, run, laterThatDay(run.plannedAt, deployTime))
       : null;
-  await database
+  await services.database
     .update(scheduleRuns)
     .set(
       planned
         ? {
             ...planned,
-            ...(run.status === 'waiting' && {
+            ...((run.status === 'waiting' || isUnchanged) && {
               startedAt: planned.deployAt,
               attemptAt: planned.deployAt,
             }),
           }
-        : { status: run.taggedAt ? 'created' : 'skipped', attemptAt: null },
+        : { status: stopped, attemptAt: null },
     )
     .where(and(eq(scheduleRuns.userId, userId), eq(scheduleRuns.id, run.id)));
 }

@@ -316,6 +316,47 @@ describe('the schedules of Nexus', () => {
       expect(deployments.map(({ version }) => version)).toEqual(['v1.5.0', 'v1.4.0']);
     });
 
+    it('deploy one created by hand after their time to create', async () => {
+      changes = [];
+      releases.shift();
+      answer();
+      const id = await program(daily);
+      await runFrom(SIX, 3);
+      expect((await read(id)).run).toMatchObject({ state: 'unchanged' });
+      releases.unshift({ version: 'v1.4.1', prerelease: true });
+      answer();
+      await runFrom('2026-12-28T06:55:00Z', 3);
+      expect(deployments).toHaveLength(1);
+      await runFrom(EIGHT, 3);
+      expect(deployments[0]).toMatchObject({ version: 'v1.4.1' });
+      await endDeployment('success');
+      await runFrom('2026-12-28T07:06:00Z');
+      expect((await read(id)).run).toMatchObject({ state: 'deployed', version: 'v1.4.1' });
+    });
+
+    it.each([
+      ['their time to deploy changes', '2026-12-28T08:00:00Z'],
+      ['they are removed', null],
+    ])('follow it when %s', async (_, moment) => {
+      changes = [];
+      releases.shift();
+      answer();
+      const id = await program(daily);
+      await runFrom(SIX, 3);
+      await signInAgain();
+      const path = `/admin/nexus/schedules/${id}`;
+      const { status } = moment
+        ? await admin.put(path, { ...daily, deployTime: '09:00', confirmation: 'PRO' })
+        : await admin.delete(path);
+      expect(status).toBeLessThan(300);
+      releases.unshift({ version: 'v1.4.1', prerelease: true });
+      answer();
+      await runFrom(EIGHT, 3);
+      expect(deployments).toHaveLength(1);
+      await runFrom('2026-12-28T08:00:00Z', 3);
+      expect(deployments).toHaveLength(moment ? 2 : 1);
+    });
+
     it('leave it alone when they only create', async () => {
       changes = [];
       const { deployTime: _, ...request } = daily;
