@@ -1,6 +1,6 @@
 # Dar de alta las integraciones
 
-Lo hace el superadmin una sola vez, cuando Nexus ya tiene dominio. En los ejemplos, `https://nexus.example.com` es ese dominio. Render y npm no necesitan nada: cada usuario pone su clave o el nombre de su cuenta. Para publicar librerías, cada paquete se prepara una vez, como explica [Publicar en npm](#publicar-en-npm).
+Lo hace el superadmin una sola vez, cuando Nexus ya tiene dominio. En los ejemplos, `https://nexus.example.com` es ese dominio. El correo se configura también en *Integraciones*, como explica [Probar el correo](deployment.md#probar-el-correo). Render y npm no necesitan nada: cada usuario pone su clave o el nombre de su cuenta. Para publicar librerías, cada paquete se prepara una vez, como explica [Publicar en npm](#publicar-en-npm).
 
 Nexus comprueba los datos al guardarlos y no vuelve a mostrar los secretos. Si se cambia el identificador o el Client ID, hay que escribir de nuevo los secretos.
 
@@ -15,7 +15,7 @@ El [comando de puesta en marcha](setup.md) puede crear esta App con todo rellena
 | Request user authorization (OAuth) during installation | Desmarcado |
 | Setup URL | `https://nexus.example.com/connect/github` |
 | Redirect on update | Marcado |
-| Webhook, Active | Desmarcado por ahora |
+| Webhook, Active | Desmarcado: Nexus consulta a GitHub y no recibe sus webhooks |
 | Where can this GitHub App be installed? | Any account |
 
 Con «Only on this account», la App solo se puede instalar en la cuenta que la crea y no en las organizaciones.
@@ -30,7 +30,9 @@ Members sirve para saber si quien conecta administra la organización. Nexus sol
 
 Administration sirve solo para saber si el runner del servidor está conectado antes de desplegar. Sin ese permiso, Nexus despliega igual, pero no puede avisar de que el servidor está apagado.
 
-Después, generar un Client secret y una Private key. A Nexus van el App ID, el Client ID, el Client secret, el contenido del archivo `.pem` y un secreto para el webhook, creado con `openssl rand -hex 32`.
+Después, generar un Client secret y una Private key. A Nexus van el App ID, el Client ID, el Client secret, el contenido del archivo `.pem` y un secreto para el webhook, creado con `openssl rand -hex 32`: el formulario lo pide, aunque hoy no se usa.
+
+Para gestionar [la configuración y los secretos](configuration.md) de un servidor, la App tiene que ver también el repositorio `nexus-config`.
 
 ## Vercel
 
@@ -53,7 +55,7 @@ Es opcional: sin bot, los avisos llegan solo por correo y nadie ve Telegram en s
 
 Al guardar, Nexus le dice a Telegram que escriba a `https://nexus.example.com/api/telegram/webhook`. Esa dirección tiene que ser pública y con HTTPS, así que no funciona en un `localhost`. Un bot solo admite un webhook: no sirve el de otra aplicación.
 
-Después, cada usuario conecta su cuenta en *Ajustes → Conexiones → Telegram*. Cambiar el token por otro del mismo bot no afecta a nadie. Con un bot distinto, cada usuario tiene que volver a conectar y Nexus se lo dice por correo.
+Después, cada usuario conecta su cuenta en *Ajustes → Conexiones → Telegram*, y el superadmin, en *Ajustes → Avisos → Telegram*. Cambiar el token por otro del mismo bot no afecta a nadie. Con un bot distinto, cada usuario tiene que volver a conectar y Nexus se lo dice por correo.
 
 El resto se lleva también desde *Integraciones → Telegram*: foto, nombre y descripciones, mensajes y respuestas a comandos, personas y límites contra el abuso. En @BotFather solo quedan crear o borrar el bot, su `@usuario` y renovar el token.
 
@@ -62,6 +64,7 @@ El resto se lleva también desde *Integraciones → Telegram*: foto, nombre y de
 Nexus lanza `publish.yml` en GitHub Actions y npm reconoce ese workflow como [publicador de confianza](https://docs.npmjs.com/trusted-publishers). No le afecta que npm retire los tokens que publican sin segundo factor, [previsto para el 28 de febrero de 2027](https://github.blog/changelog/2026-12-14-npm-ending-bypass-2fa-direct-publishing-feb-28-2027-whats-next-ga/).
 
 ### La primera versión de un paquete nuevo
+
 npm solo admite un publicador en un paquete que ya existe, así que la primera versión necesita una clave. Se guarda una vez por cuenta en *Ajustes → Conexiones → npm → Clave*:
 
 1. En npm, *Access Tokens → Generate New Token*, con el permiso *Read and write (stage only)*, limitado a la organización o al usuario (`@cuenta`) y con la caducidad que se prefiera. Con ese permiso, npm deja las versiones a la espera de que alguien las apruebe con su segundo factor.

@@ -86,9 +86,9 @@ Usa el mismo comando si pusiste un token sin caducidad o si crees que alguien lo
 
 ## Después del comando
 
-1. **Correo.** Entra como superadmin y configura *Correo*, como explica [Probar el correo](deployment.md#probar-el-correo). Sin correo, tu usuario de diario no puede recibir su código.
+1. **Correo.** Entra como superadmin y configura *Integraciones → Correo*, como explica [Probar el correo](deployment.md#probar-el-correo). Sin correo, tu usuario de diario no puede recibir su código.
 2. **Vercel, solo si lo usas.** Da de alta [su integración](integrations.md#vercel) o conecta tu cuenta con un token.
-3. **Tus cuentas.** Entra con tu usuario de diario y conecta GitHub y el resto en *Conexiones*.
+3. **Tus cuentas.** Entra con tu usuario de diario y conecta GitHub y el resto en *Ajustes → Conexiones*.
 4. **Primera comprobación.** Mira [la tarea de cada minuto](deployment.md#comprobar-la-tarea-de-cada-minuto) y [el límite de CPU](deployment.md#comprobar-el-límite-de-cpu).
 
 Para instalar las siguientes versiones, [actualiza desde Nexus](deployment.md#actualizar-nexus): basta con que la GitHub App vea el repositorio de tu copia.
