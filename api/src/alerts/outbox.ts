@@ -112,6 +112,14 @@ async function userChannelsFor(services: Services, { userId, projectId, content 
   return channels;
 }
 
+export async function hasOtherChannel(services: Services, userId: string) {
+  const [telegram, devices] = await Promise.all([
+    findAccount(services, userId),
+    listOpenDevices(services, userId),
+  ]);
+  return (!!telegram && isReachable(telegram)) || devices.length > 0;
+}
+
 const isReachable = ({ enabled, lostAccessAt }: TelegramAccount) => enabled && !lostAccessAt;
 
 export async function skipAlert({ database, now }: Services, userId: string, key: string) {

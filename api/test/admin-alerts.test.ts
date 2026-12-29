@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
 import { tellAdmins, tellSignIn } from '../src/alerts/admins';
-import { alerts, integrations, mailSettings } from '../src/db/schema';
+import { alerts, integrations, mailSettings, users } from '../src/db/schema';
 import { storeIntegration } from '../src/integrations/settings';
 import type { AlertContent } from '../src/mail/messages';
 import { sendMail } from '../src/mail/settings';
@@ -254,8 +254,13 @@ it('reaches the devices of a superadmin', async () => {
   const endpoint = 'https://web.push.apple.com/phone';
   const auth = encodeBase64Url(crypto.getRandomValues(new Uint8Array(16)));
   replies[`POST ${endpoint}`] = () => new Response(null, { status: 201 });
+  await services.database.update(users).set({ email: null });
+  expect((await root.post('/alerts/test')).status).toBe(403);
   const added = await root.post('/push/devices', { endpoint, p256dh: encodeBase64Url(raw), auth });
   expect(added.status).toBe(204);
   await tellAdmins(services, { key: 'one', content: failed });
   expect(calls.filter(({ url }) => url === endpoint)).toHaveLength(1);
+
+  expect((await root.post('/alerts/test')).status).toBe(204);
+  expect(calls.filter(({ url }) => url === endpoint)).toHaveLength(2);
 });

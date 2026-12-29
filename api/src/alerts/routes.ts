@@ -6,7 +6,7 @@ import { testMessage } from '../mail/messages';
 import { sendMail } from '../mail/settings';
 import type { Services } from '../services';
 import { readChoices, saveChoices } from './choices';
-import { sendPushTest, sendTelegramTest } from './outbox';
+import { hasOtherChannel, sendPushTest, sendTelegramTest } from './outbox';
 
 export function alertRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
@@ -26,10 +26,11 @@ export function alertRoutes(services: Services) {
   routes.post('/test', async (context) => {
     const { user } = context.get('session');
     const { email } = user;
-    if (!email) throw new Problem('forbidden');
+    if (!email && !(await hasOtherChannel(services, user.id))) throw new Problem('forbidden');
     await countAttempt(services, `alert-test:${user.id}`, limits.mail);
     const results = await Promise.allSettled([
-      sendMail(services, { userId: user.id, to: email, kind: 'test' }, async () => testMessage()),
+      email &&
+        sendMail(services, { userId: user.id, to: email, kind: 'test' }, async () => testMessage()),
       sendTelegramTest(services, user.id),
       sendPushTest(services, user),
     ]);
