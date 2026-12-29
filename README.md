@@ -39,7 +39,7 @@ Nexus es un panel personal de CI/CD. Reúne servidores propios, webs, apps móvi
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/flow-dark.webp">
-  <img src="docs/images/readme/flow-light.webp" alt="Cuatro pantallas de móvil: elegir la versión, aprobar tras desplegar en PRE, escribir PRO para confirmar y el historial de versiones" width="100%">
+  <img src="docs/images/readme/flow-light.webp" alt="Cuatro pantallas de móvil: elegir la versión, aprobar tras desplegar en PRE, escribir PRO para confirmar y volver a la versión anterior" width="100%">
 </picture>
 
 ### Dónde despliega
