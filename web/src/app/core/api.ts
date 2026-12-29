@@ -28,6 +28,7 @@ export type ProblemCode =
   | 'numberMismatch'
   | 'offline'
   | 'passkeyDismissed'
+  | 'passkeyMissing'
   | 'passkeyRejected'
   | 'passkeyRepeated'
   | 'providerRejected'

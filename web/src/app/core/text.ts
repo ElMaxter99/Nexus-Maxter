@@ -15,6 +15,7 @@ const messages: Partial<Record<string, string>> = {
   nameTaken: 'Ya existe otro con ese nombre',
   notFound: 'Ya no existe',
   passkeyDismissed: 'No se ha usado la passkey',
+  passkeyMissing: 'Todavía no tienes una passkey',
   passkeyRejected: 'Esta passkey ya no sirve para entrar',
   passkeyRepeated: 'Este dispositivo ya tiene una passkey',
   offline: 'Sin conexión con Nexus',

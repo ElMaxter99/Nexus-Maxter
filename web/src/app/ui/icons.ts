@@ -30,6 +30,7 @@ export const icons = {
   laptop: 'M5 5h14v10H5zM3 19h18',
   lock: 'M6 11h12v9H6zM9 11V8a3 3 0 016 0v3',
   mail: 'M3 6h18v12H3zM3 7l9 7 9-7',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
   mute: 'M4 10v4h4l5 4V6L8 10zM17 9l4 6M21 9l-4 6',
   offline:
     'M7 18a4.5 4.5 0 01-.6-8.9M9.6 6.4A6 6 0 0118 10.5a3.8 3.8 0 012.4 6.4M3.5 3.5l17 17M7 18h10',

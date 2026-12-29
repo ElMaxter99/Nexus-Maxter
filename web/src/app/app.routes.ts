@@ -295,6 +295,24 @@ export const routes: Routes = [
               import('./versions/version-settings').then((file) => file.VersionSettingsPage),
           },
           {
+            path: 'configuration',
+            title: 'Configuración',
+            loadComponent: () =>
+              import('./configuration/configuration-page').then((file) => file.ConfigurationPage),
+          },
+          {
+            path: 'configuration/:environment/review',
+            title: 'Revisar cambios',
+            loadComponent: () =>
+              import('./configuration/review-page').then((file) => file.ReviewPage),
+          },
+          {
+            path: 'configuration/:environment/versions',
+            title: 'Versiones',
+            loadComponent: () =>
+              import('./configuration/versions-page').then((file) => file.VersionsPage),
+          },
+          {
             path: 'versions/new',
             title: 'Crear versión',
             loadComponent: () => import('./versions/new-version').then((file) => file.NewVersion),

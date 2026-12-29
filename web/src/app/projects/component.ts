@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { ConfigurationEntry } from '../configuration/configuration-entry';
 import { Api } from '../core/api';
 import { displayName, plural, problemText, relativeTime, since } from '../core/text';
 import { AutoDeployPause } from '../deploy/auto-deploy-pause';
@@ -46,6 +47,7 @@ import { StatusWatch } from './status-watch';
     ReleaseSheet,
     Badge,
     CheckFailure,
+    ConfigurationEntry,
     Commits,
     DeploymentHistory,
     Dot,
@@ -176,6 +178,9 @@ import { StatusWatch } from './status-watch';
                 </section>
               }
             </div>
+            @if (current.target === 'server') {
+              <nx-configuration-entry [componentId]="current.id" [environments]="environmentNames()" />
+            }
           </div>
             @if (listsBeside()) {
               <section class="column">
@@ -343,6 +348,11 @@ export class ComponentPage {
       badge: this.badge(environment),
       waiting: this.checking() && !environment.checkedAt,
     })),
+  );
+  protected readonly environmentNames = computed(() =>
+    (['pre', 'pro'] as const).filter((name) =>
+      this.component.value()?.environments.some((environment) => environment.name === name),
+    ),
   );
   protected readonly ahead = computed(() => {
     const { environments = [], versionSource } = this.component.value() ?? {};
