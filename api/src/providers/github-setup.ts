@@ -130,7 +130,8 @@ export async function commitFiles(
   repository: string,
   parent: string,
   message: string,
-  files: RepositoryFile[],
+  files: (RepositoryFile | { path: string; content: null })[],
+  author?: { name: string; email: string },
 ): Promise<string> {
   const { tree } = await read(
     await request(token, 'GET', `/repos/${repository}/git/commits/${parent}`),
@@ -139,7 +140,12 @@ export async function commitFiles(
   const created = await read(
     await request(token, 'POST', `/repos/${repository}/git/trees`, {
       base_tree: tree.sha,
-      tree: files.map((file) => ({ ...file, mode: '100644', type: 'blob' })),
+      tree: files.map(({ path, content }) => ({
+        path,
+        mode: '100644',
+        type: 'blob',
+        ...(content === null ? { sha: null } : { content }),
+      })),
     }),
     sha,
   );
@@ -148,6 +154,7 @@ export async function commitFiles(
       message,
       tree: created.sha,
       parents: [parent],
+      ...(author && { author }),
     }),
     sha,
   );
