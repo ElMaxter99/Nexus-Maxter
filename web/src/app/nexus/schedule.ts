@@ -29,6 +29,7 @@ type RunState =
   | 'creating'
   | 'approval'
   | 'waiting'
+  | 'looking'
   | 'deploying'
   | 'created'
   | 'deployed'
@@ -171,6 +172,11 @@ export function badgeOf(run: NexusRun, now = Date.now()): BadgeText {
       return isAhead(run, now)
         ? { kind: 'wait', label: `Desplegará ${untilWhen(run.deployAt ?? '', new Date(now))}` }
         : { kind: 'run', label: 'En curso' };
+    case 'looking':
+      return {
+        kind: 'wait',
+        label: `Volverá a mirar ${untilWhen(run.deployAt ?? '', new Date(now))}`,
+      };
     case 'approval':
     case 'review':
       return { kind: 'wait', label: 'Te espera' };
@@ -195,6 +201,7 @@ export function badgeOf(run: NexusRun, now = Date.now()): BadgeText {
 
 /** In a list of what has happened, the reason says more than the failure. */
 export function outcomeOf(run: NexusRun): BadgeText {
+  if (run.state === 'looking') return badgeOf({ ...run, state: 'unchanged' });
   if (run.state !== 'failed') return badgeOf(run);
   if (run.returned) return { kind: 'bad', label: 'No responde' };
   return run.reason ? { kind: 'bad', label: reasonName(run.reason) } : badgeOf(run);
@@ -237,6 +244,7 @@ export type RunStep = { name: string; status: DotStatus; detail: string };
 type Progress = Omit<RunStep, 'name'>;
 
 const NOT_DONE = { status: 'waiting', detail: 'No' } as const;
+const UNCHANGED = { status: 'waiting', detail: 'Sin cambios' } as const;
 
 export function stepsOf(
   run: NexusRun,
@@ -270,10 +278,11 @@ const waitingFor = ({ reason }: NexusRun, otherwise: string) => {
 };
 
 function creation(run: NexusRun): Progress {
-  const { state, createdVersionAt, plannedAt } = run;
+  const { state, version, previousVersion, createdVersionAt, plannedAt } = run;
   if (createdVersionAt) return { status: 'succeeded', detail: clockTime(createdVersionAt) };
   if (state === 'failed') return { status: 'failed', detail: clockTime(plannedAt) };
   if (state === 'review') return { status: 'approval', detail: 'Sin crear' };
+  if (state === 'looking' || (state === 'skipped' && !version && previousVersion)) return UNCHANGED;
   return state === 'creating'
     ? { status: 'running', detail: waitingFor(run, 'Creando') }
     : NOT_DONE;
@@ -289,6 +298,8 @@ function deployment(run: NexusRun, alone: boolean, now: number): Progress {
       return isAhead(run, now)
         ? { status: 'approval', detail: planned }
         : { status: 'running', detail: waitingFor(run, 'Desplegando') };
+    case 'looking':
+      return { status: 'approval', detail: planned };
     case 'deploying':
       return { status: 'running', detail: 'Desplegando' };
     case 'approval':
@@ -308,4 +319,6 @@ function deployment(run: NexusRun, alone: boolean, now: number): Progress {
 }
 
 export const refreshOf = ({ state }: NexusRun) =>
-  state === 'waiting' || state === 'approval' ? REFRESH_WHILE_STILL : REFRESH_WHILE_RUNNING;
+  state === 'waiting' || state === 'looking' || state === 'approval'
+    ? REFRESH_WHILE_STILL
+    : REFRESH_WHILE_RUNNING;

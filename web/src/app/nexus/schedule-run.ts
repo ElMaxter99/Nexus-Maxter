@@ -20,6 +20,7 @@ import {
 
 const onlyWhileCurrent: NexusRun['state'][] = [
   'waiting',
+  'looking',
   'approval',
   'review',
   'failed',
@@ -64,8 +65,10 @@ const onlyWhileCurrent: NexusRun['state'][] = [
       }
       @switch (actionable()) {
         @case ('waiting')
+        @case ('looking')
         @case ('approval') {
           <nx-run-decisions
+            [canDeploy]="shown.state !== 'looking'"
             [path]="path() + '/runs/' + shown.id"
             (changed)="changed.emit($event)"
             (stale)="stale.emit()"

@@ -21,7 +21,7 @@ import {
 import { deploysWithTag, findSettings } from '../versions/settings';
 import { openingFor, plannedFor } from './closed-times';
 import { rulesFor } from './rules';
-import type { Run } from './run-description';
+import { isLooking, type Run } from './run-description';
 import type { DeploymentGateway } from './runner';
 import { GRACE_MINUTES, matchesTag, type Schedule } from './schedules';
 import { findPending } from './undeployed';
@@ -513,7 +513,9 @@ export const deployRunNow: Decision = async (services, gateway, schedule, id) =>
 
 export const skipRun: Decision = async (services, _, schedule, id) => {
   const run = await getRun(services, schedule, id);
-  if (run.status !== 'waiting' && run.status !== 'approval') throw new Problem('alreadyDone');
+  if (run.status !== 'waiting' && run.status !== 'approval' && !isLooking(run)) {
+    throw new Problem('alreadyDone');
+  }
   await change(services, run, { status: 'skipped', attemptAt: null });
 };
 

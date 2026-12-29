@@ -319,7 +319,7 @@ describe('a version that is created and deployed apart', () => {
       git.tags['v1.2.0'] = { commit: version };
       const id = await program();
       await runFrom(EIGHT, 5);
-      expect((await read(id)).run).toMatchObject({ state: 'unchanged' });
+      expect((await read(id)).run).toMatchObject({ state: 'looking', unfinished: true });
       await signInAgain();
       expect((await ana.put(`/schedules/${id}`, { ...request, deployTime })).status).toBe(200);
       if (tag) git.tags['v1.2.1'] = tag;
@@ -330,15 +330,36 @@ describe('a version that is created and deployed apart', () => {
       expect(launched).toEqual([{ environment: 'pro', ref: 'v1.2.1' }]);
     });
 
+    it('can be called off before it is created', async () => {
+      git.files['package.json'] = manifest('1.2.0');
+      const tag = git.tags['v1.2.1'];
+      delete git.tags['v1.2.1'];
+      git.tags['v1.2.0'] = { commit: version };
+      const id = await program({ repeat: 'once' });
+      await runFrom(EIGHT, 5);
+      await signInAgain();
+      const list = async () => (await ana.get('/schedules')).body;
+      expect(await list()).toMatchObject([{ status: 'done', run: { state: 'looking' } }]);
+      const path = `/schedules/${id}/runs/${(await read(id)).run.id}`;
+      expect((await ana.post(`${path}/deploy`)).status).toBe(409);
+      expect((await ana.post(`${path}/skip`)).status).toBe(200);
+      expect(await list()).toEqual([]);
+      if (tag) git.tags['v1.2.1'] = tag;
+      await runFrom('2026-12-28T08:00:00Z', 3);
+      expect(launched).toEqual([]);
+    });
+
     it('is left alone once it has been tried or skipped', async () => {
       const id = await program({ repeat: 'daily' });
       await runFrom(EIGHT, 5);
       await ana.post(`/schedules/${id}/runs/${(await read(id)).run.id}/skip`);
       await runFrom('2026-12-29T07:00:00Z', 5);
+      await runFrom('2026-12-29T08:00:00Z', 1);
       expect((await read(id)).run).toMatchObject({ state: 'unchanged' });
       await services.database.update(scheduleRuns).set({ status: 'failed' });
       await addOperation('failed', { commit: version, version: 'v1.2.1', status: 'failed' });
       await runFrom('2026-12-30T07:00:00Z', 5);
+      await runFrom('2026-12-30T08:00:00Z', 1);
       expect((await read(id)).run).toMatchObject({ state: 'unchanged' });
       expect(launched).toEqual([]);
     });
@@ -474,6 +495,7 @@ describe('what stops a version from being created', () => {
     git.files['package.json'] = manifest('1.2.0');
     const id = await program();
     await runFrom(EIGHT, 2);
+    await runFrom('2026-12-28T08:00:00Z', 1);
     expect((await read(id)).run).toMatchObject({ state: 'unchanged', tag: null });
     expect(Object.keys(git.tags)).toEqual(['v1.2.0']);
     expect(outbox).toEqual([]);

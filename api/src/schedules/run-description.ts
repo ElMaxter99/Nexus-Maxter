@@ -16,10 +16,19 @@ const SHOWN_RUNS = 5;
 const waitingStatuses: Run['status'][] = ['creating', 'approval', 'staging', 'waiting'];
 
 /** It may still wait for its day after others have ended without anything new. */
-export const isWaiting = ({ status }: Pick<Run, 'status'>) => waitingStatuses.includes(status);
+export const isWaiting = (run: Pick<Run, 'status' | 'attemptAt'>) =>
+  waitingStatuses.includes(run.status) || isLooking(run);
+
+/** It had nothing to create, and at the time to deploy it looks for what others have created. */
+export const isLooking = ({ status, attemptAt }: Pick<Run, 'status' | 'attemptAt'>) =>
+  status === 'unchanged' && attemptAt !== null;
+
+/** A version that waits matters more than looking for another one. */
+const urgencyOf = (run: Run) => (isLooking(run) ? 1 : isWaiting(run) ? 2 : 0);
 
 export type RunState =
   | Exclude<Run['status'], 'launched'>
+  | 'looking'
   | 'deploying'
   | 'pending'
   | 'deployed'
@@ -32,9 +41,10 @@ export type Launched<Found = Operation> = { deployment: Found | null; rollback: 
 type Outcome = Pick<Operation, 'status'>;
 
 export function stateOfRun(
-  run: Pick<Run, 'status'>,
+  run: Pick<Run, 'status' | 'attemptAt'>,
   { deployment, rollback }: Launched<Outcome>,
 ): RunState {
+  if (isLooking(run)) return 'looking';
   if (run.status !== 'launched') return run.status;
   if (!deployment || deployment.status === 'running') return 'deploying';
   if (deployment.status === 'waiting') return 'pending';
@@ -46,7 +56,16 @@ export function stateOfRun(
 
 const isUnfinished = (state: RunState) =>
   (
-    ['creating', 'approval', 'staging', 'waiting', 'deploying', 'pending', 'returning'] as const
+    [
+      'creating',
+      'approval',
+      'staging',
+      'waiting',
+      'looking',
+      'deploying',
+      'pending',
+      'returning',
+    ] as const
   ).some((one) => one === state);
 
 /** The last run of each schedule, as the list shows it. */
@@ -59,7 +78,7 @@ export async function currentRuns(services: Services, userId: string) {
   const latest = new Map<string, Run>();
   for (const run of runs) {
     const known = latest.get(run.scheduleId);
-    if (!known || (isWaiting(run) && !isWaiting(known))) latest.set(run.scheduleId, run);
+    if (!known || urgencyOf(run) > urgencyOf(known)) latest.set(run.scheduleId, run);
   }
   const launched = await readLaunched(services, userId, [...latest.values()]);
   return new Map(
@@ -162,7 +181,7 @@ export async function describeRun(services: Services, schedule: Schedule) {
     .where(and(eq(scheduleRuns.userId, userId), eq(scheduleRuns.scheduleId, scheduleId)))
     .orderBy(desc(scheduleRuns.plannedAt))
     .limit(SHOWN_RUNS + 1);
-  const run = runs.find(isWaiting) ?? runs[0];
+  const run = runs.find((one) => urgencyOf(one) === 2) ?? runs.find(isLooking) ?? runs[0];
   if (!run) return { run: null, runs: [] };
 
   const shown = run.action !== 'deploy';

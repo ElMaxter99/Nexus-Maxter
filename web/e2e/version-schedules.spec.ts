@@ -305,6 +305,37 @@ test('waits until PRO opens, telling what the rules have moved', async ({ nexus,
   await nexus.expectAccessible();
 });
 
+test('looks again for a version at its time, unless it is called off', async ({ nexus, page }) => {
+  const nothing = { tag: null, taggedAt: null, staging: null };
+  const once = {
+    status: 'done',
+    repeat: 'once',
+    requirePre: false,
+    nextRunAt: '2026-12-28T07:00:00Z',
+    runs: [],
+  };
+  const looking = schedule({ ...once, run: run({ ...nothing, state: 'looking' }) });
+  await answer(nexus, {
+    'GET /schedules': [looking],
+    'GET /schedules/weekly': looking,
+    'POST /schedules/weekly/runs/monday/skip': schedule({
+      ...once,
+      run: run({ ...nothing, state: 'skipped', unfinished: false }),
+    }),
+  });
+  await page.goto('/schedules');
+  await showing(page, 'Volverá a mirar a las 09:00');
+  await nexus.expectAccessible();
+  await page.getByRole('link', { name: 'Castellón · API' }).filter({ visible: true }).click();
+  await showing(page, 'Volverá a mirar a las 09:00');
+  await showing(page, 'Sin cambios');
+  await expect(button(page, 'Desplegar ahora')).toHaveCount(0);
+  await nexus.expectAccessible();
+  await button(page, 'No desplegar').click();
+  await showing(page, 'Sin desplegar');
+  await showing(page, 'Sin cambios');
+});
+
 test('goes back from what is failing', async ({ nexus, page }) => {
   const deployed = run({
     state: 'deployed',

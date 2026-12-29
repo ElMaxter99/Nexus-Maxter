@@ -289,7 +289,7 @@ export class ScheduleDetails {
     effect((onCleanup) => {
       const { waitingUntil, run } = this.schedule.value() ?? {};
       if (!waitingUntil && !run?.unfinished) return;
-      const isStill = !run || ['waiting', 'approval', 'pending'].includes(run.state);
+      const isStill = !run || ['waiting', 'looking', 'approval', 'pending'].includes(run.state);
       const timer = setInterval(
         () => void this.schedule.load(),
         isStill ? REFRESH_WHILE_WAITING : REFRESH_WHILE_RUNNING,

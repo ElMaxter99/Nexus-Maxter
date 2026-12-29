@@ -13,10 +13,12 @@ type Decision = 'deploy' | 'skip';
   imports: [Icon],
   template: `
     <div class="run-actions">
-      <button class="button primary" type="button" [disabled]="busy()" (click)="decide('deploy')">
-        <nx-icon [name]="busy() === 'deploy' ? 'spinner' : 'rocket'" [size]="18" />
-        Desplegar ahora
-      </button>
+      @if (canDeploy()) {
+        <button class="button primary" type="button" [disabled]="busy()" (click)="decide('deploy')">
+          <nx-icon [name]="busy() === 'deploy' ? 'spinner' : 'rocket'" [size]="18" />
+          Desplegar ahora
+        </button>
+      }
       <button class="button" type="button" [disabled]="busy()" (click)="decide('skip')">
         No desplegar
       </button>
@@ -29,6 +31,7 @@ export class RunDecisions {
 
   /** The run in the API. */
   readonly path = input.required<string>();
+  readonly canDeploy = input(true);
   readonly changed = output<NexusScheduleWithRuns>();
   readonly stale = output<void>();
 
