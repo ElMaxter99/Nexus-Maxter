@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import {
   browserSupportsWebAuthn,
+  bufferToBase64URLString,
   type PublicKeyCredentialCreationOptionsJSON,
   type PublicKeyCredentialRequestOptionsJSON,
   startAuthentication,
@@ -42,6 +43,17 @@ export class Passkeys {
   async answer(optionsPath: string) {
     const optionsJSON = await this.api.post<PublicKeyCredentialRequestOptionsJSON>(optionsPath);
     return startAuthentication({ optionsJSON }).catch(explain);
+  }
+
+  /** Signs a text with the passkey itself, for whoever has to check it later without Nexus. */
+  async sign(text: string) {
+    const optionsJSON = await this.api.post<PublicKeyCredentialRequestOptionsJSON>(
+      '/account/confirmation/passkey/options',
+    );
+    if (!optionsJSON.allowCredentials?.length) throw new ApiProblem('passkeyMissing');
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    const challenge = bufferToBase64URLString(digest);
+    return startAuthentication({ optionsJSON: { ...optionsJSON, challenge } }).catch(explain);
   }
 
   private async use(optionsPath: string, answerPath: string) {
