@@ -1,8 +1,10 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { Toasts } from '../core/toasts';
 import type { EnvironmentName } from '../projects/project-details';
 import { Page } from '../shell/page';
 import { LoadError } from '../ui/load-error';
+import { RecoveryCreation } from '../vault/recovery-creation';
 import {
   configurationLabel,
   configurationProblem,
@@ -12,11 +14,16 @@ import { ImportReview } from './import-review';
 import { type ImportSource, ImportSourcePicker } from './import-source';
 
 @Component({
-  imports: [ImportReview, ImportSourcePicker, LoadError, Page],
+  imports: [ImportReview, ImportSourcePicker, LoadError, Page, RecoveryCreation],
   template: `
     @if (configuration(); as current) {
       @if (step() === 'review' && source(); as chosen) {
+        @if (creating()) {
+          <nx-recovery-creation [back]="back()" (created)="settle()" />
+        }
         <nx-import-review
+          [hidden]="creating()"
+          (codeAsked)="creating.set(true)"
           [componentId]="id()"
           [environment]="environment()"
           [configuration]="current"
@@ -48,11 +55,14 @@ import { type ImportSource, ImportSourcePicker } from './import-source';
 })
 export class ImportPage {
   private readonly router = inject(Router);
+  private readonly toasts = inject(Toasts);
   readonly id = input.required<string>();
   readonly chosen = input<string>(undefined, { alias: 'environment' });
   readonly step = input<string>();
   protected readonly data = createConfigurationLoader(this.id);
   protected readonly problemText = configurationProblem;
+  /** The review stays behind, so that nothing chosen in it is lost. */
+  protected readonly creating = signal(false);
   protected readonly source = signal<ImportSource | undefined>(undefined);
 
   protected readonly environment = computed((): EnvironmentName => {
@@ -75,6 +85,12 @@ export class ImportPage {
     label: this.label(),
     query: { environment: this.environment() },
   }));
+
+  protected async settle() {
+    await this.data.load();
+    this.creating.set(false);
+    this.toasts.show('Código guardado', 'ok');
+  }
 
   protected choose(environment: EnvironmentName) {
     void this.navigate({ environment }, true);

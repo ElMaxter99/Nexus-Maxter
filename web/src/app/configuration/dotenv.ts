@@ -55,6 +55,24 @@ export function parseDotenv(text: string): Dotenv {
   return { values, problems };
 }
 
+const PLAIN = /^[^\s"'#$\\=:][^\s"'#$\\]*$/;
+
+/** Written so that Docker Compose and this same reader understand every value. */
+export const formatDotenv = (values: Iterable<readonly [string, string]>) =>
+  [...values].map(([name, value]) => `${name}=${formatValue(value)}\n`).join('');
+
+function formatValue(value: string) {
+  if (!value || PLAIN.test(value)) return value;
+  if (!/['\\\r\n]/.test(value)) return `'${value}'`;
+  const escaped = value
+    .replace(/["\\]/g, '\\$&')
+    .replaceAll('$', '$$$$')
+    .replaceAll('\r', '\\r')
+    .replaceAll('\n', '\\n')
+    .replaceAll('\t', '\\t');
+  return `"${escaped}"`;
+}
+
 const readEscapes = (text: string) =>
   text.replace(/\\([nrt"\\])/g, (_, code: string) => ESCAPES[code] ?? code);
 

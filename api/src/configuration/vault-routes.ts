@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { describeSigner } from '../auth/passkeys';
 import { readBody } from '../http/request';
 import {
   recordAction,
@@ -64,6 +65,12 @@ export function vaultRoutes(services: Services) {
     });
     return context.body(null, 204);
   });
+
+  routes.get('/signers/:passkeyId', async (context) =>
+    context.json(
+      await describeSigner(services, context.get('session').userId, context.req.param('passkeyId')),
+    ),
+  );
 
   routes.put('/keys/:passkeyId', recent, async (context) => {
     const request = await readBody(context, viewerKey);

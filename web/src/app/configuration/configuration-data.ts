@@ -57,16 +57,7 @@ export async function readVersions(api: Api, id: string, name: EnvironmentName) 
 export const configurationLabel = (component?: FullComponent) =>
   component ? `${component.name} · Configuración` : 'Configuración';
 
-const unreadyReasons: Partial<Record<string, string>> = {
-  registry: 'Falta registry.yaml en nexus-config',
-  public: 'nexus-config tiene que ser privado',
-  environment: 'Falta este componente en registry.yaml',
-};
-
 export function configurationProblem(error: unknown) {
-  if (error instanceof ApiProblem && error.code === 'repositoryNotReady') {
-    return unreadyReasons[error.details.reason ?? ''] ?? 'No se ha podido cargar';
-  }
   const text = problemText(error, 'GitHub');
   return text === 'Algo ha fallado' ? 'No se ha podido cargar' : text;
 }

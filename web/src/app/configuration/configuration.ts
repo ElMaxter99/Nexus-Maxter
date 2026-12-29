@@ -6,7 +6,7 @@ export const SECRET_MASK = '••••••••••';
 export type Recipients = {
   server?: string;
   personal?: string;
-  recovery: string;
+  recovery?: string;
   viewer?: string;
 };
 export type VariableKind = 'value' | 'secret';
@@ -49,6 +49,9 @@ export const configurationPath = (componentId: string, environment: EnvironmentN
 
 export const isSecret = ({ kind, rules }: Variable) =>
   kind === 'secret' || (kind === 'none' && !!rules?.secret);
+
+/** The hidden ones cannot be opened from Nexus. */
+export const canBeSeen = ({ kind, hidden }: Variable) => kind === 'secret' && !hidden;
 
 export const isSet = ({ kind }: Variable) => kind !== 'none';
 
@@ -97,6 +100,6 @@ export function compare(pre: Configuration, pro: Configuration): Comparison[] {
 function stateOf({ pre, pro }: Pick<Comparison, 'pre' | 'pro'>): Comparison['state'] {
   if (!pre) return 'missingInPre';
   if (!pro) return 'missingInPro';
-  if (pre.kind === 'secret' || pro.kind === 'secret') return 'secret';
+  if (pre.value === undefined || pro.value === undefined) return 'secret';
   return pre.value === pro.value ? 'same' : 'different';
 }

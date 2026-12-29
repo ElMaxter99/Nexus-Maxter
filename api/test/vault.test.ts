@@ -159,6 +159,16 @@ describe('keys that open the secrets', () => {
     expect((await ana.get('/vault')).body.keys).toEqual({ [passkey.id]: age('dos') });
   });
 
+  it('tells a server how to accept a passkey', async () => {
+    const { status, body } = await ana.get(`/vault/signers/${passkey.id}`);
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ id: passkey.id, type: 'webauthn', origin: services.origin });
+    const algorithm = { name: 'ECDSA', namedCurve: 'P-256' };
+    const key = Uint8Array.from(atob(body.publicKey), (character) => character.charCodeAt(0));
+    expect(await crypto.subtle.importKey('spki', key, algorithm, true, ['verify'])).toBeTruthy();
+    expect((await ana.get('/vault/signers/otra')).status).toBe(404);
+  });
+
   it('checks the code by its public key', async () => {
     await create();
     expect((await ana.post('/vault/check', { recovery: RECOVERY })).status).toBe(204);
