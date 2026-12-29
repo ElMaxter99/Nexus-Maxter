@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.13.0] - 2026-12-30
+### Funciones
+- Ver, exportar y recuperar los secretos (#114)
+- Importar un .env en la configuración de un entorno (#113)
+
 ## [v1.12.0] - 2026-12-29
 ### Funciones
 - Leer y publicar la configuración de cada entorno (#111)
