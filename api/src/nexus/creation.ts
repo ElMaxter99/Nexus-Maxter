@@ -5,6 +5,7 @@ import { addToChangelog } from '../domain/changelog';
 import { isReversible, nextVersions, onlyAdds } from '../domain/nexus-versions';
 import { describeNotes, type ReleaseNotes } from '../domain/release-notes';
 import { Problem } from '../http/problem';
+import { changesBetween } from '../operations/github';
 import { branchHead, readPackage, request } from '../providers/github';
 import { commitFiles } from '../providers/github-setup';
 import { commitVersion, readChangelog, updateRefs } from '../providers/github-versions';
@@ -12,7 +13,7 @@ import { read, rejection } from '../providers/request';
 import type { Services } from '../services';
 import { BRANCH, isOfficial, OFFICIAL_REPOSITORY, requireAccess } from './access';
 import { checkCi } from './ci';
-import { changesIn, installedMigrations, listMigrations, listReleases, readFile } from './releases';
+import { installedMigrations, listMigrations, listReleases, readFile } from './releases';
 
 const HEAD = `refs/heads/${BRANCH}`;
 const RELEASES = `/repos/${OFFICIAL_REPOSITORY}/releases`;
@@ -31,7 +32,7 @@ export async function prepareVersion(services: Services) {
     readPackage(token, OFFICIAL_REPOSITORY, '', commit),
     checkCi(token, commit),
     listVersionTags(token),
-    last ? changesIn(token, last, commit) : null,
+    last ? changesBetween(token, OFFICIAL_REPOSITORY, last, commit) : null,
     last ? listMigrations(token, last) : installedMigrations,
     listMigrations(token, commit),
     readChangelog(token, OFFICIAL_REPOSITORY, { commit }),

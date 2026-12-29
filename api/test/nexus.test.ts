@@ -434,6 +434,15 @@ describe('the official repository', () => {
     expect(sent('PATCH', `${OFFICIAL}/releases/77`)).toEqual([]);
   });
 
+  it('is not created without knowing what has changed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    official({ [`GET ${OFFICIAL}/compare/v1.3.0...${HEAD}`]: failure(404) });
+    expect((await admin.get('/admin/nexus/versions/next')).status).toBeGreaterThanOrEqual(400);
+    expect((await create()).status).toBeGreaterThanOrEqual(400);
+    expect(sent('POST', `${OFFICIAL}/releases`)).toEqual([]);
+    expect(sent('POST', `${API}/graphql`)).toEqual([]);
+  });
+
   it('needs the CI, a free number and a compatible database', async () => {
     official({
       [`GET ${OFFICIAL}/actions/workflows/ci.yml/runs`]: {
