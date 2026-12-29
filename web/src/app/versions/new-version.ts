@@ -10,6 +10,7 @@ import {
   untracked,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { ChecksCard } from '../ci/checks-card';
 import { isActive } from '../ci/ci';
 import { CiStatus } from '../ci/ci-status';
 import { CiWatch } from '../ci/ci-watch';
@@ -22,6 +23,7 @@ import { Dot, type DotStatus } from '../deploy/dot';
 import { poll } from '../deploy/poll';
 import { deploymentProblem } from '../deploy/wording';
 import type { FullComponent } from '../projects/project-details';
+import { dayAndTime } from '../schedules/schedule';
 import { Page } from '../shell/page';
 import { Field } from '../ui/field';
 import { Icon } from '../ui/icon';
@@ -33,6 +35,8 @@ import { Progress } from '../ui/progress';
 import { Segments } from '../ui/segments';
 import { TargetIcon } from '../ui/target-icon';
 import { Toggle } from '../ui/toggle';
+import { AWAITED_EVERY, type AwaitedVersion, failureText, hasMoved, isPending } from './awaited';
+import { AwaitedCard } from './awaited-card';
 import { ChangelogEntry } from './changelog-entry';
 import { Merges } from './merges';
 import { type Level, type Rehearsal, type Version, versionCheckText } from './version';
@@ -46,6 +50,8 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
 @Component({
   providers: [CiWatch],
   imports: [
+    AwaitedCard,
+    ChecksCard,
     ChangelogEntry,
     CiStatus,
     Dot,
@@ -95,13 +101,16 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
                   <span class="skeleton text"></span>
                 }
               </p>
+              @if (failureNote(); as text) {
+                <nx-note kind="bad">{{ text }}</nx-note>
+              }
               @if (levels(); as options) {
                 <nx-segments
                   label="Versión"
                   [options]="options"
                   [value]="level()"
                   (valueChange)="choose($event)"
-                  [disabled]="creating()"
+                  [disabled]="creating() || armed()"
                 />
               }
               @if (!problem()) {
@@ -126,8 +135,9 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
                 <div class="card tight">
                   <nx-toggle
                     label="Desplegar también en PRE"
-                    [(checked)]="deployPre"
-                    [disabled]="creating()"
+                    [checked]="armed() ? !!awaited()?.deployPre : deployPre()"
+                    (checkedChange)="deployPre.set($event)"
+                    [disabled]="creating() || armed()"
                   />
                 </div>
               }
@@ -135,8 +145,7 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
             <div class="column publish-checks">
               @if (version(); as current) {
                 @if (!conflict()) {
-                  <section class="column">
-                    <h2>Comprobaciones</h2>
+                  <nx-checks-card [ci]="ci()" [unmet]="unmet()">
                     <ul class="list checks">
                       @for (check of checks(); track check.name) {
                         @if (check.name === 'ci' && ci(); as known) {
@@ -160,7 +169,7 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
                         }
                       }
                     </ul>
-                  </section>
+                  </nx-checks-card>
                 }
                 @if (current.merges.length) {
                   <section class="column">
@@ -187,17 +196,18 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
                   }
                 }
               } @else if (!problem()) {
-                <section class="column" aria-busy="true">
-                  <h2>Comprobaciones</h2>
-                  <ul class="list checks" aria-hidden="true">
-                    @for (row of [1, 2, 3, 4]; track row) {
-                      <li><span class="skeleton dot"></span><span class="skeleton text"></span></li>
-                    }
-                  </ul>
-                </section>
+                <nx-checks-card [ci]="undefined" [waiting]="true" aria-busy="true" />
               }
             </div>
-            @if (repeatable()) {
+            @if (armed() && awaited(); as waiting) {
+              <nx-awaited-card
+                [text]="waiting.tag + ' se crea al pasar la CI'"
+                [detail]="(deploys() ? 'Sale a PRO · ' : 'Programada a mano · ') + dayAndTime(waiting.createdAt)"
+                action="No crear"
+                [busy]="cancelling() || waiting.status === 'creating'"
+                (cancelled)="cancel()"
+              />
+            } @else if (repeatable()) {
               <div class="column wide-only">
                 <button class="button primary" type="button" nxNeedsConnection (click)="rehearse()">
                   <nx-icon name="retry" [size]="18" />
@@ -205,22 +215,22 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
                 </button>
               </div>
             } @else {
-              <form id="create" class="column" (submit)="$event.preventDefault(); create()">
+              <form id="create" class="column" (submit)="$event.preventDefault(); waitsForCi() ? program() : create()">
                 <nx-field
                   label="Escribe PRO"
                   [mono]="true"
                   [(value)]="typed"
-                  [disabled]="!ready() || creating()"
+                  [disabled]="!(ready() || waitsForCi()) || creating()"
                 />
                 <button nxNeedsConnection class="button primary wide-only" type="submit" [disabled]="!confirmed()">
-                  <nx-icon [name]="working() ? 'spinner' : 'tag'" [size]="18" />
+                  <nx-icon [name]="icon()" [size]="18" />
                   {{ label() }}
                 </button>
               </form>
             }
           </div>
         }
-        @if (component.value()) {
+        @if (component.value() && !armed()) {
           <ng-container foot>
             @if (repeatable()) {
               <button class="button primary phone-only" type="button" nxNeedsConnection (click)="rehearse()">
@@ -235,7 +245,7 @@ const levelNames: Record<Level, string> = { patch: 'Arreglo', minor: 'Novedad', 
                 form="create"
                 [disabled]="!confirmed()"
               >
-                <nx-icon [name]="working() ? 'spinner' : 'tag'" [size]="18" />
+                <nx-icon [name]="icon()" [size]="18" />
                 {{ label() }}
               </button>
             }
@@ -274,6 +284,9 @@ export class NewVersion {
   protected readonly deployPre = signal(false);
   protected readonly typed = signal('');
   protected readonly creating = signal(false);
+  protected readonly cancelling = signal(false);
+  protected readonly awaited = signal<AwaitedVersion | null>(null);
+  protected readonly dayAndTime = (moment: string) => dayAndTime(moment);
   private readonly failure = signal<unknown>(undefined);
   private readonly ciWatch = inject(CiWatch);
   private readonly ciCommit = computed(() =>
@@ -322,6 +335,32 @@ export class NewVersion {
     const status = this.version()?.checks.find(({ name }) => name === 'ci')?.status;
     return status === 'running' || status === 'failed' || status === 'passed' ? status : undefined;
   });
+  protected readonly unmet = computed(
+    () =>
+      this.version()?.checks.filter(
+        ({ name, blocking, status }) =>
+          blocking && !(name === 'ci' && this.ci()) && status !== 'passed' && status !== 'running',
+      ).length ?? 0,
+  );
+  protected readonly deploys = computed(
+    () => !!this.version()?.checks.some(({ name }) => name === 'tagWorkflow'),
+  );
+  protected readonly armed = computed(() => {
+    const awaited = this.awaited();
+    return isPending(awaited) && awaited?.versionId === this.version()?.id;
+  });
+  /** It was waiting on this page, so what it rehearsed is no longer good. */
+  private readonly isSpent = computed(() => {
+    const awaited = this.awaited();
+    return awaited?.status === 'failed' && awaited.versionId === this.version()?.id;
+  });
+  protected readonly failureNote = computed(() => {
+    const awaited = this.awaited();
+    const version = this.version();
+    if (!awaited || !version) return undefined;
+    if (hasMoved(awaited)) return 'La rama ha cambiado. No se ha creado nada';
+    return failureText(awaited, awaited.tag, { commit: version.checkedCommit, ci: this.ci() });
+  });
   protected readonly total = computed(() => {
     const { checks = [1, 2, 3, 4], merges = [] } = this.version() ?? {};
     return checks.length + merges.length;
@@ -331,15 +370,20 @@ export class NewVersion {
     return checks.length + merges.filter(({ status }) => status !== 'waiting').length;
   });
   private readonly blocked = computed(() => this.blockedBy('failed', 'none', 'unknown'));
-  private readonly waitsForCi = computed(
-    () => this.version()?.status === 'ready' && !this.blocked() && this.blockedBy('running'),
+  protected readonly waitsForCi = computed(
+    () =>
+      this.version()?.status === 'ready' &&
+      !this.blocked() &&
+      !this.isSpent() &&
+      this.blockedBy('running'),
   );
   protected readonly ready = computed(
     () =>
       this.version()?.status === 'ready' &&
       !this.failure() &&
       !this.blocked() &&
-      !this.waitsForCi(),
+      !this.waitsForCi() &&
+      !this.isSpent(),
   );
   /** The changes are asked for again from their own card. */
   private readonly waitsForChanges = computed(() => {
@@ -358,16 +402,19 @@ export class NewVersion {
   protected readonly repeatable = computed(
     () => !this.rehearsing() && !this.ready() && !this.waitsForCi() && !this.waitsForChanges(),
   );
-  protected readonly working = computed(
-    () => this.rehearsing() || this.waitsForCi() || this.creating(),
-  );
+  protected readonly working = computed(() => this.rehearsing() || this.creating());
   protected readonly confirmed = computed(
-    () => this.ready() && !this.creating() && this.typed().trim() === 'PRO',
+    () => (this.ready() || this.waitsForCi()) && !this.creating() && this.typed().trim() === 'PRO',
   );
   protected readonly label = computed(() => {
     if (this.rehearsing()) return 'Ensayando';
-    if (this.waitsForCi()) return 'Esperando a la CI';
-    return this.creating() ? 'Creando' : `Crear ${this.version()?.tag}`;
+    const { tag } = this.version() ?? {};
+    if (this.waitsForCi()) return this.creating() ? 'Programando' : `Crear ${tag} al pasar la CI`;
+    return this.creating() ? 'Creando' : `Crear ${tag}`;
+  });
+  protected readonly icon = computed(() => {
+    if (this.working()) return 'spinner';
+    return this.waitsForCi() ? 'clock' : 'tag';
   });
   protected readonly compareUrl = computed(
     () => `${this.repositoryUrl()}/compare/${this.conflict()?.into}...${this.conflict()?.from}`,
@@ -380,12 +427,19 @@ export class NewVersion {
     () => this.recheck(),
     () => (this.waitsForCi() ? RECHECK_EVERY : null),
   );
+  private readonly watchAwaited = poll(
+    () => this.look(),
+    () => (this.armed() ? AWAITED_EVERY : null),
+  );
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.attempt++);
     effect(() => {
       const commit = this.ciCommit();
       if (commit) untracked(() => this.followCi(commit));
+    });
+    effect(() => {
+      if (this.armed()) untracked(() => this.watchAwaited());
     });
   }
 
@@ -397,16 +451,22 @@ export class NewVersion {
   /** Tries the merges one by one, until another rehearsal takes its place. */
   protected async rehearse() {
     const attempt = ++this.attempt;
+    const isKnown = this.awaited()?.status === 'failed';
+    this.awaited.set(null);
     this.ciWatch.stop();
     this.version.set(undefined);
     this.failure.set(undefined);
     this.typed.set('');
     try {
+      if (isKnown) await this.api.delete(this.awaitedPath()).catch(() => {});
       let version: Version = await this.api.post<Rehearsal>(`${this.path()}/version/rehearsals`, {
         level: this.level(),
       });
       if (attempt !== this.attempt) return;
-      this.choices.set((version as Rehearsal).choices);
+      const { choices } = version as Rehearsal;
+      await this.recall(version, choices);
+      if (attempt !== this.attempt) return;
+      this.choices.set(choices);
       this.version.set(version);
       while (version.status === 'rehearsing') {
         version = await this.advance(version);
@@ -441,6 +501,74 @@ export class NewVersion {
     } finally {
       this.creating.set(false);
     }
+  }
+
+  /** Leaves it for when the CI passes, although nobody is here by then. */
+  protected async program() {
+    const version = this.version();
+    if (!version || !this.confirmed()) return;
+    this.creating.set(true);
+    const body = {
+      confirmation: 'PRO',
+      deployPre: version.canDeployPre && this.deployPre(),
+    };
+    try {
+      const answer = await this.confirmation.launch((identity) =>
+        this.api.post(`/versions/${version.id}/await`, body, { identity }),
+      );
+      if (answer !== cancelled) {
+        this.awaited.set(await this.api.get<AwaitedVersion | null>(this.awaitedPath()));
+      }
+    } catch (error) {
+      this.toasts.show(`${deploymentProblem(error, 'GitHub')}. No se ha programado`, 'bad');
+    }
+    this.creating.set(false);
+  }
+
+  protected async cancel() {
+    this.cancelling.set(true);
+    try {
+      await this.api.delete(this.awaitedPath());
+      this.awaited.set(null);
+      this.watch();
+    } catch (error) {
+      this.toasts.show(deploymentProblem(error, 'GitHub'), 'bad');
+      await this.look();
+    }
+    this.cancelling.set(false);
+  }
+
+  /** Whether it was already waiting for the CI, with what was chosen then. */
+  private async recall({ id, tag, checkedCommit }: Version, choices: Rehearsal['choices']) {
+    const awaited = await this.api.get<AwaitedVersion | null>(this.awaitedPath()).catch(() => null);
+    this.awaited.set(awaited);
+    const isOld = hasMoved(awaited) || awaited?.commit !== checkedCommit;
+    if (awaited?.status === 'failed' && isOld) {
+      void this.api.delete(this.awaitedPath()).catch(() => {});
+    }
+    if (awaited?.versionId !== id || !choices) return;
+    const chosen = (['patch', 'minor', 'major'] as const).find((level) =>
+      tag.endsWith(choices[level]),
+    );
+    if (chosen) this.level.set(chosen);
+  }
+
+  /** Whoever stays sees it happen, as if they had pressed the button. */
+  private async look() {
+    const { attempt } = this;
+    const awaited = await this.api
+      .get<AwaitedVersion | null>(this.awaitedPath())
+      .catch(() => undefined);
+    if (awaited === undefined || attempt !== this.attempt) return;
+    if (awaited?.status === 'created') await this.follow(awaited.versionId);
+    else {
+      this.awaited.set(awaited);
+      if (!isPending(awaited)) await this.recheck();
+    }
+  }
+
+  private awaitedPath() {
+    return `${this.path()}/version/awaited`;
   }
 
   /** The version may have been created even when its answer does not arrive. */

@@ -8,6 +8,7 @@ import { actionNames } from '../schedules/schedule';
 import { Icon } from '../ui/icon';
 import { createLoader } from '../ui/loader';
 import { Toggle } from '../ui/toggle';
+import { type AwaitedNexus, isPending } from '../versions/awaited';
 import { type NexusRules, RULES_PATH, ruleSummary } from './rules';
 import { badgeOf, momentOf, type NexusSchedule } from './schedule';
 
@@ -25,6 +26,17 @@ import { badgeOf, momentOf, type NexusSchedule } from './schedule';
       </div>
       @if (schedules.value(); as all) {
         <ul class="rows">
+          @if (awaited(); as waiting) {
+            <li class="row">
+              <span class="tile"><nx-icon name="clock" [size]="19" /></span>
+              <span class="lines">
+                <a class="label-main cover" routerLink="/nexus/new">
+                  {{ waiting.deploy ? 'Crear y desplegar' : 'Crear' }} {{ waiting.version }}
+                </a>
+                <span class="label-sub">Al pasar la CI</span>
+              </span>
+            </li>
+          }
           @for (schedule of all; track schedule.id) {
             <li class="row">
               <span class="tile">
@@ -46,7 +58,8 @@ import { badgeOf, momentOf, type NexusSchedule } from './schedule';
                 />
               }
             </li>
-          } @empty {
+          }
+          @if (!all.length && !awaited()) {
             <li class="row muted">
               <nx-icon name="clock" [size]="18" />
               Nada programado
@@ -89,6 +102,14 @@ export class NexusSchedules {
   protected readonly schedules = createLoader(() =>
     this.api.get<NexusSchedule[]>('/admin/nexus/schedules'),
   );
+
+  private readonly pending = createLoader(() =>
+    this.api.get<AwaitedNexus | null>('/admin/nexus/versions/awaited'),
+  );
+  protected readonly awaited = computed(() => {
+    const found = this.pending.value();
+    return found && isPending(found) ? found : null;
+  });
 
   private readonly rules = createLoader(() => this.api.get<NexusRules>(RULES_PATH));
   protected readonly ruleSummary = computed(() => {

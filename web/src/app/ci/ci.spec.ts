@@ -2,6 +2,7 @@ import {
   type CiPart,
   type CiRun,
   type CurrentCi,
+  countUnfinished,
   describeJob,
   describeParts,
   expectedTime,
@@ -9,6 +10,7 @@ import {
   otherTime,
   progressOf,
   retryableJobs,
+  tallyOf,
 } from './ci';
 
 const run: CiRun = {
@@ -147,5 +149,22 @@ describe('the CI', () => {
     const again = { status: 'running' as const, startedAt: '2026-12-28T08:00:00Z' };
     expect(expectedTime(current([part('api'), safari], again), usual)).toBe(280);
     expect(expectedTime(current([part('api'), safari]), usual)).toBe(420);
+  });
+});
+
+describe('the checks in a line', () => {
+  it('count what has ended, whether they are jobs or workflows', () => {
+    const jobs = [part('api'), part('web', { status: 'running' }), cutPart('safari')];
+    expect(tallyOf(current(jobs))).toBe('2 de 3 trabajos');
+    expect(tallyOf(current([part('CI', { jobs }), part('Sonar', { status: 'waiting' })]))).toBe(
+      '1 de 2 workflows',
+    );
+    expect(tallyOf(current([part('api')]))).toBe('');
+  });
+
+  it('count each job that did not pass, wherever it is', () => {
+    const jobs = [part('Lint'), part('Tests', { status: 'failed' }), cutPart('Build')];
+    const sonar = part('Sonar', { status: 'failed' });
+    expect(countUnfinished(current([part('CI', { status: 'failed', jobs }), sonar]))).toBe(3);
   });
 });

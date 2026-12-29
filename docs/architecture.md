@@ -173,6 +173,8 @@ Sirve para componentes de servidor y de móvil cuyo workflow de PRO se lanza al 
 
 El commit del número añade además la versión a `CHANGELOG.md`, con la fecha y los cambios (`api/src/domain/changelog.ts`). Sigue el formato que ya tenga el archivo, completa la entrada si alguien la había empezado y crea el archivo si no existe. Se puede quitar en los ajustes de cada componente. Si GitHub no deja leer los cambios, la versión no se crea hasta reintentar. Nexus hace lo mismo con sus propias versiones.
 
+Con la CI en marcha se puede dejar programada: Nexus la mira cada minuto y crea la versión en cuanto pasa (`api/src/versions/awaited.ts`; para el propio Nexus, que además puede desplegarse, `api/src/nexus/awaited.ts`). Si la CI falla o se corta, o si una rama cambia antes, no crea nada, avisa y hay que volver a programarla. Cuenta como un despliegue a mano, así que las reglas de días y horas no la retrasan. A las 24 horas sin terminar la CI, lo deja. Hay como mucho una por componente.
+
 Si las reglas del repositorio no dejan que la GitHub App mueva una rama protegida, GitHub rechaza el cambio completo.
 
 ## Programados, reglas y avisos

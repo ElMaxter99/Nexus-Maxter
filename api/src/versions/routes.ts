@@ -16,6 +16,7 @@ import { retryRequest } from '../operations/ci-runs';
 import { requireProConfirmation } from '../operations/routes';
 import { refreshComponent } from '../projects/refresh';
 import type { Services } from '../services';
+import { awaitVersion, findAwaited, forgetAwaited, isPending, listAwaited } from './awaited';
 import {
   cancelProjectCi,
   describeProjectCi,
@@ -24,7 +25,7 @@ import {
   usualProjectDurations,
 } from './ci';
 import { advanceVersion, createVersion, describeVersion } from './creation';
-import { describeNext, listPrepared, startRehearsal } from './rehearsal';
+import { choicesOf, describeNext, listPrepared, startRehearsal } from './rehearsal';
 import { describeRequiredCi } from './required-ci';
 import { describeSettings, findSettings, saveSettings, settingsChanges } from './settings';
 
@@ -81,9 +82,38 @@ export function componentVersionRoutes(services: Services) {
 
   routes.post('/:id/version/rehearsals', async (context) => {
     const { userId } = context.get('session');
+    const componentId = context.req.param('id');
     const { level } = await readBody(context, rehearsal);
-    const { id, choices } = await startRehearsal(services, userId, context.req.param('id'), level);
+    const awaited = await findAwaited(services, userId, componentId);
+    if (isPending(awaited)) {
+      const { versionId } = awaited;
+      const choices = await choicesOf(services, userId, versionId);
+      return context.json({ ...(await describeVersion(services, userId, versionId)), choices });
+    }
+    const { id, choices } = await startRehearsal(services, userId, componentId, level);
     return context.json({ ...(await describeVersion(services, userId, id)), choices }, 201);
+  });
+
+  routes.get('/:id/version/awaited', async (context) => {
+    const { userId } = context.get('session');
+    const awaited = await findAwaited(services, userId, context.req.param('id'));
+    if (!awaited) return context.json(null);
+    const { versionId, tag, commit, deployPre, status, reason, createdAt } = awaited;
+    return context.json({ versionId, tag, commit, deployPre, status, reason, createdAt });
+  });
+
+  routes.delete('/:id/version/awaited', async (context) => {
+    const { userId } = context.get('session');
+    const id = context.req.param('id');
+    const component = await getComponentTree(services.database, userId, id);
+    const forgotten = await forgetAwaited(services, userId, id);
+    if (forgotten?.status === 'waiting') {
+      await recordAction(services, context, {
+        action: 'schedule',
+        summary: `${await labelOf(services, component)} ${forgotten.tag} ya no se crea al pasar la CI`,
+      });
+    }
+    return context.body(null, 204);
   });
 
   routes.get('/:id/version/ci', async (context) => {
@@ -159,6 +189,11 @@ export function versionRoutes(services: Services) {
   const routes = new Hono<SessionVariables>();
   routes.use(requireStage(services, 'active'), requireRole('user'));
 
+  routes.get('/awaited', async (context) => {
+    const { userId } = context.get('session');
+    return context.json(await listAwaited(services, userId));
+  });
+
   routes.get('/:id', async (context) => {
     const { userId } = context.get('session');
     return context.json(await describeVersion(services, userId, context.req.param('id')));
@@ -167,6 +202,19 @@ export function versionRoutes(services: Services) {
   routes.post('/:id/advance', async (context) => {
     const { userId } = context.get('session');
     return context.json(await advanceVersion(services, userId, context.req.param('id')));
+  });
+
+  routes.post('/:id/await', async (context) => {
+    const session = context.get('session');
+    const { confirmation, deployPre } = await readBody(context, creation);
+    requireProConfirmation(services, session, 'pro', confirmation);
+    await awaitVersion(services, {
+      userId: session.userId,
+      id: context.req.param('id'),
+      deployPre,
+      device: describeClient(services, context),
+    });
+    return context.body(null, 202);
   });
 
   routes.post('/:id/create', async (context) => {
@@ -180,7 +228,9 @@ export function versionRoutes(services: Services) {
       deployPre,
       device: describeClient(services, context),
     });
-    return context.json(await describeVersion(services, session.userId, id), 202);
+    const version = await describeVersion(services, session.userId, id);
+    await forgetAwaited(services, session.userId, version.component.id).catch(console.error);
+    return context.json(version, 202);
   });
 
   return routes;

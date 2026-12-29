@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, PASSWORD, test } from './fixtures';
 import {
   ago,
@@ -27,6 +28,8 @@ test.beforeEach(async ({ nexus, page }) => {
     }),
   );
 });
+
+const checksOf = (page: Page) => page.locator('.checks-card > details > summary');
 
 test('updates Nexus to the last version', async ({ nexus, page }) => {
   const api = await NexusApi.start(page, {
@@ -165,6 +168,8 @@ test('creates a version and deploys it later', async ({ nexus, page }) => {
   await nexus.expectAccessible();
   await page.getByRole('link', { name: 'Crear versión' }).click();
   await expect(page.getByRole('radio', { name: 'Novedad v1.1.0' })).toBeChecked();
+  await expect(checksOf(page)).toContainText('Todo en verde');
+  await checksOf(page).click();
   await expect(page.getByText('v1.1.0 libre')).toBeVisible();
   await page.getByText('Añadir v1.1.0 a CHANGELOG.md').click();
   await expect(page.getByText('- Entrar con QR desde el móvil (#76)')).toBeVisible();
@@ -278,7 +283,7 @@ test('does not create a version that fails a check', async ({ nexus, page }) => 
     'POST /versions': failure('repositoryChanged', {}, 409),
   });
   await page.goto('/nexus/new');
-  await expect(page.getByText('La CI ha fallado')).toBeVisible();
+  await expect(checksOf(page)).toContainText('La CI ha fallado');
   await expect(page.getByRole('radio', { name: 'Grande v2.0.0' })).toBeChecked();
   await expect(page.getByText('Base de datos: quita datos')).toBeVisible();
   for (const name of ['Crear y desplegar', 'Solo crear']) {
@@ -374,11 +379,14 @@ test('follows the CI, cuts it and repeats it', async ({ nexus, page }) => {
     'POST /ci/1/retry': {},
   });
   await page.goto('/nexus/new');
-  await expect(page.getByText('CI en curso')).toBeVisible();
+  await expect(checksOf(page)).toContainText('CI en curso · 1 de 3 trabajos');
   await expect(page.getByText('Quedan unos 11 min')).toBeVisible();
   await expect(page.getByRole('progressbar', { name: 'Progreso de la CI' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cortar CI' })).toBeHidden();
+  await nexus.expectAccessible();
+  await checksOf(page).click();
+  await expect(page.getByRole('progressbar', { name: 'Progreso de la CI' })).toBeVisible();
   await expect(page.getByText(/^6 min \d+ s de 12 min$/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Crear y desplegar' })).toBeDisabled();
   await nexus.expectAccessible();
 
   const dialog = page.getByRole('dialog', { name: '¿Cortar la CI de master?' });
@@ -399,7 +407,7 @@ test('follows the CI, cuts it and repeats it', async ({ nexus, page }) => {
     current: { ...ciRun('1', { status, finishedAt: new Date().toISOString() }), jobs: [] },
     others: [],
   });
-  await expect(page.getByText('CI cortada')).toBeVisible();
+  await expect(checksOf(page)).toContainText('CI cortada');
   await nexus.expectAccessible();
 
   await page.getByRole('button', { name: 'Repetir todo' }).click();
@@ -408,14 +416,15 @@ test('follows the CI, cuts it and repeats it', async ({ nexus, page }) => {
     current: { ...ciRun('1', { status: 'queued', startedAt: new Date().toISOString() }), jobs: [] },
     others: [],
   });
-  await expect(page.getByText('CI en cola')).toBeVisible();
+  await expect(checksOf(page)).toContainText('CI en cola');
   await expect(page.getByText('Suele tardar 17 min')).toBeVisible();
+  await expect(page.getByRole('button', { name: /al pasar la CI$/ })).toHaveCount(2);
 
   const passed = { status: 'passed', finishedAt: new Date().toISOString() };
   api.answer('GET /ci', { current: { ...ciRun('1', passed), jobs: [] }, others: [] });
   api.answer('GET /versions/next', nextVersion);
-  await expect(page.getByText('CI en verde')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole('button', { name: 'Crear y desplegar' })).toBeEnabled();
+  await expect(checksOf(page)).toContainText('Todo en verde', { timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'Crear y desplegar', exact: true })).toBeEnabled();
 });
 
 test('repeats only the job that was cut', async ({ nexus, page }) => {
@@ -465,7 +474,7 @@ test('repeats only the job that was cut', async ({ nexus, page }) => {
     current: ciRun('1', { startedAt: ago(0.5), jobs: [...green, again] }),
     others: [],
   });
-  await expect(page.getByText('CI en curso')).toBeVisible();
+  await expect(checksOf(page)).toContainText('CI en curso');
   await expect(page.getByText('Quedan unos 5 min')).toBeVisible();
   await expect(jobs.filter({ hasText: 'Web 1' })).toContainText('6 min 00 s');
   await expect(page.getByRole('button', { name: 'Cortar CI' })).toBeVisible();
@@ -488,7 +497,7 @@ test('cuts a CI that the version does not need', async ({ nexus, page }) => {
   api.answer('GET /ci', { current, others: [] });
   await page.getByRole('button', { name: 'Cortar la CI de Quitar el zoom' }).click();
   await expect(page.getByText('Cortada')).toBeVisible();
-  await expect(page.getByText('CI en curso')).toBeVisible();
+  await expect(checksOf(page)).toContainText('CI en curso');
   expect(api.requests.map(({ route }) => route)).toContain('POST /ci/2/cancel');
   expect(api.requests.map(({ route }) => route)).not.toContain('POST /ci/1/cancel');
 

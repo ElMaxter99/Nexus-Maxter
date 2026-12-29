@@ -173,6 +173,30 @@ test('waits for the next hour that the rules allow', async ({ nexus, page }) => 
   await nexus.expectAccessible();
 });
 
+test('shows the version that waits for its CI', async ({ nexus, page }) => {
+  await page.route('**/api/versions/awaited', (route) =>
+    route.fulfill({
+      json: [
+        {
+          componentId: 'api',
+          component: 'Tienda · API',
+          target: 'server',
+          tag: 'v1.30.0',
+          deploys: true,
+        },
+      ],
+    }),
+  );
+  await page.goto('/schedules');
+  const link = page.getByRole('link', { name: 'Tienda · API' }).filter({ visible: true });
+  await expect(link).toHaveAttribute('href', '/components/api/versions/new');
+  for (const text of ['v1.30.0', 'Al pasar la CI', 'CI en curso']) {
+    await expect(page.getByText(text).filter({ visible: true })).toBeVisible();
+  }
+  await expect(page.getByRole('heading', { name: 'Nada programado' })).toBeHidden();
+  await nexus.expectAccessible();
+});
+
 test('says when the schedules cannot be loaded', async ({ nexus, page }) => {
   await page.route('**/api/schedules', (route) => route.fulfill({ status: 500 }), { times: 1 });
   await page.goto('/schedules');

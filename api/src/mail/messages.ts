@@ -149,6 +149,7 @@ const reasonNames: Record<RunReason, string> = {
   protected: 'GitHub no permite mover las ramas',
   tagWorkflow: 'Workflow de PRO distinto',
   preFailed: 'PRE ha fallado',
+  moved: 'La rama ha cambiado',
 };
 
 export function alertMessage(
@@ -167,6 +168,7 @@ export function alertMessage(
   const other = (label: string, value: string | null) =>
     value ? [{ label, value, monospace: true }] : [];
   const button = (label: string) => ({ label, url: `${origin}${path}` });
+  const wasScheduled = path.includes('/schedules/');
 
   switch (content.kind) {
     case 'failure':
@@ -192,7 +194,7 @@ export function alertMessage(
           { label: 'Previsto', value: at },
           ...other('Activa', content.activeVersion),
         ],
-        button: button('Ver el programado'),
+        button: button(wasScheduled ? 'Ver el programado' : 'Ver versiones'),
       });
     case 'notCreated': {
       const [into, from] = content.branches;
@@ -206,7 +208,7 @@ export function alertMessage(
           { label: 'Previsto', value: at },
           ...other('Activa', content.activeVersion),
         ],
-        button: button('Ver el programado'),
+        button: button(wasScheduled ? 'Ver el programado' : 'Crear versión'),
       });
     }
     case 'review':

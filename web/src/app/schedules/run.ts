@@ -15,7 +15,8 @@ import {
   weekdayAt,
 } from './schedule';
 
-export type RunReason = Blocker | 'conflict' | 'taken' | 'protected' | 'tagWorkflow' | 'preFailed';
+export type RunReason =
+  Blocker | 'conflict' | 'taken' | 'protected' | 'tagWorkflow' | 'preFailed' | 'moved';
 
 export type RunState =
   | 'creating'
@@ -89,6 +90,7 @@ const ownReasons: Record<Exclude<RunReason, Blocker>, string> = {
   protected: 'GitHub no permite mover las ramas',
   tagWorkflow: 'Workflow de PRO distinto',
   preFailed: 'PRE ha fallado',
+  moved: 'La rama ha cambiado',
 };
 
 export const isRunReason = (reason: string): reason is RunReason =>

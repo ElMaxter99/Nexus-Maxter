@@ -88,6 +88,8 @@ export const operationStatuses = [
   'rejected',
 ] as const;
 export const versionStatuses = ['rehearsing', 'conflict', 'ready', 'refused', 'created'] as const;
+/** A version that is only created if its CI passes. */
+export const awaitedStatuses = ['waiting', 'creating', 'created', 'failed'] as const;
 export const scheduleStatuses = ['active', 'paused', 'blocked', 'done'] as const;
 export const scheduleActions = ['deploy', 'create', 'both'] as const;
 export const scheduleLevels = ['recommended', 'patch', 'minor'] as const;
@@ -554,6 +556,33 @@ export const versions = sqliteTable(
   ],
 );
 
+/** The version of each component that is created once its CI passes, or why it was not. */
+export const awaitedVersions = sqliteTable(
+  'awaited_versions',
+  {
+    userId: text('user_id').notNull(),
+    componentId: text('component_id').notNull(),
+    versionId: text('version_id').notNull(),
+    tag: text('tag').notNull(),
+    commit: text('commit_sha').notNull(),
+    deployPre: integer('deploy_pre', { mode: 'boolean' }).notNull(),
+    status: text('status', { enum: awaitedStatuses }).notNull(),
+    reason: text('reason').$type<RunReason>(),
+    device: text('device').notNull(),
+    place: text('place'),
+    createdAt: createdAt(),
+    attemptAt: integer('attempt_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.componentId] }),
+    foreignKey({
+      columns: [table.userId, table.componentId],
+      foreignColumns: [components.userId, components.id],
+    }).onDelete('cascade'),
+    index('awaited_versions_due').on(table.attemptAt),
+  ],
+);
+
 export const schedules = sqliteTable(
   'schedules',
   {
@@ -712,6 +741,23 @@ export const nexusSteps = sqliteTable(
     index('nexus_steps_date').on(table.createdAt),
   ],
 );
+
+/** A single row: the last version of Nexus that somebody left waiting for its CI. */
+export const nexusAwaited = sqliteTable('nexus_awaited', {
+  id: integer('id').primaryKey(),
+  version: text('version').notNull(),
+  commit: text('commit_sha').notNull(),
+  deploy: integer('deploy', { mode: 'boolean' }).notNull(),
+  status: text('status', { enum: awaitedStatuses }).notNull(),
+  reason: text('reason').$type<RunReason>(),
+  deploymentId: text('deployment_id'),
+  userId: ownerId(),
+  username: text('username').notNull(),
+  device: text('device').notNull(),
+  place: text('place'),
+  createdAt: createdAt(),
+  attemptAt: integer('attempt_at', { mode: 'timestamp_ms' }),
+});
 
 /** A single row, and none until somebody changes them. */
 export const nexusRules = sqliteTable('nexus_rules', {

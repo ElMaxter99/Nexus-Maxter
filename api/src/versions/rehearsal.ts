@@ -1,7 +1,7 @@
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, inArray, ne, notInArray } from 'drizzle-orm';
 import { repositoryToken } from '../connections/access';
 import { findProject } from '../db/projects';
-import { versions } from '../db/schema';
+import { awaitedVersions, versions } from '../db/schema';
 import { localDate } from '../domain/calendar';
 import { addToChangelog } from '../domain/changelog';
 import {
@@ -151,6 +151,13 @@ export async function readPending(
   };
 }
 
+/** The numbers there were to choose from, or null when the repository already had one. */
+export async function choicesOf(services: Services, userId: string, id: string) {
+  const { previousTag, checks } = await getVersion(services, userId, id);
+  const wasPrepared = checks.some(({ name, status }) => name === 'package' && status === 'passed');
+  return previousTag && !wasPrepared ? planNumbers([previousTag], null).choices : null;
+}
+
 export async function startRehearsal(
   services: Services,
   userId: string,
@@ -219,15 +226,25 @@ export async function startRehearsal(
   }
   const merges = planMerges(source, target, align);
   const now = services.now();
-  await services.database
-    .delete(versions)
-    .where(
-      and(
-        eq(versions.userId, userId),
-        eq(versions.componentId, componentId),
-        ne(versions.status, 'created'),
+  await services.database.delete(versions).where(
+    and(
+      eq(versions.userId, userId),
+      eq(versions.componentId, componentId),
+      ne(versions.status, 'created'),
+      notInArray(
+        versions.id,
+        services.database
+          .select({ id: awaitedVersions.versionId })
+          .from(awaitedVersions)
+          .where(
+            and(
+              eq(awaitedVersions.userId, userId),
+              inArray(awaitedVersions.status, ['waiting', 'creating']),
+            ),
+          ),
       ),
-    );
+    ),
+  );
   const [version] = await services.database
     .insert(versions)
     .values({
@@ -324,7 +341,7 @@ export async function getVersion({ database }: Services, userId: string, id: str
 }
 
 const isUnsettledCi = ({ name, status }: VersionCheck) =>
-  name === 'ci' && (status === 'running' || status === 'failed');
+  name === 'ci' && status !== 'passed' && status !== 'none';
 
 /** Tries the next merge, so that whoever waits sees each of them. Then it only waits for the CI. */
 export async function advanceRehearsal(services: Services, userId: string, id: string) {

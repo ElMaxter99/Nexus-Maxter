@@ -3,7 +3,16 @@ import { Api } from '../core/api';
 import { Confirmation, cancelled } from '../core/confirmation';
 import { Toasts } from '../core/toasts';
 import { poll } from '../deploy/poll';
-import { type Ci, type CiRun, hasEnded, isActive, type UsualDurations } from './ci';
+import {
+  type Ci,
+  type CiRun,
+  expectedTime,
+  hasEnded,
+  isActive,
+  progressOf,
+  retryableJobs,
+  type UsualDurations,
+} from './ci';
 
 const RECHECK_EVERY = 10_000;
 const RECHECK_SOON_EVERY = 3_000;
@@ -34,6 +43,15 @@ export class CiWatch {
   readonly usual = signal<UsualDurations>({ total: null, jobs: {}, steps: {} });
   readonly loaded = computed(() => !!this.ci());
   readonly current = computed(() => this.ci()?.current ?? null);
+  readonly view = computed(() => {
+    const run = this.current();
+    if (!run) return null;
+    return {
+      ...run,
+      progress: progressOf(run, expectedTime(run, this.usual()), this.now()),
+      unfinished: retryableJobs(run).length,
+    };
+  });
   private readonly active = computed(() => {
     const { current, others = [] } = this.ci() ?? {};
     const runs = current ? [current, ...others] : others;

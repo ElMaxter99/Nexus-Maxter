@@ -9,12 +9,21 @@ import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { NeedsConnection } from '../ui/needs-connection';
 import { Note } from '../ui/note';
-import { TargetIcon } from '../ui/target-icon';
+import { type Target, TargetIcon } from '../ui/target-icon';
 import { actionNames, contentName, reasonsOf, type Schedule, stateOf, summary } from './schedule';
 import { ScheduleChanges } from './schedule-changes';
 import { ScheduleTabs } from './schedule-tabs';
 
 const REFRESH_WHILE_WAITING = 30_000;
+
+/** A version that is created once its CI passes. */
+type Awaited = {
+  componentId: string;
+  component: string;
+  target: Target;
+  tag: string;
+  deploys: boolean;
+};
 
 @Component({
   imports: [
@@ -71,6 +80,27 @@ const REFRESH_WHILE_WAITING = 30_000;
           </div>
         }
         <ul class="schedule-cards" [attr.aria-busy]="!schedules.value()">
+          @for (awaited of pending(); track awaited.componentId) {
+            <li class="card schedule-card">
+              <div class="identity-row">
+                <nx-target-icon [target]="awaited.target" />
+                <span class="lines">
+                  <a class="label-main cover" [routerLink]="createPath(awaited)">{{
+                    awaited.component
+                  }}</a>
+                  <span class="label-sub">Al pasar la CI</span>
+                </span>
+                @if (awaited.deploys) {
+                  <nx-environment-tag name="pro" />
+                }
+              </div>
+              <p class="schedule-what">
+                {{ actionNames[awaited.deploys ? 'both' : 'create'] }} ·
+                <span class="version mono">{{ awaited.tag }}</span>
+              </p>
+              <div><nx-badge kind="wait">CI en curso</nx-badge></div>
+            </li>
+          }
           @for (schedule of schedules.value(); track schedule.id) {
             <li class="card schedule-card">
               <div class="identity-row">
@@ -108,7 +138,8 @@ const REFRESH_WHILE_WAITING = 30_000;
                 </div>
               }
             </li>
-          } @empty {
+          }
+          @if (!schedules.value()) {
             @for (card of [1, 2, 3]; track card) {
               <li class="card">
                 <span class="identity-row">
@@ -135,6 +166,25 @@ const REFRESH_WHILE_WAITING = 30_000;
             </tr>
           </thead>
           <tbody>
+            @for (awaited of pending(); track awaited.componentId) {
+              <tr>
+                <th scope="row">
+                  <span class="identity-row">
+                    <nx-target-icon [target]="awaited.target" />
+                    <a [routerLink]="createPath(awaited)">{{ awaited.component }}</a>
+                  </span>
+                </th>
+                <td>{{ actionNames[awaited.deploys ? 'both' : 'create'] }}</td>
+                <td class="version mono">{{ awaited.tag }}</td>
+                <td>
+                  @if (awaited.deploys) {
+                    <nx-environment-tag name="pro" />
+                  }
+                </td>
+                <td class="muted">Al pasar la CI</td>
+                <td><nx-badge kind="wait">CI en curso</nx-badge></td>
+              </tr>
+            }
             @for (schedule of schedules.value(); track schedule.id) {
               <tr>
                 <th scope="row">
@@ -158,7 +208,8 @@ const REFRESH_WHILE_WAITING = 30_000;
                   <nx-badge [kind]="state.kind" [icon]="state.icon">{{ state.label }}</nx-badge>
                 </td>
               </tr>
-            } @empty {
+            }
+            @if (!schedules.value()) {
               @for (row of [1, 2, 3]; track row) {
                 <tr>
                   @for (cell of [1, 2, 3, 4, 5, 6]; track cell) {
@@ -184,15 +235,23 @@ export class Schedules {
   protected readonly summary = (schedule: Schedule) => summary(schedule);
 
   protected readonly schedules = createLoader(() => this.api.get<Schedule[]>('/schedules'));
-  protected readonly empty = computed(() => this.schedules.value()?.length === 0);
+  private readonly awaited = createLoader(() => this.api.get<Awaited[]>('/versions/awaited'));
+  protected readonly pending = computed(() => this.awaited.value() ?? []);
+  protected readonly createPath = ({ componentId }: Awaited) =>
+    `/components/${componentId}/versions/new`;
+  protected readonly empty = computed(
+    () => this.schedules.value()?.length === 0 && this.pending().length === 0,
+  );
   protected readonly unreachable = computed(
     () => !this.schedules.value() && !!this.schedules.failure(),
   );
   protected readonly blocked = computed(() =>
     (this.schedules.value() ?? []).filter(({ status, run }) => status === 'blocked' && !run),
   );
-  private readonly waiting = computed(() =>
-    this.schedules.value()?.some(({ waitingUntil, run }) => waitingUntil || run?.unfinished),
+  private readonly waiting = computed(
+    () =>
+      this.pending().length > 0 ||
+      this.schedules.value()?.some(({ waitingUntil, run }) => waitingUntil || run?.unfinished),
   );
 
   constructor() {
@@ -202,7 +261,10 @@ export class Schedules {
     });
     effect((onCleanup) => {
       if (!this.waiting()) return;
-      const timer = setInterval(() => void this.schedules.load(), REFRESH_WHILE_WAITING);
+      const timer = setInterval(() => {
+        void this.schedules.load();
+        void this.awaited.load();
+      }, REFRESH_WHILE_WAITING);
       onCleanup(() => clearInterval(timer));
     });
   }

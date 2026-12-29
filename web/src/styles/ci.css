@@ -270,3 +270,90 @@
 .other-cis li + li {
   border-top: 1px solid var(--border);
 }
+
+.checks-card {
+  padding: 14px 20px;
+  gap: 0;
+}
+
+.checks-summary {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 8px;
+  list-style: none;
+}
+
+summary.checks-summary {
+  cursor: pointer;
+}
+
+.checks-summary::-webkit-details-marker {
+  display: none;
+}
+
+.checks-summary .dot.run {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.checks-summary .label-sub {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.checks-summary .skeleton.text {
+  margin: 6px 0 0;
+}
+
+.checks-toggle {
+  display: inline-flex;
+  transform: rotate(90deg);
+  transition: transform var(--fast);
+}
+
+.checks-card > details[open] > summary .checks-toggle {
+  transform: rotate(-90deg);
+}
+
+.checks-body {
+  padding-top: 10px;
+}
+
+.checks-card > .ci {
+  padding: 12px 0 4px;
+}
+
+.checks-card > .ci-bar {
+  margin-top: 14px;
+}
+
+.checks-card .checks.list {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.awaited-card {
+  padding: 16px 20px;
+  gap: 14px;
+  border-color: var(--accent);
+  animation: appear var(--slow);
+}
+
+.awaited-card .label-sub {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 768px) {
+  .awaited-card {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .awaited-card .identity-row {
+    min-width: 0;
+    flex: 1;
+  }
+}
