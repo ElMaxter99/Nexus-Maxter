@@ -1,4 +1,4 @@
-import { parse } from 'yaml';
+import { parse, parseDocument } from 'yaml';
 import { z } from 'zod';
 
 const SERVICE = /^[a-z0-9][a-z0-9-]*$/;
@@ -66,6 +66,7 @@ export type Change =
   | { kind: 'value'; value: string }
   | { kind: 'secret'; value: string; hidden: boolean }
   | { kind: 'removed' };
+export type Declared = Record<string, { secret?: true; file?: true; view?: 'never' } | null>;
 export type Changes = Record<string, Change>;
 export type Contents = { values: Map<string, string>; secrets: Map<string, string> };
 
@@ -92,6 +93,16 @@ export function findTarget(
 export function readSpec(text: string | null, service: string): Spec | null {
   const variables = text && spec.safeParse(parseYaml(text)).data?.services[service]?.variables;
   return variables ? new Map(Object.entries(variables)) : null;
+}
+
+/** Adds the service to a `nexus.yaml` without touching the others. Null when it cannot be read. */
+export function declareService(text: string | null, service: string, declared: Declared) {
+  const document = parseDocument(text ?? '');
+  if (document.errors.length > 0) return null;
+  if (!document.has('version')) document.set('version', 1);
+  document.setIn(['services', service], document.createNode({ variables: declared }));
+  const written = document.toString({ nullStr: '' });
+  return readSpec(written, service) ? written : null;
 }
 
 export function readManifest(text: string | null): Manifest | null {

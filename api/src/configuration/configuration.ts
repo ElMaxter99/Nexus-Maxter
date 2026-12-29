@@ -11,6 +11,8 @@ import {
   CONFIG,
   type Contents,
   changesBetween,
+  type Declared,
+  declareService,
   digest,
   digestFiles,
   findTarget,
@@ -29,10 +31,18 @@ import {
 import { Problem } from '../http/problem';
 import { passkeyAnswer } from '../http/request';
 import { readEnvironment, readHistory, readRegistry } from '../providers/github-configuration';
-import { commitFiles } from '../providers/github-setup';
+import {
+  branchExists,
+  commitFiles,
+  createBranch,
+  findPullRequest,
+  openPullRequest,
+  readHead,
+} from '../providers/github-setup';
 import { readFile, updateRefs } from '../providers/github-versions';
 import { decodeBase64Url, encodeBase64, encodeBase64Url } from '../security/encoding';
 import type { Services } from '../services';
+import { fingerprint } from '../templates/mark';
 
 const REPOSITORY = 'nexus-config';
 const SPEC = 'nexus.yaml';
@@ -66,6 +76,11 @@ export const newChanges = z.object({
     .refine((changes) => Object.keys(changes).length <= MAX_CHANGES),
 });
 export const discarded = z.object({ names: z.array(variableName).max(MAX_CHANGES).optional() });
+export const specification = z.object({
+  variables: z
+    .record(variableName, z.object({ secret: z.boolean(), file: z.boolean(), hidden: z.boolean() }))
+    .refine((variables) => Object.keys(variables).length <= MAX_CHANGES),
+});
 export const publication = z.object({
   base: z.string().nullable(),
   manifest: z.string().max(200_000),
@@ -288,6 +303,55 @@ export async function restoreVersion(services: Services, place: Place, commit: s
 const sameRecipients = (one: Target['recipients'], other: Target['recipients']) =>
   (['server', 'personal', 'recovery', 'viewer'] as const).every(
     (role) => one[role] === other[role],
+  );
+
+/** Proposes, in the repository of the application, the file that says what it needs. */
+export async function proposeSpecification(
+  services: Services,
+  place: Place,
+  { variables }: z.infer<typeof specification>,
+) {
+  const { component, target, name } = await locate(services, place);
+  const { repository } = component;
+  const token = await repositoryToken(services, place.userId, repository, {
+    contents: 'write',
+    pull_requests: 'write',
+  });
+  const branch = component.environments.find((one) => one.name === place.environment)?.branch;
+  const base = await readHead(token, repository, branch ?? null);
+  const present = await readFile(token, repository, SPEC, base.commit);
+  if (readSpec(present, target.service)) throw new Problem('alreadyDone');
+  const content = declareService(present, target.service, declaredFrom(variables));
+  if (!content) throw new Problem('repositoryNotReady', { reason: 'specification' });
+
+  const head = `nexus/configuration-${await fingerprint(content)}`;
+  const title = 'Declarar la configuración con Nexus';
+  if (!(await branchExists(token, repository, head))) {
+    const files = [{ path: SPEC, content }];
+    const created = await commitFiles(token, repository, base.commit, title, files);
+    await createBranch(token, repository, head, created);
+  }
+  const pullRequest =
+    (await findPullRequest(token, repository, head)) ??
+    (await openPullRequest(token, repository, {
+      title,
+      body: `\`${SPEC}\` dice qué variables necesita ${name}. No lleva ningún valor.\n`,
+      head,
+      base: base.branch,
+    }));
+  return { name, repository, pullRequest };
+}
+
+const declaredFrom = (variables: z.infer<typeof specification>['variables']): Declared =>
+  Object.fromEntries(
+    Object.entries(variables)
+      .toSorted(([one], [other]) => (one < other ? -1 : 1))
+      .map(([name, { secret, file, hidden }]) => [
+        name,
+        secret
+          ? { secret: true, ...(file && { file: true }), ...(hidden && { view: 'never' }) }
+          : null,
+      ]),
   );
 
 /** The repository of the owner that keeps the configuration, and where the component is in it. */

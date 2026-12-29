@@ -327,6 +327,75 @@ describe('configuration of a component', () => {
     });
   });
 
+  it('proposes the file that declares what the application needs', async () => {
+    const rules = { secret: false, file: false, hidden: false };
+    const variables = {
+      ORS_API_KEY: { ...rules, secret: true },
+      LOG_LEVEL: rules,
+      ENCRYPTION_KEY: { ...rules, secret: true, hidden: true },
+    };
+    const propose = () => ana.post(`${PRE}/specification`, { variables });
+    const API = 'https://api.github.com/repos/demo/api';
+    const written: { tree?: { path: string; content: string }[] } = {};
+    let opened: unknown;
+    answerCalls(
+      calls,
+      new Proxy(repository.replies, {
+        get(target, key: string) {
+          if (key.startsWith(`GET ${API}/git/ref/heads/nexus/`)) return () => failure(404);
+          if (key.startsWith(`GET ${API}/git/ref/`)) return { object: { sha: 'base' } };
+          if (key.startsWith(`GET ${API}/git/commits/`)) return { tree: { sha: 'tree' } };
+          if (key.startsWith(`GET ${API}/pulls`)) return [];
+          if (key === `POST ${API}/git/trees`) {
+            return ({ body }: Call) => {
+              written.tree = JSON.parse(body).tree;
+              return { sha: 'new-tree' };
+            };
+          }
+          if (key === `POST ${API}/git/commits`) return { sha: 'new' };
+          if (key === `POST ${API}/git/refs`) return { ref: 'nexus' };
+          if (key === `POST ${API}/pulls`) {
+            return ({ body }: Call) => {
+              opened = JSON.parse(body);
+              return { number: 24, html_url: 'https://github.com/demo/api/pull/24' };
+            };
+          }
+          return Reflect.get(target, key);
+        },
+      }),
+    );
+    expect(await propose()).toMatchObject({ status: 409, body: { code: 'alreadyDone' } });
+
+    repository.state.spec = '# De la web\nversion: 1\nservices:\n  web: { variables: {} }\n';
+    expect(await propose()).toMatchObject({
+      status: 200,
+      body: { number: 24, url: 'https://github.com/demo/api/pull/24' },
+    });
+    expect(written.tree?.[0]).toMatchObject({
+      path: 'nexus.yaml',
+      content: `# De la web
+version: 1
+services:
+  web: { variables: {} }
+  api:
+    variables:
+      ENCRYPTION_KEY:
+        secret: true
+        view: never
+      LOG_LEVEL:
+      ORS_API_KEY:
+        secret: true
+`,
+    });
+    expect(opened).toMatchObject({ base: expect.any(String) });
+
+    repository.state.spec = 'version: 1\nservices: [';
+    expect(await propose()).toMatchObject({
+      status: 409,
+      body: { code: 'repositoryNotReady', reason: 'specification' },
+    });
+  });
+
   it('lists the versions and restores one', async () => {
     await publishFirst();
     await save({ LOG_LEVEL: value('info'), ORS_API_KEY: secret('dos') });
