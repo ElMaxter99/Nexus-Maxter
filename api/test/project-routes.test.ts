@@ -734,6 +734,7 @@ describe('libraries', () => {
   describe('that npm does not have yet', () => {
     const NEW_LIBRARY = `${GITHUB}/repos/ana/nuevo`;
     const latest = 'GET https://registry.npmjs.org/@ana%2fnuevo/latest';
+    const next = 'GET https://registry.npmjs.org/@ana%2fnuevo/next';
     const request = { target: 'npm', packages: ['@ana/nuevo'], repository: 'ana/nuevo' };
     const repository = (name: string, archived = false) => ({
       full_name: `ana/${name}`,
@@ -762,6 +763,7 @@ describe('libraries', () => {
           },
         },
         [latest]: () => failure(404),
+        [next]: () => failure(404),
         [NEW_LIBRARY]: repository('nuevo'),
         [`${NEW_LIBRARY}/branches/main`]: head('n2'),
         [`${NEW_LIBRARY}/contents/package.json`]: { name: '@ana/nuevo', version: '1.0.0' },
@@ -795,10 +797,14 @@ describe('libraries', () => {
       replies[latest] = { name: '@ana/nuevo', version: '0.0.0-stage' };
       expect((await refresh(id)).state).toEqual({ kind: 'neverPublished' });
 
+      replies[next] = { name: '@ana/nuevo', version: '1.0.0-beta.1', gitHead: 'n1' };
+      replies[`${NEW_LIBRARY}/compare/n1...n2`] = { status: 'ahead', ahead_by: 1 };
+      expect((await refresh(id)).state).toEqual({ kind: 'readyToPublish', version: '1.0.0' });
+
       replies[latest] = { name: '@ana/nuevo', version: '1.0.0', gitHead: 'n2' };
       expect((await refresh(id)).state).toEqual({ kind: 'upToDate' });
 
-      replies[latest] = () => failure(404);
+      replies[latest] = replies[next] = () => failure(404);
       expect((await refresh(id)).environments[0]).toMatchObject({
         checkFailure: 'notFound',
         failingProvider: 'npm',

@@ -24,9 +24,17 @@ const manifest = z.object({
 /** npm keeps the name with it while the first version waits for approval. */
 const PLACEHOLDER = '0.0.0-stage';
 
+/** A first version that is a prerelease goes out as next, and latest can stay without a release. */
 export async function readLatest(name: string) {
-  const response = await call(`${packageUrl(name)}/latest`);
-  if (response.status === 404) throw new Problem('notFound');
+  const latest = await readRelease(name, 'latest');
+  const release = latest ?? (await readRelease(name, 'next'));
+  if (!release) throw new Problem('notFound');
+  return release;
+}
+
+async function readRelease(name: string, tag: 'latest' | 'next') {
+  const response = await call(`${packageUrl(name)}/${tag}`);
+  if (response.status === 404) return null;
   const {
     version,
     gitHead,
@@ -34,7 +42,7 @@ export async function readLatest(name: string) {
     dependencies = {},
     _npmUser: publisher,
   } = await read(response, manifest);
-  if (version === PLACEHOLDER) throw new Problem('notFound');
+  if (version === PLACEHOLDER) return null;
   const { url, directory = '' } =
     typeof repository === 'string' ? { url: repository } : (repository ?? { url: '' });
   const [, onGitHub] = /github(?:\.com[/:]|:)([^/]+\/[^/#]+?)(?:\.git)?(?:#.*)?$/.exec(url) ?? [];

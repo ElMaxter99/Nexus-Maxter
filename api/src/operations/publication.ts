@@ -75,7 +75,7 @@ export async function planPublication(
 
   const latest = await readLatest(packageName).catch(noRelease);
   const namesake = publishedVersion === null && latest && latest.repository !== repository;
-  const isFirst = latest === null || Boolean(namesake);
+  const isFirst = (latest === null && publishedVersion === null) || Boolean(namesake);
   const common: Promise<Check>[] = [
     commitChecks(token, repository, commit.sha, [PUBLISH_WORKFLOW])
       .catch(unknownState)

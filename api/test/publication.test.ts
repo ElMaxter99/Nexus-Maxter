@@ -462,6 +462,7 @@ describe('a publication', () => {
         .where(eq(connections.id, 'npm'));
       Object.assign(replies, {
         [`GET ${PACKAGE}/latest`]: () => failure(404),
+        [`GET ${PACKAGE}/next`]: () => failure(404),
         [WHOAMI]: { username: 'ana' },
         [`GET ${REPO}/actions/secrets/public-key`]: {
           key_id: 'k1',
@@ -508,6 +509,21 @@ describe('a publication', () => {
       replies[VERSION] = latest({ version: '1.0.7' });
       expect((await follow(body.operationId)).status).toBe('succeeded');
       expect(sent(`DELETE ${SECRET}`)).toHaveLength(1);
+    });
+
+    it('takes the key back when the workflow does not start', async () => {
+      replies[`POST ${REPO}/actions/workflows/publish.yml/dispatches`] = () => failure(422);
+      expect((await publish()).status).toBe(502);
+      expect(sent(`PUT ${SECRET}`)).toHaveLength(1);
+      expect(sent(`DELETE ${SECRET}`)).toHaveLength(1);
+    });
+
+    it('is over once a prerelease is out', async () => {
+      replies[`GET ${PACKAGE}/next`] = latest({ version: '1.0.7-beta.1' });
+      await services.database.update(environments).set({ deployedVersion: '1.0.7-beta.1' });
+      const { checks } = (await plan()).body;
+      expect(statuses(checks)).toMatchObject({ unpublished: 'passed', publisher: 'none' });
+      expect(statuses(checks)).not.toHaveProperty('npmKey');
     });
 
     it('says that npm refuses the key and lends the new one when repeating', async () => {

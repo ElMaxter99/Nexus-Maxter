@@ -9,7 +9,7 @@ import { PUBLISH_STEPS, PUBLISH_WORKFLOW, STAGE_KEY } from '../../templates/cata
 import { resolveCommit } from '../github';
 import { releaseStage } from '../publication';
 import { actionsDriver } from './actions';
-import type { Driver, Progress, Task } from './driver';
+import type { Driver, Launch, Progress, Task } from './driver';
 
 const REJECTED_PUBLISHER =
   /npm error code (ENEEDAUTH|E401|E404)\b|npm error .*OIDC permission denied/;
@@ -17,23 +17,23 @@ const REJECTED_KEY = /npm error code (ENEEDAUTH|E401|E404)\b|npm error .*with th
 
 export const npmDriver: Driver = {
   async launch(task) {
-    if (isFirst(task)) await lendKey(task);
-    await ensureTag(task);
-    return actionsDriver.launch({
-      ...task,
-      environment: {
-        ...task.environment,
-        workflow: PUBLISH_WORKFLOW,
-        workflowInput: 'tag',
-        workflowAccepts: 'tag',
-      },
-      operation: { ...task.operation, version: task.operation.targetId },
+    return withKey(task, async () => {
+      await ensureTag(task);
+      return actionsDriver.launch({
+        ...task,
+        environment: {
+          ...task.environment,
+          workflow: PUBLISH_WORKFLOW,
+          workflowInput: 'tag',
+          workflowAccepts: 'tag',
+        },
+        operation: { ...task.operation, version: task.operation.targetId },
+      });
     });
   },
 
   async retry(task, previous) {
-    if (isFirst(task)) await lendKey(task);
-    return actionsDriver.retry?.(task, previous) ?? npmDriver.launch(task);
+    return withKey(task, () => actionsDriver.retry?.(task, previous) ?? npmDriver.launch(task));
   },
 
   async follow(task) {
@@ -65,6 +65,18 @@ export const npmDriver: Driver = {
 };
 
 const isFirst = ({ operation }: Task) => operation.replacedVersion === null;
+
+/** What does not get to start will not be followed, so the key comes back here. */
+async function withKey(task: Task, start: () => Promise<Launch>) {
+  if (!isFirst(task)) return start();
+  try {
+    await lendKey(task);
+    return await start();
+  } catch (error) {
+    await returnKey(task).catch(console.error);
+    throw error;
+  }
+}
 
 async function lendKey({ services, component }: Task) {
   const { userId, connectionId, repository } = component;
