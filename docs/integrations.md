@@ -67,7 +67,7 @@ npm solo admite un publicador en un paquete que ya existe, así que la primera v
 1. En npm, *Access Tokens → Generate New Token*, con el permiso *Read and write (stage only)*, limitado a la organización o al usuario (`@cuenta`) y con la caducidad que se prefiera. Con ese permiso, npm deja las versiones a la espera de que alguien las apruebe con su segundo factor.
 2. Pegarla en Nexus, que comprueba que npm la acepta y la guarda cifrada.
 
-Nexus propone los paquetes de los repositorios del usuario cuyo `package.json` tiene el nombre de una cuenta conectada (`@cuenta/libreria`), no es privado y todavía no está en npm. El repositorio necesita el workflow de la plantilla `npm@3` o posterior: los anteriores hay que actualizarlos desde *Publicar → Actualizar*.
+Nexus propone los paquetes de los repositorios del usuario cuyo `package.json` tiene el nombre de una cuenta conectada (`@cuenta/libreria`) o de una organización en la que esa cuenta ya publica, no es privado y todavía no está en npm. Al añadir el primero de una organización sin conectar, Nexus la conecta, y ahí se guarda su clave. El repositorio necesita el workflow de la plantilla `npm@3` o posterior: los anteriores hay que actualizarlos desde *Publicar → Actualizar*.
 
 Al publicar esa primera versión, Nexus guarda la clave como secreto `NPM_STAGE_TOKEN` del repositorio y lo borra en cuanto termina el workflow. La versión se aprueba en npm, y después se configura el publicador para las siguientes. Hasta entonces, npm reserva el nombre con una versión `0.0.0-stage`, que Nexus no cuenta como publicada.
 

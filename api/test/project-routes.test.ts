@@ -811,6 +811,36 @@ describe('libraries', () => {
       });
     });
 
+    it('belong to an organization that the account already publishes with', async () => {
+      const packages = 'GET https://registry.npmjs.org/-/org/ana/package';
+      const manifests = replies['POST https://api.github.com/graphql'];
+      const organization = { name: '@tienda/mapas', version: '0.1.0' };
+      replies['POST https://api.github.com/graphql'] = { data: { r0: manifest(organization) } };
+      replies[`${NEW_LIBRARY}/contents/package.json`] = organization;
+      const path = `/projects/${await newProject()}/components`;
+      const library = { ...request, packages: ['@tienda/mapas'] };
+      expect((await ana.get('/connections/npm/unpublished')).body).toEqual([]);
+      expect((await ana.post(path, library)).status).toBe(400);
+
+      replies[packages] = { '@ana/parser': 'write', '@tienda/iconos': 'write' };
+      replies['GET https://registry.npmjs.org/-/org/tienda/package'] = {
+        '@tienda/iconos': 'write',
+      };
+      expect((await ana.get('/connections/npm/unpublished')).body).toEqual([
+        { ...organization, repository: 'ana/nuevo' },
+      ]);
+      expect((await ana.post(path, library)).body).toMatchObject([{ name: 'mapas' }]);
+      const { npmAccounts } = (await ana.get('/connections/npm')).body;
+      expect(npmAccounts).toMatchObject([
+        { name: 'ana', inUse: [] },
+        { name: 'tienda', inUse: [{ component: 'mapas' }], key: null },
+      ]);
+
+      replies['POST https://api.github.com/graphql'] = manifests;
+      replies[packages] = () => failure(503);
+      expect((await ana.get('/connections/npm/unpublished')).body).toEqual([]);
+    });
+
     it('need a repository that is really theirs', async () => {
       const path = `/projects/${await newProject()}/components`;
       replies[`${NEW_LIBRARY}/contents/package.json`] = { name: '@ana/otro', version: '1.0.0' };

@@ -3,11 +3,11 @@ import { Problem } from '../http/problem';
 import { readPackageFiles } from '../providers/github-setup';
 import type { Services } from '../services';
 import { readRepositories } from './access';
-import { listNpmPackages } from './npm-accounts';
+import { knownScopes, listNpmPackages, scopeOf } from './npm-accounts';
 
 export type UnpublishedPackage = { name: string; version: string; repository: string };
 
-/** Packages of the user's repositories that belong to a connected account and npm does not have. */
+/** Packages of the user's repositories that belong to an account the user publishes with and npm does not have. */
 export async function listUnpublishedPackages(
   services: Services,
   userId: string,
@@ -19,11 +19,12 @@ export async function listUnpublishedPackages(
     if (error instanceof Problem && error.code === 'notFound') return [[], []];
     throw error;
   });
+  const scopes = knownScopes(accounts);
+  const published = new Set(accounts.flatMap(({ packages }) => packages ?? []));
   const found = files.flatMap(({ repository, file }) => {
     const { name = '', private: isPrivate, version: declared } = file;
     const version = semver.valid(declared);
-    const account = accounts.find((account) => name.startsWith(`@${account.name}/`));
-    const isNew = account?.packages && !account.packages.includes(name);
+    const isNew = scopes.has(scopeOf(name)) && !published.has(name);
     return isNew && !isPrivate && version ? [{ name, version, repository }] : [];
   });
   return [...new Map(found.reverse().map((one) => [one.name, one])).values()].toSorted((a, b) =>
