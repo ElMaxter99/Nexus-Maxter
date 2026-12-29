@@ -1,15 +1,19 @@
 import { z } from 'zod';
 import type { ScheduleLevel } from '../db/schema';
+import { localDate } from '../domain/calendar';
+import { addToChangelog } from '../domain/changelog';
 import { isReversible, nextVersions, onlyAdds } from '../domain/nexus-versions';
 import { describeNotes, type ReleaseNotes } from '../domain/release-notes';
 import { Problem } from '../http/problem';
+import { changesBetween } from '../operations/github';
 import { branchHead, readPackage, request } from '../providers/github';
-import { commitVersion, updateRefs } from '../providers/github-versions';
+import { commitFiles } from '../providers/github-setup';
+import { commitVersion, readChangelog, updateRefs } from '../providers/github-versions';
 import { read, rejection } from '../providers/request';
 import type { Services } from '../services';
 import { BRANCH, isOfficial, OFFICIAL_REPOSITORY, requireAccess } from './access';
 import { checkCi } from './ci';
-import { changesIn, installedMigrations, listMigrations, listReleases, readFile } from './releases';
+import { installedMigrations, listMigrations, listReleases, readFile } from './releases';
 
 const HEAD = `refs/heads/${BRANCH}`;
 const RELEASES = `/repos/${OFFICIAL_REPOSITORY}/releases`;
@@ -24,18 +28,24 @@ export async function prepareVersion(services: Services) {
   ]);
   if (!commit) throw new Problem('repositoryNotReady');
   const last = releases[0]?.version ?? null;
-  const [manifest, ci, taken, notes, before, after] = await Promise.all([
+  const [manifest, ci, taken, notes, before, after, changelog] = await Promise.all([
     readPackage(token, OFFICIAL_REPOSITORY, '', commit),
     checkCi(token, commit),
     listVersionTags(token),
-    last ? changesIn(token, last, commit) : null,
+    last ? changesBetween(token, OFFICIAL_REPOSITORY, last, commit) : null,
     last ? listMigrations(token, last) : installedMigrations,
     listMigrations(token, commit),
+    readChangelog(token, OFFICIAL_REPOSITORY, { commit }),
   ]);
   if (!manifest?.version) throw new Problem('repositoryNotReady');
   const added = after.filter((tag) => !before.includes(tag));
   const compatible = await areCompatible(token, commit, added);
   const written = `v${manifest.version}`;
+  const date = localDate(services.now());
+  const entryOf = (version: string) => {
+    const entry = notes && addToChangelog(changelog.content, { version, date, notes });
+    return entry && { path: changelog.path, text: entry.text };
+  };
   return {
     commit,
     written,
@@ -45,6 +55,7 @@ export async function prepareVersion(services: Services) {
     migrations: added.length,
     versions: nextVersions(last, written).map((next) => ({
       ...next,
+      changelog: entryOf(next.version),
       free: !taken.includes(next.version),
       compatible: compatible || next.increment === 'major',
     })),
@@ -90,13 +101,18 @@ export async function releaseVersion(
     throw new Problem('checksFailed');
   }
   const token = await officialToken(services, 'write');
+  const others = await changelogFiles(services, token, { version, commit }, draft.notes);
+  const message = `Versión ${version.slice(1)}`;
   const released =
     draft.written === version
-      ? commit
+      ? others.length > 0
+        ? await commitFiles(token, OFFICIAL_REPOSITORY, commit, message, others)
+        : commit
       : await commitVersion(token, OFFICIAL_REPOSITORY, {
           parent: commit,
           version: version.slice(1),
-          message: `Versión ${version.slice(1)}`,
+          message,
+          others,
         });
   const release = await draftRelease(token, version, draft.notes);
   const moved = await updateRefs(token, OFFICIAL_REPOSITORY, [
@@ -108,6 +124,18 @@ export async function releaseVersion(
     throw new Problem('repositoryChanged');
   }
   await publish(token, release);
+}
+
+async function changelogFiles(
+  services: Services,
+  token: string,
+  { version, commit }: z.infer<typeof versionRequest>,
+  notes: ReleaseNotes | null,
+) {
+  if (!notes) return [];
+  const { path, content } = await readChangelog(token, OFFICIAL_REPOSITORY, { commit });
+  const entry = addToChangelog(content, { version, date: localDate(services.now()), notes });
+  return entry ? [{ path, content: entry.content }] : [];
 }
 
 /** Written before the tag, so that a failure here leaves nothing half done. */
@@ -136,7 +164,8 @@ async function publish(token: string, release: string) {
 
 async function officialToken(services: Services, contents: 'read' | 'write') {
   if (!isOfficial(services)) throw new Problem('notSupported');
-  return (await requireAccess(services, { contents, actions: 'read' })).token;
+  return (await requireAccess(services, { contents, actions: 'read', pull_requests: 'read' }))
+    .token;
 }
 
 async function listVersionTags(token: string) {

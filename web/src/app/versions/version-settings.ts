@@ -21,6 +21,11 @@ type Choices = {
 
 const NO_WORKFLOW = { value: 'none', label: 'No despliega' };
 
+const changelogOptions = [
+  { value: 'updated', label: 'CHANGELOG.md' },
+  { value: 'untouched', label: 'No se actualiza' },
+];
+
 const optionsOf = (values: string[], current: string) => [
   ...(current ? [] : [{ value: '', label: 'Elegir' }]),
   ...[...new Set([...(current ? [current] : []), ...values])].map((value) => ({
@@ -71,6 +76,13 @@ const optionsOf = (values: string[], current: string) => [
                   [options]="workflows()"
                   [value]="current.workflow"
                   (valueChange)="change({ workflow: $event })"
+                  [disabled]="attempt.busy()"
+                />
+                <nx-select-field
+                  label="Changelog"
+                  [options]="changelogOptions"
+                  [value]="current.changelog ? 'updated' : 'untouched'"
+                  (valueChange)="change({ changelog: $event === 'updated' })"
                   [disabled]="attempt.busy()"
                 />
               </div>
@@ -158,6 +170,7 @@ export class VersionSettingsPage {
   readonly creates = input<BackLink>();
   readonly saved = output();
 
+  protected readonly changelogOptions = changelogOptions;
   protected readonly attempt = new Attempt();
   protected readonly adding = signal(false);
   protected readonly settings = signal<VersionSettings | undefined>(undefined);

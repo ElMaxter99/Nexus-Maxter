@@ -45,7 +45,11 @@ export async function describeNexus(services: Services): Promise<NexusStatus> {
   const official = isOfficial(services);
   const place = { ...services.release, official };
   try {
-    const access = await findAccess(services, { actions: 'read', contents: 'read' });
+    const access = await findAccess(services, {
+      actions: 'read',
+      contents: 'read',
+      pull_requests: 'read',
+    });
     if ('obstacle' in access) return { ...place, ...unknown, ...access };
     const { version } = services.release;
     const [deployments, { token, releases }] = await Promise.all([

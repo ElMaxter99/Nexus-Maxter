@@ -15,6 +15,7 @@ import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
 import { Note } from '../ui/note';
 import { VersionChoice, type VersionOption } from '../ui/version-choice';
+import { ChangelogEntry } from '../versions/changelog-entry';
 import { ConfirmVersion, databaseText, type VersionChange } from './confirm-version';
 import { DeploymentCard } from './deployment-card';
 import {
@@ -38,6 +39,7 @@ const labels: Record<Increment, string> = {
 @Component({
   providers: [CiWatch],
   imports: [
+    ChangelogEntry,
     CiStatus,
     ConfirmVersion,
     DeploymentCard,
@@ -85,6 +87,11 @@ const labels: Record<Increment, string> = {
                 <nx-dot [status]="chosen()?.free ? 'passed' : 'failed'" />
                 <span class="lines">{{ version() }} {{ chosen()?.free ? 'libre' : 'ya existe' }}</span>
               </li>
+              @if (chosen()?.changelog; as entry) {
+                <li>
+                  <nx-changelog-entry [version]="version()" [entry]="entry" />
+                </li>
+              }
               <li>
                 <nx-dot [status]="chosen()?.compatible ? 'passed' : 'failed'" />
                 <span class="lines">

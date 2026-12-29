@@ -1,6 +1,7 @@
 import { ApiProblem, type ProblemCode } from '../core/api';
 import { problemText } from '../core/text';
 import type { ReleaseNotes, StageStatus } from '../deploy/deployment';
+import type { ChangelogText } from '../versions/changelog-entry';
 
 export type Available = {
   version: string;
@@ -39,7 +40,13 @@ export type NextVersion = {
   notes: ReleaseNotes | null;
   ci: 'passed' | 'failed' | 'running' | 'none';
   migrations: number;
-  versions: { increment: Increment; version: string; free: boolean; compatible: boolean }[];
+  versions: {
+    increment: Increment;
+    version: string;
+    free: boolean;
+    compatible: boolean;
+    changelog: ChangelogText | null;
+  }[];
 };
 
 export type CreatedVersion = {

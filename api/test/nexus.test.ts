@@ -311,6 +311,7 @@ describe('the official repository', () => {
       [`GET ${OFFICIAL}/branches/master`]: { commit: { sha: HEAD } },
       [`GET ${OFFICIAL}/contents/package.json`]: () => new Response(manifest),
       [`GET ${OFFICIAL}/contents/package-lock.json`]: failure(404),
+      [`GET ${OFFICIAL}/contents/CHANGELOG.md`]: failure(404),
       [`GET ${OFFICIAL}/actions/workflows/ci.yml/runs`]: {
         workflow_runs: [{ status: 'completed', conclusion: 'success' }],
       },
@@ -373,6 +374,12 @@ describe('the official repository', () => {
     expect(await create()).toMatchObject({ status: 201, body: { version: 'v1.4.0' } });
     const [tree] = sent('POST', `${OFFICIAL}/git/trees`);
     expect(JSON.parse(tree ?? '').tree[0].content).toContain('"version": "1.4.0"');
+    expect(JSON.parse(tree ?? '').tree[1]).toMatchObject({
+      path: 'CHANGELOG.md',
+      content: expect.stringMatching(
+        /^# Changelog\n\n## \[v1\.4\.0\] - \d{4}-\d{2}-\d{2}\n### Funciones\n- Auditoría\n$/,
+      ),
+    });
     const [mutation] = sent('POST', `${API}/graphql`);
     expect(JSON.parse(mutation ?? '').variables.input.refUpdates).toMatchObject([
       { name: 'refs/heads/master', beforeOid: HEAD },
@@ -425,6 +432,15 @@ describe('the official repository', () => {
     expect((await create()).body.code).toBe('repositoryChanged');
     expect(sent('DELETE', `${OFFICIAL}/releases/77`)).toHaveLength(1);
     expect(sent('PATCH', `${OFFICIAL}/releases/77`)).toEqual([]);
+  });
+
+  it('is not created without knowing what has changed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    official({ [`GET ${OFFICIAL}/compare/v1.3.0...${HEAD}`]: failure(404) });
+    expect((await admin.get('/admin/nexus/versions/next')).status).toBeGreaterThanOrEqual(400);
+    expect((await create()).status).toBeGreaterThanOrEqual(400);
+    expect(sent('POST', `${OFFICIAL}/releases`)).toEqual([]);
+    expect(sent('POST', `${API}/graphql`)).toEqual([]);
   });
 
   it('needs the CI, a free number and a compatible database', async () => {

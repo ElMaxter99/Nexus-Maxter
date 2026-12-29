@@ -43,6 +43,22 @@ export async function commitVersion(
   return commitFiles(token, repository, parent, message, [...files, ...others]);
 }
 
+const CHANGELOG = 'CHANGELOG.md';
+
+/** The one next to package.json or, without it, the one of the whole repository. */
+export async function readChangelog(
+  token: string,
+  repository: string,
+  { commit, directory = '' }: { commit: string; directory?: string },
+) {
+  const paths = [...new Set([inDirectory(directory, CHANGELOG), CHANGELOG])];
+  const contents = await Promise.all(
+    paths.map((path) => readFile(token, repository, path, commit)),
+  );
+  const found = contents.findIndex((content) => content !== null);
+  return { path: paths[found] ?? CHANGELOG, content: contents[found] ?? null };
+}
+
 export type RefUpdate = { name: string; before: string | null; after: string };
 
 const mutation = `mutation($input: UpdateRefsInput!) {
