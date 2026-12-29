@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { renderAccess, repositoryName, repositoryToken, vercelAccess } from '../connections/access';
-import { findPackageOwners } from '../connections/npm-accounts';
+import { connectScope, findPackageOwners } from '../connections/npm-accounts';
 import {
   type ComponentTree,
   findComponent,
@@ -434,13 +434,14 @@ async function describeLibraries(
   userId: string,
   { packages, repository }: Extract<NewComponent, { target: 'npm' }>,
 ): Promise<ComponentValues[]> {
-  const chosen = await findPackageOwners(services, userId, [...new Set(packages)]);
   if (repository) {
     const token = await repositoryToken(services, userId, repository, { contents: 'read' });
     const { defaultBranch } = await readRepository(token, repository);
     const file = await readPackage(token, repository, '', defaultBranch);
-    if (file?.name !== packages[0]) throw new Problem('invalidRequest');
+    if (!file?.name || file.name !== packages[0]) throw new Problem('invalidRequest');
+    await connectScope(services, userId, file.name);
   }
+  const chosen = await findPackageOwners(services, userId, [...new Set(packages)]);
   return chosen.map(({ name, owner }) => ({
     name: name.replace(`@${owner.name}/`, ''),
     repository: repository ?? '',

@@ -73,6 +73,27 @@ export async function listNpmPackages(
   }));
 }
 
+export const scopeOf = (name: string) => /^@([^/]+)\//.exec(name)?.[1] ?? '';
+
+/** Those of the connected accounts that answer, and those where they already publish. */
+export function knownScopes(accounts: AccountPackages[]) {
+  const silent = accounts.filter(({ packages }) => !packages).map(({ name }) => name);
+  const scopes = accounts.flatMap(({ name, packages }) =>
+    packages ? [name, ...packages.map(scopeOf)] : [],
+  );
+  return new Set(scopes.filter((scope) => scope && !silent.includes(scope)));
+}
+
+/** A new package needs the account of its scope, which keeps the key that publishes it. */
+export async function connectScope(services: Services, userId: string, packageName: string) {
+  const scope = scopeOf(packageName);
+  const accounts = await listNpmPackages(services, userId);
+  if (accounts.some(({ name }) => name === scope) || !knownScopes(accounts).has(scope)) return;
+  await saveNpmAccount(services, userId, scope).catch((error) => {
+    if (!(error instanceof Problem && error.code === 'nameTaken')) throw error;
+  });
+}
+
 async function readPackages(account: string) {
   try {
     return await listPackages(account);
