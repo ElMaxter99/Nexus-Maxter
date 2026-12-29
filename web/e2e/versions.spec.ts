@@ -747,6 +747,7 @@ test('tells what goes into a version and what it writes down', async ({ nexus, p
   await expect(changes).toHaveCount(5);
   await page.getByRole('button', { name: 'Ver 2 más' }).click();
   await expect(changes).toHaveCount(7);
+  await checksOf(page).click();
   await page.getByText('Añadir v1.3.0 a CHANGELOG.md').click();
   await expect(page.getByText('- feat(map): precios por provincia- #41')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Ver en GitHub' })).toHaveAttribute(
@@ -765,6 +766,7 @@ test('tells what goes into a version and what it writes down', async ({ nexus, p
   });
   await page.reload();
   await expect(page.getByText('Todo está en v1.2.0')).toBeVisible();
+  await checksOf(page).click();
   await expect(page.getByText('Nada que añadir a CHANGELOG.md')).toBeVisible();
   await expect(page.getByLabel('Escribe PRO')).toBeEnabled();
   await nexus.expectAccessible();
