@@ -30,7 +30,7 @@ import {
 } from '../domain/configuration';
 import { Problem } from '../http/problem';
 import { passkeyAnswer } from '../http/request';
-import { readEnvironment, readHistory, readRegistry } from '../providers/github-configuration';
+import { readEnvironment, readHistory } from '../providers/github-configuration';
 import {
   branchExists,
   commitFiles,
@@ -40,11 +40,17 @@ import {
   readHead,
 } from '../providers/github-setup';
 import { readFile, updateRefs } from '../providers/github-versions';
-import { decodeBase64Url, encodeBase64, encodeBase64Url } from '../security/encoding';
+import { decodeBase64Url, encodeBase64 } from '../security/encoding';
 import type { Services } from '../services';
 import { fingerprint } from '../templates/mark';
+import {
+  configurationRepository,
+  findVault,
+  isSame,
+  isTrusted,
+  openRepository,
+} from './repository';
 
-const REPOSITORY = 'nexus-config';
 const SPEC = 'nexus.yaml';
 const MAX_VERSIONS = 20;
 const MAX_CHANGES = 200;
@@ -59,7 +65,7 @@ const value = z
   .string()
   .max(32_000)
   .regex(/^[^\r\n\0]*$/);
-const encrypted = z
+export const encrypted = z
   .string()
   .max(100_000)
   .regex(
@@ -158,10 +164,13 @@ export async function readSecrets(services: Services, place: Place) {
 }
 
 export async function saveChanges(services: Services, place: Place, changes: Changes) {
-  const { spec, current, draft } = await readCurrent(services, place);
+  const { target, spec, current, draft } = await readCurrent(services, place);
   for (const [name, { kind }] of Object.entries(changes)) {
     if (kind === 'value' && spec?.get(name)?.secret) throw new Problem('invalidRequest');
     if (kind === 'secret' && spec?.get(name)?.secret === false) throw new Problem('invalidRequest');
+    if (kind === 'secret' && !target.recipients.recovery) {
+      throw new Problem('repositoryNotReady', { reason: 'recovery' });
+    }
   }
   const merged = Object.entries({ ...draft.changes, ...changes });
   await storeDraft(
@@ -208,10 +217,7 @@ export async function publishConfiguration(
   if (!sameFiles(expected, signed.files) || hidden.join() !== signed.hidden.toSorted().join()) {
     throw new Problem('repositoryChanged');
   }
-  const challenge = encodeBase64Url(
-    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))),
-  );
-  await verifyPasskeySignature(services, place.userId, answer, challenge);
+  await verifyPasskeySignature(services, place.userId, answer, text);
 
   const removed = [...before.keys()].filter((path) => !files.has(path));
   const created = await commitFiles(
@@ -237,7 +243,8 @@ export async function publishConfiguration(
   return { name: state.name, version: signed.version };
 }
 
-function signatureFile({ id, response }: z.infer<typeof passkeyAnswer>) {
+/** With a batch, what was signed is a list of versions that includes this one. */
+export function signatureFile({ id, response }: z.infer<typeof passkeyAnswer>, batch?: string) {
   const plain = (text: string) => encodeBase64(decodeBase64Url(text));
   const proof = {
     type: 'webauthn',
@@ -245,6 +252,7 @@ function signatureFile({ id, response }: z.infer<typeof passkeyAnswer>) {
     clientData: plain(response.clientDataJSON),
     authenticatorData: plain(response.authenticatorData),
     signature: plain(response.signature),
+    ...(batch && { batch }),
   };
   return `${JSON.stringify(proof, null, 2)}\n`;
 }
@@ -360,13 +368,16 @@ async function locate(services: Services, { userId, componentId, environment }: 
   const place = component.environments.find(({ name }) => name === environment);
   if (!place) throw new Problem('notFound');
   if (component.target !== 'server') throw new Problem('notSupported');
-  const repository = `${component.repository.split('/')[0]}/${REPOSITORY}`;
-  const token = await repositoryToken(services, userId, repository, { contents: 'write' });
-  const registry = await readRegistry(token, repository);
-  if (!registry?.text) throw new Problem('repositoryNotReady', { reason: 'registry' });
-  if (!registry.isPrivate) throw new Problem('repositoryNotReady', { reason: 'public' });
+  const repository = configurationRepository(component.repository);
+  const [{ token, registry }, vault] = await Promise.all([
+    openRepository(services, userId, repository),
+    findVault(services, userId),
+  ]);
   const target = findTarget(registry.text, component, environment);
   if (!target) throw new Problem('repositoryNotReady', { reason: 'environment' });
+  if (vault && isSame(vault.repository, repository) && !isTrusted(vault, target.recipients)) {
+    throw new Problem('repositoryNotReady', { reason: 'keys' });
+  }
   return {
     component,
     specBranch: place.branch ?? 'HEAD',
@@ -414,7 +425,7 @@ const ofPlace = ({ userId, componentId, environment }: Place) =>
     eq(configurationDrafts.environment, environment),
   );
 
-async function readDraft({ database }: Services, place: Place): Promise<Draft> {
+export async function readDraft({ database }: Services, place: Place): Promise<Draft> {
   const [found] = await database.select().from(configurationDrafts).where(ofPlace(place));
   return found ?? { changes: {}, updatedAt: null };
 }

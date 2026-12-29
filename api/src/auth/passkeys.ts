@@ -195,9 +195,10 @@ export async function verifyPasskeySignature(
   services: Services,
   userId: string,
   answer: PasskeyAnswer,
-  challenge: string,
+  text: string,
 ) {
-  await verifyPasskey(services, answer, userId, challenge);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  await verifyPasskey(services, answer, userId, encodeBase64Url(new Uint8Array(digest)));
 }
 
 const checkPasskey = (

@@ -48,6 +48,8 @@ export const sessionStages = [
   'changePassword',
   'active',
 ] as const;
+export const hideouts = ['manager', 'paper', 'usb', 'other'] as const;
+export type Hideout = (typeof hideouts)[number];
 export const codePurposes = ['access', 'secondFactor', 'recovery'] as const;
 export const mailProviders = ['resend', 'smtp'] as const;
 export const mailKinds = ['alert', 'code', 'invitation', 'password', 'test'] as const;
@@ -183,6 +185,8 @@ export const passkeys = sqliteTable(
     transports: text('transports', { mode: 'json' }).$type<AuthenticatorTransport[]>().notNull(),
     createdAt: createdAt(),
     lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' }),
+    /** The key that opens the secrets, encrypted so that only this passkey can use it. */
+    viewerKey: text('viewer_key'),
   },
   (table) => [index('passkeys_user').on(table.userId)],
 );
@@ -401,6 +405,17 @@ export const configurationDrafts = sqliteTable(
     }).onDelete('cascade'),
   ],
 );
+
+/** The public half of the keys that open the secrets of a person. */
+export const vaults = sqliteTable('vaults', {
+  userId: ownerId().primaryKey(),
+  repository: text('repository').notNull(),
+  recovery: text('recovery').notNull(),
+  viewer: text('viewer'),
+  places: text('places', { mode: 'json' }).$type<Hideout[]>().notNull(),
+  createdAt: createdAt(),
+  checkedAt: integer('checked_at', { mode: 'timestamp_ms' }).notNull(),
+});
 
 export const deployments = sqliteTable(
   'deployments',
