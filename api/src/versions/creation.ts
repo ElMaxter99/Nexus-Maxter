@@ -202,6 +202,8 @@ export async function describeVersion(services: Services, userId: string, id: st
     status: version.status,
     refusal: version.refusal,
     checks: version.checks,
+    notes: version.notes,
+    changelog: version.changelog,
     merges: merges.map(({ commit: _, tree: __, ...merge }) => merge),
     checkedCommit: heads[source],
     commit: tipOf(version, target),

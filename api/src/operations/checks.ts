@@ -28,5 +28,6 @@ export const readToken = (services: Services, { userId, repository }: Component)
     actions: 'read',
     checks: 'read',
     contents: 'read',
+    pull_requests: 'read',
     statuses: 'read',
   });

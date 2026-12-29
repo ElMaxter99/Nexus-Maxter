@@ -336,6 +336,81 @@ nx-dot {
   text-align: left;
 }
 
+.version-changes {
+  gap: 14px;
+}
+
+.version-changes .identity-row {
+  justify-content: space-between;
+}
+
+.version-changes .note {
+  padding: 8px 8px 8px 14px;
+  gap: 10px;
+}
+
+.version-changes .version-notes {
+  margin: 0;
+}
+
+.version-changes .version-notes .skeleton {
+  width: 100%;
+}
+
+.version-changes .nothing-new {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.version-changes-actions {
+  margin: -4px 0 -8px -18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.checks > li > nx-changelog-entry {
+  min-width: 0;
+  flex: 1;
+}
+
+.changelog-entry summary {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 8px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.changelog-entry summary::-webkit-details-marker {
+  display: none;
+}
+
+.changelog-toggle {
+  display: inline-flex;
+  color: var(--text-muted);
+  transform: rotate(90deg);
+  transition: transform var(--slow);
+}
+
+.changelog-entry[open] .changelog-toggle {
+  transform: rotate(-90deg);
+}
+
+.changelog-entry pre {
+  margin: 4px 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .all-released {
   min-height: 88px;
   flex-direction: row;

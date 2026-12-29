@@ -475,6 +475,7 @@ describe('the rehearsal', () => {
       tag: 'passed',
       ci: 'passed',
       tagWorkflow: 'passed',
+      changelog: 'passed',
     });
     const { body: first } = await advance(started.id);
     expect(first.merges.map(({ status: one }: { status: string }) => one)).toEqual([
@@ -489,7 +490,7 @@ describe('the rehearsal', () => {
       status: 'ready',
       canDeployPre: true,
       merges: [
-        { from: 'develop', into: 'main', status: 'merged', changes: 2 },
+        { from: 'develop', into: 'main', status: 'merged', changes: 3 },
         { from: 'main', into: 'develop', status: 'current' },
         { from: 'main', into: 'staging', status: 'merged' },
       ],
@@ -544,6 +545,67 @@ describe('the rehearsal', () => {
     await rehearse();
     const { id } = await rehearse();
     expect(await services.database.select({ id: versions.id }).from(versions)).toEqual([{ id }]);
+  });
+});
+
+describe('the changelog of a version', () => {
+  const CHANGELOG = 'CHANGELOG.md';
+  const written = () =>
+    calls
+      .filter(({ method, url }) => method === 'POST' && url === `${REPO}/git/trees`)
+      .flatMap(({ body }) => JSON.parse(body).tree)
+      .find(({ path }: { path: string }) => path === CHANGELOG)?.content;
+  const entry = '## [v1.3.0] - 2026-12-23\n### Funciones\n- Pagos con Bizum (#12)';
+
+  beforeEach(async () => {
+    const released = git.heads.main ?? '';
+    const work = git.add('wip', [released]);
+    git.heads.develop = git.add('Merge pull request #12 from ana/bizum', [released, work]);
+    git.pullRequests['12'] = 'feat: pagos con Bizum';
+    others[`GET ${REPO}/commits/${git.heads.develop}/check-runs`] = checkRuns('success');
+    others[`GET ${REPO}/commits/${git.heads.develop}/status`] = { state: '', total_count: 0 };
+    await configure();
+  });
+
+  it('goes in with the title of each pull request', async () => {
+    const before = git.heads.develop;
+    const version = await rehearse();
+    expect(version).toMatchObject({
+      notes: { features: [{ title: 'Pagos con Bizum', pullRequest: 12 }], fixes: [], others: [] },
+      changelog: { path: CHANGELOG, text: entry },
+    });
+    expect(version.checks[1]).toEqual({ name: 'changelog', status: 'passed', blocking: false });
+    expect(written()).toBe(`# Changelog\n\n${entry}\n`);
+    expect(git.heads.develop).toBe(before);
+    expect((await create(version.id)).status).toBe(202);
+    const tagged = git.tags['v1.3.0']?.commit ?? '';
+    expect(git.commits[tagged]).toMatchObject({ parents: [before] });
+  });
+
+  it('is not touched when it was turned off, although the changes are told', async () => {
+    await configure({ changelog: false });
+    const version = await rehearse();
+    expect(statuses(version.checks)).not.toHaveProperty('changelog');
+    expect(version).toMatchObject({ changelog: null, notes: { features: [{}] } });
+    expect(written()).toBeUndefined();
+  });
+
+  it('has nothing to add without changes', async () => {
+    git.heads.develop = git.heads.main;
+    others[`GET ${REPO}/commits/${git.heads.main}/check-runs`] = checkRuns('success');
+    others[`GET ${REPO}/commits/${git.heads.main}/status`] = { state: '', total_count: 0 };
+    const version = await rehearse();
+    expect(statuses(version.checks).changelog).toBe('none');
+    expect(version.changelog).toBeNull();
+  });
+
+  it('stops the version while GitHub does not tell the changes', async () => {
+    others[`GET ${REPO}/contents/${CHANGELOG}`] = () => new Response(null, { status: 503 });
+    const version = await rehearse();
+    expect(statuses(version.checks).changelog).toBe('unknown');
+    expect((await create(version.id)).body.code).toBe('checksFailed');
+    delete others[`GET ${REPO}/contents/${CHANGELOG}`];
+    expect(statuses((await rehearse()).checks).changelog).toBe('passed');
   });
 });
 
@@ -658,8 +720,9 @@ describe('the creation', () => {
     const { status, body } = await create(id);
     expect(status).toBe(202);
     expect(body).toMatchObject({ status: 'created', operation: { status: 'running' } });
-    expect(git.heads).toMatchObject({ main: develop, develop });
-    expect(git.tags['v1.3.0']).toEqual({ commit: develop });
+    const tagged = git.tags['v1.3.0']?.commit ?? '';
+    expect(git.commits[tagged]?.parents).toEqual([develop]);
+    expect(git.heads).toMatchObject({ main: tagged, develop: tagged });
     expect(git.commits[git.heads.staging ?? '']?.message).toBe(
       'Alineado staging con la versión v1.3.0 [skip ci]',
     );

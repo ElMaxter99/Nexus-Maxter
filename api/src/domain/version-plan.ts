@@ -1,12 +1,12 @@
 import semver from 'semver';
 import type { ChecksState } from '../operations/github';
-import { releaseNotes, type SourceCommit } from './release-notes';
+import { type PullRequestTitles, releaseNotes, type SourceCommit } from './release-notes';
 
 export const levels = ['patch', 'minor', 'major'] as const;
 export type Level = (typeof levels)[number];
 
 export type VersionCheck = {
-  name: 'package' | 'native' | 'tag' | 'ci' | 'tagWorkflow' | 'noTagWorkflow';
+  name: 'package' | 'native' | 'tag' | 'ci' | 'tagWorkflow' | 'noTagWorkflow' | 'changelog';
   status: ChecksState;
   blocking: boolean;
   /** The stores whose project has a number of its own. */
@@ -51,9 +51,10 @@ export function planNumbers(tags: string[], written: string | null): Numbers {
 const BREAKING = /^[a-z]+(?:\([^)]*\))?!:|^BREAKING[ -]CHANGE:/im;
 
 /** What the changes ask for, by the way their commits are written. */
-export function recommendLevel(commits: SourceCommit[]): Level {
-  if (commits.some(({ message }) => BREAKING.test(message))) return 'major';
-  return releaseNotes(commits).features.length > 0 ? 'minor' : 'patch';
+export function recommendLevel(commits: SourceCommit[], titles?: PullRequestTitles): Level {
+  const written = [...commits.map(({ message }) => message), ...(titles?.values() ?? [])];
+  if (written.some((text) => BREAKING.test(text))) return 'major';
+  return releaseNotes(commits, false, titles).features.length > 0 ? 'minor' : 'patch';
 }
 
 export function isMajor(version: string, latest: string | null) {

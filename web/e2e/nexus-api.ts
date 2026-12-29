@@ -56,6 +56,10 @@ export const created = {
   unreleased: noNotes,
 };
 
+const entry = (version: string) => ({
+  path: 'CHANGELOG.md',
+  text: `## [${version}] - 2026-12-29\n### Funciones\n- Entrar con QR desde el móvil (#76)`,
+});
 export const nextVersion = {
   commit: 'a'.repeat(40),
   last: 'v1.0.0',
@@ -63,9 +67,27 @@ export const nextVersion = {
   ci: 'passed',
   migrations: 2,
   versions: [
-    { increment: 'patch', version: 'v1.0.1', free: true, compatible: true },
-    { increment: 'minor', version: 'v1.1.0', free: true, compatible: true },
-    { increment: 'major', version: 'v2.0.0', free: true, compatible: true },
+    {
+      increment: 'patch',
+      version: 'v1.0.1',
+      free: true,
+      compatible: true,
+      changelog: entry('v1.0.1'),
+    },
+    {
+      increment: 'minor',
+      version: 'v1.1.0',
+      free: true,
+      compatible: true,
+      changelog: entry('v1.1.0'),
+    },
+    {
+      increment: 'major',
+      version: 'v2.0.0',
+      free: true,
+      compatible: true,
+      changelog: entry('v2.0.0'),
+    },
   ],
 };
 

@@ -11,6 +11,7 @@ export function gitRepository(fullName: string, { files }: { files: Record<strin
   const commits: Record<string, Commit> = {};
   const heads: Heads = {};
   const tags: Record<string, { commit: string }> = {};
+  const pullRequests: Record<string, string> = {};
   const state = { conflicts: false, isProtected: false, temporary: [] as string[] };
   let count = 0;
 
@@ -36,7 +37,7 @@ export function gitRepository(fullName: string, { files }: { files: Record<strin
       call.url.split('/compare/')[1]?.split('?')[0] ?? '',
     ).split('...');
     const [one, other] = [history(resolve(from)), history(resolve(to))];
-    const ahead = [...other].filter((sha) => !one.has(sha));
+    const ahead = [...other].filter((sha) => !one.has(sha)).toReversed();
     const behind = [...one].filter((sha) => !other.has(sha));
     const status =
       ahead.length && behind.length
@@ -64,6 +65,11 @@ export function gitRepository(fullName: string, { files }: { files: Record<strin
   function graphql({ body }: Call) {
     const { query, variables } = JSON.parse(body);
     if (query.startsWith('mutation')) return { data: {}, ...move(variables.input.refUpdates) };
+    const asked = [...query.matchAll(/p(\d+): pullRequest/g)].map(([, number]) => number);
+    if (asked.length > 0) {
+      const found = asked.map((number) => [`p${number}`, { title: pullRequests[number] }]);
+      return { data: { repository: Object.fromEntries(found) } };
+    }
     const branches = [...query.matchAll(/(b\d+): ref\(qualifiedName: "refs\/heads\/([^"]+)"/g)];
     const entries = Object.entries(files).filter(([path]) => path.startsWith('.github/'));
     return {
@@ -167,5 +173,5 @@ export function gitRepository(fullName: string, { files }: { files: Record<strin
       },
     });
 
-  return { commits, heads, tags, files, state, add, replies };
+  return { commits, heads, tags, files, pullRequests, state, add, replies };
 }

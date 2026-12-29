@@ -1,6 +1,12 @@
 import { z } from 'zod';
-import type { ReleaseNotes, SourceCommit } from '../domain/release-notes';
-import { releaseNotes } from '../domain/release-notes';
+import {
+  type PullRequestTitles,
+  type ReleaseNotes,
+  releaseNotes,
+  type SourceCommit,
+  untitledPullRequests,
+} from '../domain/release-notes';
+import { request } from '../providers/github';
 import { bearer, call, read } from '../providers/request';
 
 export type ChecksState = 'passed' | 'failed' | 'running' | 'none' | 'unknown';
@@ -165,5 +171,45 @@ export async function changesBetween(
       }),
     ),
   );
-  return releaseNotes(commits, commits.length < first.total_commits);
+  const titles = await pullRequestTitles(token, repository, commits);
+  return releaseNotes(commits, commits.length < first.total_commits, titles);
+}
+
+const TITLES_PER_QUERY = 50;
+const titlesAnswer = z.object({
+  data: z
+    .object({
+      repository: z.record(z.string(), z.object({ title: z.string() }).nullable()).nullish(),
+    })
+    .nullish(),
+});
+
+/** GitHub does not always write the title in the merge, and does not say it without a token. */
+export async function pullRequestTitles(
+  token: string,
+  repository: string,
+  commits: SourceCommit[],
+): Promise<PullRequestTitles> {
+  const numbers = token ? untitledPullRequests(commits) : [];
+  const [owner, name] = repository.split('/');
+  const chunks = Array.from({ length: Math.ceil(numbers.length / TITLES_PER_QUERY) }, (_, at) =>
+    numbers.slice(at * TITLES_PER_QUERY, (at + 1) * TITLES_PER_QUERY),
+  );
+  const found = await Promise.all(
+    chunks.map(async (chunk) => {
+      const fields = chunk.map((number) => `p${number}: pullRequest(number: ${number}) { title }`);
+      const query = `query($owner: String!, $name: String!) {
+        repository(owner: $owner, name: $name) { ${fields.join('\n')} }
+      }`;
+      const { data } = await read(
+        await request(token, 'POST', '/graphql', { query, variables: { owner, name } }),
+        titlesAnswer,
+      );
+      return chunk.flatMap((number) => {
+        const title = data?.repository?.[`p${number}`]?.title;
+        return title ? [[number, title] as const] : [];
+      });
+    }),
+  );
+  return new Map(found.flat());
 }

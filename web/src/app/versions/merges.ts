@@ -38,7 +38,7 @@ export class Merges {
 function describe({ status, changes }: Merge, isNext: boolean): { dot: DotStatus; detail: string } {
   switch (status) {
     case 'merged':
-      return { dot: 'succeeded', detail: plural(changes, 'cambio', 'cambios') };
+      return { dot: 'succeeded', detail: plural(changes, 'commit', 'commits') };
     case 'current':
       return { dot: 'succeeded', detail: 'Al día' };
     case 'conflict':

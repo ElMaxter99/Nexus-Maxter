@@ -11,6 +11,7 @@ export const settings = {
   align: ['develop', 'staging'],
   manifest: 'package.json',
   workflow: 'deploy-pro.yml',
+  changelog: true,
 };
 
 export const manifest = (version: string) =>
