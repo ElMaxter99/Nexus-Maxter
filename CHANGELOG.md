@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.12.0] - 2026-12-29
+### Funciones
+- Leer y publicar la configuración de cada entorno (#111)
+
 ## [v1.11.0] - 2026-12-29
 ### Cambios
 - Fijar las acciones por commit y explicar cómo proteger master (#110)
