@@ -149,6 +149,7 @@ const RECHECK_EVERY = 15_000;
                   [framed]="true"
                   [ciUrl]="ciUrl()"
                   [preLink]="'/components/' + id() + '/deploy'"
+                  [configuration]="{ component: id(), environment: name() }"
                 />
               } @else {
                 <ul class="list checks" aria-hidden="true">
@@ -287,14 +288,16 @@ export class DeployPage {
     );
     return unknown ? 'GitHub no responde' : undefined;
   });
-  private readonly waitsForCi = computed(
+  /** What is missing is added in another page, or by somebody else meanwhile. */
+  private readonly waits = computed(
     () =>
       this.plan()?.checks.every(
-        ({ status, blocking }) => !blocking || status === 'passed' || status === 'running',
+        ({ name, status, blocking }) =>
+          !blocking || status === 'passed' || status === 'running' || name === 'configuration',
       ) && !this.plan()?.ready,
   );
   protected readonly recheckable = computed(
-    () => !this.checking() && !this.busyWith() && !this.plan()?.ready && !this.waitsForCi(),
+    () => !this.checking() && !this.busyWith() && !this.plan()?.ready && !this.waits(),
   );
   protected readonly ready = computed(
     () => !this.checking() && !this.busyWith() && Boolean(this.plan()?.ready),
@@ -312,7 +315,7 @@ export class DeployPage {
   private request = 0;
   private readonly watch = poll(
     () => this.recheck(),
-    () => (this.busyWith() || this.waitsForCi() ? RECHECK_EVERY : null),
+    () => (this.busyWith() || this.waits() ? RECHECK_EVERY : null),
   );
 
   constructor() {

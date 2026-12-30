@@ -138,7 +138,10 @@ const moods: Partial<Record<Operation['status'], Mood>> = {
                     @if (planProblem(); as text) {
                       <nx-note kind="bad">{{ text }}</nx-note>
                     } @else if (plan(); as found) {
-                      <nx-checks [checks]="found.checks">
+                      <nx-checks
+                        [checks]="found.checks"
+                        [configuration]="{ component: current.component.id, environment: current.environment }"
+                      >
                         @if (changeCount()) {
                           <li>
                             <nx-dot status="passed" />

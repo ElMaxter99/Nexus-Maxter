@@ -552,7 +552,9 @@ test('says why a version was not created', async ({ nexus, page }) => {
   await expect(page.getByRole('alert')).toHaveText('v1.3.0 no se ha creado: la CI ha fallado', {
     timeout: 15_000,
   });
-  await expect(checksOf(page)).toContainText('1 trabajo sin pasar');
+  await expect(checksOf(page)).toContainText('1 trabajo sin pasar', {
+    timeout: 15_000,
+  });
   await expect(page.getByRole('button', { name: 'Repetir Tests' })).toBeVisible();
   await nexus.expectAccessible();
   answers['POST /components/api/version/rehearsals'] = version();
