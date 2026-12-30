@@ -1,10 +1,11 @@
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { type ComponentTree, findComponent } from '../db/projects';
-import { deployments, operations } from '../db/schema';
+import { deployments, operations, versions } from '../db/schema';
 import { Problem } from '../http/problem';
 import { refreshComponent } from '../projects/refresh';
 import type { Services } from '../services';
 import { median } from './ci-runs';
+import type { EnvironmentName } from './components';
 import type { Component, Operation } from './drivers/driver';
 import { readNumbers, withNumbers } from './numbers';
 import { followOperation } from './operations';
@@ -27,16 +28,29 @@ export async function describeOngoing(
   const ongoing = await Promise.all(
     components.map(async (component) => {
       const own = current.filter(({ componentId }) => componentId === component.id);
-      const active = own.find(({ status }) => status === 'running');
-      if (active) return describe(services, component, active);
-      const outside = await findOutside(services, component);
-      if (outside) return outside;
-      const [waiting] = own;
-      return waiting && describe(services, component, waiting);
+      const active = own.filter(({ status }) => status === 'running').toSorted(byEnvironment);
+      const outside = await findOutside(services, component, active);
+      if (outside.isUnknown && active.length === 0) {
+        return [{ componentId: component.id, status: 'unknown' as const }];
+      }
+      const busy = [...active, ...outside.found].map(({ environment }) => environment);
+      const waiting = own.find(
+        ({ status, environment }) => status === 'waiting' && !busy.includes(environment),
+      );
+      const known = waiting ? [...active, waiting] : active;
+      const described = await Promise.all(known.map((one) => describe(services, component, one)));
+      return [
+        ...described.slice(0, active.length),
+        ...outside.found,
+        ...described.slice(active.length),
+      ];
     }),
   );
-  return ongoing.flatMap((one) => one ?? []);
+  return ongoing.flat();
 }
+
+const byEnvironment = (one: Operation, other: Operation) =>
+  Number(one.environment === 'pre') - Number(other.environment === 'pre');
 
 const listOpen = ({ database }: Services, userId: string, components: ComponentTree[]) =>
   database
@@ -63,13 +77,33 @@ async function describe(services: Services, component: Component, operation: Ope
     environment,
     kind,
     status: needsPerson(operation) ? ('waiting' as const) : status,
-    version,
+    queued: isQueued(component, operation),
+    version: version ?? (await alignedVersion(services, operation)),
     commit,
     number: numbered?.number ?? null,
     stages: stages.map((stage) => ({ id: stage.id, status: stage.status })),
     startedAt: operation.createdAt,
     usual: status === 'running' ? await usualDuration(services, operation) : null,
   };
+}
+
+/** GitHub has it, but nothing has started because it waits for its turn. */
+const isQueued = ({ target }: Component, { status, stages }: Operation) =>
+  status === 'running' &&
+  (target === 'server' || target === 'mobile') &&
+  stages.every((stage) => stage.status === 'waiting');
+
+/** What reaches PRE with a version is a commit of its own, without a tag. */
+async function alignedVersion(
+  { database }: Services,
+  { userId, environment, method, targetId }: Operation,
+) {
+  if (environment !== 'pre' || method !== 'tag' || !targetId) return null;
+  const [found] = await database
+    .select({ tag: versions.tag })
+    .from(versions)
+    .where(and(eq(versions.userId, userId), eq(versions.id, targetId)));
+  return found?.tag ?? null;
 }
 
 /** How many seconds the last ones like it took. */
@@ -99,12 +133,30 @@ async function usualDuration(
 }
 
 /** Whatever was launched outside Nexus is only known by asking its provider again. */
-async function findOutside(services: Services, known: ComponentTree) {
-  if (!runningEnvironment(known)) return undefined;
+async function findOutside(services: Services, known: ComponentTree, own: Operation[]) {
+  const outsideOf = ({ environments }: ComponentTree) =>
+    environments.filter(
+      ({ name, lastStatus }) =>
+        lastStatus === 'running' && !own.some(({ environment }) => environment === name),
+    );
+  if (outsideOf(known).length === 0) return { found: [], isUnknown: false };
   const component = isFresh(services, known) ? known : await lookAgain(services, known);
-  const environment = runningEnvironment(component);
-  if (!environment) return undefined;
-  if (environment.checkFailure) return { componentId: component.id, status: 'unknown' as const };
+  const running = outsideOf(component);
+  const answered = running.filter(({ checkFailure }) => !checkFailure);
+  const found = await Promise.all(
+    answered.map(({ name }) => describeOutside(services, component, name)),
+  );
+  return {
+    found: found.flatMap((one) => one ?? []),
+    isUnknown: answered.length < running.length,
+  };
+}
+
+async function describeOutside(
+  services: Services,
+  component: ComponentTree,
+  environment: EnvironmentName,
+) {
   const [deployment] = await services.database
     .select()
     .from(deployments)
@@ -112,7 +164,7 @@ async function findOutside(services: Services, known: ComponentTree) {
       and(
         eq(deployments.userId, component.userId),
         eq(deployments.componentId, component.id),
-        eq(deployments.environment, environment.name),
+        eq(deployments.environment, environment),
         eq(deployments.status, 'running'),
       ),
     )
@@ -120,13 +172,14 @@ async function findOutside(services: Services, known: ComponentTree) {
     .limit(1);
   if (!deployment) return undefined;
   const { version, commit, createdAt } = deployment;
-  const { next } = await readNumbers(services, component, environment.name);
+  const { next } = await readNumbers(services, component, environment);
   return {
     componentId: component.id,
     id: null,
-    environment: environment.name,
+    environment,
     kind: 'deploy' as const,
     status: 'running' as const,
+    queued: false,
     version,
     commit,
     number: next,
@@ -135,9 +188,6 @@ async function findOutside(services: Services, known: ComponentTree) {
     usual: null,
   };
 }
-
-const runningEnvironment = ({ environments }: ComponentTree) =>
-  environments.find(({ lastStatus }) => lastStatus === 'running');
 
 const isFresh = ({ now }: Services, { environments }: ComponentTree) =>
   environments.some(

@@ -850,7 +850,10 @@ describe('what is under way', () => {
       startedAt,
       usual: 90,
     });
-    expect(await underWay('components/api')).toEqual([ongoing]);
+    expect(await underWay('components/api')).toMatchObject([
+      ongoing,
+      { environment: 'pro', status: 'waiting', commit: NEW },
+    ]);
 
     replies[`GET ${REPO}/actions/runs/77`] = run();
     wait(3_000);
@@ -870,6 +873,30 @@ describe('what is under way', () => {
     });
     expect(await underWay()).toMatchObject([
       { id: waiting.operationId, status: 'waiting', version: 'v1.30.0', usual: null },
+    ]);
+  });
+
+  it('includes what was launched outside Nexus in the other environment', async () => {
+    await addComponent('server');
+    replies[`GET ${REPO}/actions/runs/77`] = run({ status: 'in_progress', conclusion: null });
+    const { body } = await deploy('pre', { ref: NEW });
+    await services.database.insert(deployments).values({
+      userId,
+      componentId: 'api',
+      environment: 'pro',
+      externalId: '99',
+      commit: OLD,
+      title: 'Avisos',
+      status: 'running',
+      createdAt: clock.now,
+    });
+    await services.database
+      .update(environments)
+      .set({ lastStatus: 'running', attemptedAt: clock.now })
+      .where(eq(environments.name, 'pro'));
+    expect(await underWay()).toMatchObject([
+      { id: body.operationId, environment: 'pre' },
+      { id: null, environment: 'pro', commit: OLD },
     ]);
   });
 
