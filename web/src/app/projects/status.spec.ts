@@ -82,6 +82,31 @@ describe('the status of a project', () => {
     ]);
   });
 
+  it('has a row for each environment of a component, with PRO first', () => {
+    const both = known({
+      ongoing: [
+        deployment('api', { id: 'pre', environment: 'pre', queued: true }),
+        deployment('api', { id: 'pro' }),
+      ],
+    });
+    const rows = [
+      { label: 'Ocupado', reason: 'Desplegando v2.13.0 en PRO', link: ['/operations', 'pro'] },
+      {
+        label: 'Ocupado',
+        dot: 'queued',
+        reason: 'v2.13.0 en cola para PRE',
+        detail: 'Hace 2 min',
+        percent: null,
+        link: ['/operations', 'pre'],
+      },
+    ];
+    expect(describeStatus([api], both)).toMatchObject(rows.map((row) => ({ ...row, names: '' })));
+    expect(describeStatus([api, web], both)).toMatchObject([
+      ...rows.map((row) => ({ ...row, names: 'API' })),
+      { names: 'Web', label: 'Libre' },
+    ]);
+  });
+
   it('joins the components that share a CI', () => {
     const shared = known({ ci: [ci('api'), ci('tareas')] });
     expect(describeStatus([api, tasks], shared)).toMatchObject([

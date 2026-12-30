@@ -445,7 +445,7 @@ export class OperationPage {
           });
           return;
         }
-        if (operation.method === 'tag') {
+        if (operation.method === 'tag' && operation.environment === 'pro') {
           const { component, targetId } = operation;
           void this.router.navigate(['/components', component.id, 'versions', targetId], {
             replaceUrl: true,

@@ -23,6 +23,8 @@ export type Deploying = {
   environment: EnvironmentName;
   kind: 'deploy' | 'rollback';
   status: 'running' | 'waiting';
+  /** GitHub has it, but it waits for its turn. */
+  queued?: boolean;
   version: string | null;
   commit: string | null;
   number: number | null;
@@ -76,18 +78,19 @@ const labels = {
 } as const;
 const usesCi: Target[] = ['server', 'mobile', 'npm'];
 
-/** One row for each component that is not free, and the free ones together at the end. */
+/** One row for each deployment or component that is not free, and the free ones together at the end. */
 export function describeStatus(components: Tracked[], known: Known): StatusRow[] {
   const rows = new Map<string, Row>();
   for (const component of components) {
-    const row = describeComponent(component, known);
-    const same = rows.get(row.key);
-    if (same) same.members.push(component.name);
-    else rows.set(row.key, row);
+    for (const row of describeComponent(component, known)) {
+      const same = rows.get(row.key);
+      if (same) same.members.push(component.name);
+      else rows.set(row.key, row);
+    }
   }
   const isWhole = rows.size === 1;
   const isAnonymous = ({ state }: Row) =>
-    isWhole && (components.length === 1 || state === 'free' || state === 'unknown');
+    components.length === 1 || (isWhole && (state === 'free' || state === 'unknown'));
   return [...rows.values()]
     .toSorted((one, other) => one.rank - other.rank)
     .map((row) => ({ row, names: isAnonymous(row) ? [] : row.members }))
@@ -108,21 +111,32 @@ export function describeStatus(components: Tracked[], known: Known): StatusRow[]
 export const waitsForCi = (ci: RequiredCi[] | null | undefined) =>
   !!ci?.some(({ status }) => status !== 'passed' && status !== 'unknown');
 
-function describeComponent(component: Tracked, { ongoing, ci, usual, now }: Known): Row {
+function describeComponent(component: Tracked, known: Known): Row[] {
   const { id, name, target } = component;
-  const deployment = ongoing?.find(({ componentId }) => componentId === id);
-  if (deployment && deployment.status !== 'unknown') {
+  const deployments = (known.ongoing ?? []).filter(
+    (one): one is Deploying => one.componentId === id && one.status !== 'unknown',
+  );
+  if (deployments.length === 0) return [describeAtRest(component, known)];
+  return deployments.toSorted(proFirst).map((deployment) => {
     const isWaiting = deployment.status === 'waiting';
     const describe = isWaiting ? describeApproval : describeDeployment;
     return {
-      ...describe(deployment, target, now),
+      ...describe(deployment, target, known.now),
       rank: isWaiting ? ranks.approval : ranks.deploying,
-      key: id,
+      key: `${id} ${deployment.environment}`,
       members: [name],
     };
-  }
+  });
+}
+
+const proFirst = (one: Deploying, other: Deploying) =>
+  Number(one.environment === 'pre') - Number(other.environment === 'pre');
+
+function describeAtRest(component: Tracked, { ongoing, ci, usual, now }: Known): Row {
+  const { id, name, target } = component;
+  const isLost = ongoing?.some(({ componentId }) => componentId === id);
   const own = ci?.find(({ componentId }) => componentId === id);
-  if (deployment || own?.status === 'unknown' || !ongoing || (!ci && usesCi.includes(target))) {
+  if (isLost || own?.status === 'unknown' || !ongoing || (!ci && usesCi.includes(target))) {
     return {
       ...calm,
       state: 'unknown',
@@ -178,7 +192,21 @@ function describeApproval(deployment: Deploying, target: Target, now: number): S
   };
 }
 
+function describeQueued(deployment: Deploying, target: Target, now: number): Situation {
+  const when = elapsed(deployment.startedAt, new Date(now));
+  return {
+    ...calm,
+    state: 'busy',
+    dot: 'queued',
+    reason: `${nameOf(deployment, target)} en cola para ${environmentLabel(deployment.environment)}`,
+    detail: when,
+    short: when,
+    link: linkOf(deployment, target),
+  };
+}
+
 function describeDeployment(deployment: Deploying, target: Target, now: number): Situation {
+  if (deployment.queued) return describeQueued(deployment, target, now);
   const { kind, version, commit, stages, startedAt, usual } = deployment;
   const action =
     target === 'npm' ? 'Publicando' : kind === 'rollback' ? 'Volviendo a' : 'Desplegando';

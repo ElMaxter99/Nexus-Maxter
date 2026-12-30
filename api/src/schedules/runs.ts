@@ -310,7 +310,13 @@ async function created(step: Step, version: Version) {
     const [operation] = await services.database
       .select({ id: operations.id })
       .from(operations)
-      .where(and(eq(operations.userId, run.userId), eq(operations.targetId, version.id)));
+      .where(
+        and(
+          eq(operations.userId, run.userId),
+          eq(operations.environment, 'pro'),
+          eq(operations.targetId, version.id),
+        ),
+      );
     return finish(step, { ...values, status: 'launched', operationId: operation?.id ?? null });
   }
   if (!run.deployAt) return finish(step, { ...values, status: 'created' });

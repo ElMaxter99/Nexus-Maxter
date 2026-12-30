@@ -342,6 +342,8 @@ async function settleAutoDeploy(task: Task, succeeded: boolean) {
 
 async function requestApproval({ services, component, operation }: Task) {
   if (operation.environment !== 'pre' || operation.kind !== 'deploy') return;
+  // The tag already sends that version to PRO.
+  if (operation.method === 'tag') return;
   const byWorkflow = component.target === 'server' || component.target === 'mobile';
   if (!byWorkflow) return;
   const pro = await getEnvironment(services, component.userId, component.id, 'pro').catch(

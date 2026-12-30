@@ -747,6 +747,70 @@ describe('the creation', () => {
     expect(parents).toEqual([rehearsed, git.heads.main]);
   });
 
+  it('follows PRE and PRO at once, each with its own run', async () => {
+    const { id } = await rehearse();
+    const PRE = `GET ${REPO}/actions/workflows/deploy-pre.yml/runs`;
+    const PRO = `GET ${REPO}/actions/workflows/deploy-pro.yml/runs`;
+    others[PRE] = { workflow_runs: [] };
+    others[PRO] = { workflow_runs: [] };
+    const { body } = await create(id, { deployPre: true });
+    expect(body.operation).toMatchObject({ environment: 'pro', version: 'v1.3.0' });
+
+    const pre = run({ id: 91, head_sha: git.heads.staging, head_branch: 'staging' });
+    const pro = run({ head_sha: git.heads.main });
+    const earlier = run({ id: 89, head_sha: 'other', head_branch: 'staging' });
+    const jobs = (status: string) => ({
+      jobs: [{ id: 5, name: 'Desplegar', status, conclusion: null }],
+    });
+    others[PRE] = { workflow_runs: [pre, earlier] };
+    others[PRO] = { workflow_runs: [pro] };
+    others[`GET ${REPO}/actions/runs/91`] = { ...pre, status: 'pending' };
+    others[`GET ${REPO}/actions/runs/91/jobs`] = { jobs: [] };
+    others[`GET ${REPO}/actions/runs/90`] = pro;
+    others[`GET ${REPO}/actions/runs/90/jobs`] = jobs('in_progress');
+    const activity = async () => {
+      clock.now = new Date(clock.now.getTime() + 3_000);
+      return (await ana.get('/components/api/activity')).body;
+    };
+    expect(await activity()).toMatchObject([
+      { environment: 'pro', version: 'v1.3.0', queued: false, commit: git.heads.main },
+      { environment: 'pre', version: 'v1.3.0', queued: true, commit: git.heads.staging },
+    ]);
+
+    const { body: listed } = await ana.get('/components/api/operations');
+    expect(listed.operations).toMatchObject([{ version: 'v1.3.0' }, { version: 'v1.3.0' }]);
+    const following = listed.operations.find((one: { environment: string }) => {
+      return one.environment === 'pre';
+    });
+    expect((await ana.get(`/operations/${following.id}`)).body).toMatchObject({
+      environment: 'pre',
+      version: 'v1.3.0',
+      commit: git.heads.staging,
+    });
+
+    others[`GET ${REPO}/actions/runs/91/jobs`] = jobs('in_progress');
+    expect(await activity()).toMatchObject([{ queued: false }, { queued: false }]);
+
+    await services.database
+      .update(environments)
+      .set({ requiresApproval: true })
+      .where(eq(environments.name, 'pro'));
+    others[`GET ${REPO}/actions/runs/91`] = { ...pre, status: 'completed', conclusion: 'success' };
+    expect(await activity()).toMatchObject([{ environment: 'pro', status: 'running' }]);
+    const followed = await services.database.select().from(operations);
+    expect(followed.map(({ environment, status }) => [environment, status]).toSorted()).toEqual([
+      ['pre', 'succeeded'],
+      ['pro', 'running'],
+    ]);
+  });
+
+  it('follows only PRO when PRE was not asked for', async () => {
+    const { id } = await rehearse();
+    await create(id);
+    const followed = await services.database.select().from(operations);
+    expect(followed.map(({ environment }) => environment)).toEqual(['pro']);
+  });
+
   it('changes nothing when a branch has moved since the rehearsal', async () => {
     const { id } = await rehearse();
     git.heads.develop = git.add('Otro cambio', [git.heads.develop ?? '']);

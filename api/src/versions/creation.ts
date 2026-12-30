@@ -7,7 +7,7 @@ import { operations, versions } from '../db/schema';
 import { type Refusal, tipOf } from '../domain/version-plan';
 import { Problem } from '../http/problem';
 import { getComponent } from '../operations/components';
-import type { Component, Environment } from '../operations/drivers/driver';
+import type { Component, Environment, Task } from '../operations/drivers/driver';
 import { describeOperation } from '../operations/journey';
 import { type RefUpdate, updateRefs } from '../providers/github-versions';
 import type { Services } from '../services';
@@ -56,10 +56,11 @@ export async function createVersion(
       .where(and(eq(operations.userId, userId), eq(operations.id, operation.id)));
   };
   const startedAt = services.now();
-  const preBranch = deployPre ? environments.find(({ name }) => name === 'pre')?.branch : null;
+  const pre = deployPre ? environments.find(({ name }) => name === 'pre') : undefined;
   let refusal: Refusal | null;
+  let aligned: string | null;
   try {
-    refusal = await publish(services, component, version, preBranch ?? null);
+    ({ refusal, aligned } = await publish(services, component, version, pre?.branch ?? null));
   } catch (error) {
     await forget();
     throw error;
@@ -73,6 +74,11 @@ export async function createVersion(
       finishedAt: services.now(),
     })
     .where(and(eq(versions.userId, userId), eq(versions.id, id)));
+  if (!refusal && pre?.workflow && aligned) {
+    await followAligned({ services, component, environment: pre }, version, aligned, device).catch(
+      console.error,
+    );
+  }
   if (!refusal && operation && environment) {
     await recordDeployment({ services, component, environment, operation }, device).catch(
       console.error,
@@ -125,12 +131,45 @@ async function openOperation(
   return operation;
 }
 
+/** GitHub deploys PRE by itself when its branch moves, so there is only a run to look for. */
+async function followAligned(
+  place: Omit<Task, 'operation'>,
+  version: Version,
+  commit: string,
+  device: Device | undefined,
+) {
+  const { services, environment } = place;
+  const { userId, componentId, tag } = version;
+  const [operation] = await services.database
+    .insert(operations)
+    .values({
+      userId,
+      id: crypto.randomUUID(),
+      componentId,
+      environment: 'pre',
+      kind: 'deploy',
+      method: 'tag',
+      trigger: version.trigger,
+      targetId: version.id,
+      commit,
+      title: `Versión ${tag}`,
+      replacedCommit: environment.deployedCommit,
+      replacedVersion: environment.deployedVersion,
+      stages: [],
+      status: 'running',
+      createdAt: services.now(),
+    })
+    .onConflictDoNothing()
+    .returning();
+  if (operation) await recordDeployment({ ...place, operation }, device);
+}
+
 async function publish(
   services: Services,
   component: Component,
   version: Version,
   preBranch: string | null,
-): Promise<Refusal | null> {
+): Promise<{ refusal: Refusal | null; aligned: string | null }> {
   const { repository } = component;
   const { heads, source, target, tag, merges } = version;
   const token = await versionToken(services, component);
@@ -143,17 +182,18 @@ async function publish(
     return state.tags.includes(tag) ? { reason: 'taken' } : null;
   };
   const early = reasonIn(await readState());
-  if (early) return early;
+  if (early) return { refusal: early, aligned: null };
 
   const tips = new Map(branches.map((branch) => [branch, tipOf(version, branch)]));
+  let aligned: string | null = null;
   const staging = merges.find(({ into, status }) => into === preBranch && status === 'merged');
   if (staging?.tree && staging.into !== target) {
-    const commit = await createCommit(token, repository, {
+    aligned = await createCommit(token, repository, {
       message: alignmentMessage(version, staging, true),
       tree: staging.tree,
       parents: [heads[staging.into] ?? '', tips.get(staging.from) ?? ''],
     });
-    tips.set(staging.into, commit);
+    tips.set(staging.into, aligned);
   }
   const updates = [...tips].flatMap(([branch, after]): RefUpdate[] => {
     const before = heads[branch] ?? null;
@@ -165,13 +205,13 @@ async function publish(
     if (error instanceof Problem) return false;
     throw error;
   });
-  if (accepted) return null;
+  if (accepted) return { refusal: null, aligned };
 
   // Without an answer the change may have gone through, so what counts is what GitHub has now.
   const state = await readState();
   const applied = [...tips].every(([branch, tip]) => state.heads[branch] === tip);
-  if (applied && state.tags.includes(tag)) return null;
-  return reasonIn(state) ?? { reason: 'protected' };
+  if (applied && state.tags.includes(tag)) return { refusal: null, aligned };
+  return { refusal: reasonIn(state) ?? { reason: 'protected' }, aligned: null };
 }
 
 export async function describeVersion(services: Services, userId: string, id: string) {
@@ -185,6 +225,7 @@ export async function describeVersion(services: Services, userId: string, id: st
         and(
           eq(operations.userId, userId),
           eq(operations.componentId, version.componentId),
+          eq(operations.environment, 'pro'),
           eq(operations.method, 'tag'),
           eq(operations.targetId, id),
         ),
