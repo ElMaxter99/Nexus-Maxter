@@ -30,6 +30,7 @@ import {
   type SessionVariables,
   startSession,
 } from '../http/session';
+import { purgeLinks } from '../links/links';
 import type { Services } from '../services';
 import { countAttempt, guess, limits, purgeAttempts } from './attempts';
 import { addressRange } from './client';
@@ -331,4 +332,5 @@ async function purgeExpired(services: Services) {
   await purgeAttempts(services);
   await purgeCodes(services);
   await purgeSessions(services);
+  await purgeLinks(services);
 }

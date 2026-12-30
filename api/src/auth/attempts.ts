@@ -17,6 +17,8 @@ export const limits = {
   address: { max: 100, minutes: 15 },
   passkeyFromAddress: { max: 60, minutes: 15 },
   phoneAccessFromAddress: { max: 60, minutes: 15 },
+  linkFromAddress: { max: 60, minutes: 15 },
+  linkCode: { max: 30, minutes: 15 },
   mail: { max: 5, minutes: 60 },
   mailRetry: { max: 1, minutes: 1 },
   mailFromAddress: { max: 20, minutes: 60 },

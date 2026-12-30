@@ -38,6 +38,7 @@ export type ProblemCode =
   | 'signedOut'
   | 'tooManyAttempts'
   | 'unexpected'
+  | 'serverTaken'
   | 'usernameTaken';
 
 export class ApiProblem extends Error {

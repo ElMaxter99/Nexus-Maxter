@@ -15,6 +15,7 @@ import type { Preferences } from '../alerts/preferences';
 import { repetitions, ruleBreaks } from '../domain/calendar';
 import type { ChangelogEntry } from '../domain/changelog';
 import type { Changes } from '../domain/configuration';
+import type { Approval, Machine, Report } from '../domain/links';
 import type { ReleaseNotes } from '../domain/release-notes';
 import { type Blocker, type RunReason, ruleKinds } from '../domain/rules';
 import type { Stage } from '../domain/stages';
@@ -77,6 +78,14 @@ export const activityAreas = [
 ] as const;
 export const activityStatuses = ['succeeded', 'failed'] as const;
 export const environmentNames = ['pre', 'pro'] as const;
+export const linkStatuses = [
+  'ordered',
+  'waiting',
+  'approved',
+  'working',
+  'finished',
+  'failed',
+] as const;
 export const branchComparisons = ['identical', 'ahead', 'behind', 'diverged'] as const;
 export const deploymentStatuses = ['running', 'succeeded', 'failed', 'cancelled'] as const;
 export const workflowRefs = ['ref', 'tag'] as const;
@@ -397,6 +406,52 @@ export const configurationDrafts = sqliteTable(
     environment: text('environment', { enum: environmentNames }).notNull(),
     changes: text('changes', { mode: 'json' }).$type<Changes>().notNull(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.componentId, table.environment] }),
+    foreignKey({
+      columns: [table.userId, table.componentId, table.environment],
+      foreignColumns: [environments.userId, environments.componentId, environments.name],
+    }).onDelete('cascade'),
+  ],
+);
+
+/** A server that waits for its owner, from the QR in its terminal until its app runs again. */
+export const serverLinks = sqliteTable(
+  'server_links',
+  {
+    id: text('id').primaryKey(),
+    /** What finds it: the code of the terminal, or half of the order that was copied. */
+    codeHash: text('code_hash').notNull().unique(),
+    tokenHash: text('token_hash').unique(),
+    status: text('status', { enum: linkStatuses }).notNull(),
+    machine: text('machine', { mode: 'json' }).$type<Machine>(),
+    userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    componentId: text('component_id'),
+    environment: text('environment', { enum: environmentNames }),
+    path: text('path'),
+    approval: text('approval', { mode: 'json' }).$type<Approval>(),
+    report: text('report', { mode: 'json' }).$type<Report>(),
+    application: text('application', { mode: 'json' }).$type<{ kept: string[] }>(),
+    seenAt: integer('seen_at', { mode: 'timestamp_ms' }),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [index('server_links_expiry').on(table.expiresAt)],
+);
+
+/** The last server that said it uses the configuration of an environment. */
+export const linkedServers = sqliteTable(
+  'linked_servers',
+  {
+    userId: text('user_id').notNull(),
+    componentId: text('component_id').notNull(),
+    environment: text('environment', { enum: environmentNames }).notNull(),
+    name: text('name').notNull(),
+    recipient: text('recipient').notNull(),
+    passkey: text('passkey').notNull(),
+    /** Nothing until it applies one. */
+    version: integer('version'),
+    appliedAt: integer('applied_at', { mode: 'timestamp_ms' }),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.componentId, table.environment] }),

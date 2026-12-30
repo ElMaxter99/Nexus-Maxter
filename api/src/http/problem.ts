@@ -24,6 +24,7 @@ const statuses = {
   nameTaken: 409,
   numberMismatch: 409,
   repositoryNotReady: 409,
+  serverTaken: 409,
   repositoryChanged: 409,
   notSupported: 409,
   usernameTaken: 409,

@@ -85,6 +85,7 @@ export function configurationRepository() {
           registry: at(variables.registry),
           config: at(variables.config),
           manifest: at(variables.manifest),
+          signature: at(variables.signature),
           secrets: filesIn(variables.secrets),
         },
       },

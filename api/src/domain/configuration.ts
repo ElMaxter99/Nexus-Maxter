@@ -69,6 +69,45 @@ export function findTarget(
   return targets.find(({ service }) => service === name.toLowerCase()) ?? null;
 }
 
+/** Where its configuration is or, when nobody has registered it, where it would go. */
+export function findPlace(
+  text: string,
+  component: { repository: string; name: string; project: string },
+  environment: string,
+) {
+  const found = registry.safeParse(parseYaml(text)).data;
+  if (!found) return null;
+  const known = findTarget(text, component, environment);
+  if (known) return { path: known.path, recipient: known.recipients.server ?? null };
+  const own = Object.entries(found.projects).flatMap(([project, { services }]) =>
+    Object.entries(services)
+      .filter(([, { repo }]) => repo.toLowerCase() === component.repository.toLowerCase())
+      .map(([service]) => ({ project, service })),
+  );
+  const service = toSlug(component.name);
+  const place = own.length === 1 ? own[0] : own.find((one) => one.service === service);
+  const { project, service: name } = place ?? { project: toSlug(component.project), service };
+  return { path: `${project}/${name}/${environment}`, recipient: null };
+}
+
+const toSlug = (name: string) =>
+  name
+    .normalize('NFD')
+    .replaceAll(/\p{M}/gu, '')
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, '-')
+    .replaceAll(/^-|-$/g, '') || 'app';
+
+export function writeServer(text: string, path: string, repository: string, recipient: string) {
+  const document = parseDocument(text);
+  const [project = '', service = '', environment = ''] = path.split('/');
+  const at = ['projects', project, 'services', service];
+  if (!document.hasIn([...at, 'repo'])) document.setIn([...at, 'repo'], repository);
+  document.setIn([...at, 'environments', environment, 'target'], 'server');
+  document.setIn([...at, 'environments', environment, 'recipient'], recipient);
+  return document.toString();
+}
+
 export type Location = { path: string; server?: string | undefined };
 
 /** Every environment of the registry, although its component is not in Nexus. */

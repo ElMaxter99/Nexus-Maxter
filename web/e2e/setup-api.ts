@@ -126,18 +126,21 @@ export class SetupApi {
   static async start(page: Page, changes: Record<string, Reply> = {}) {
     const api = new SetupApi();
     Object.assign(api.replies, changes);
-    await page.route(/\/api\/(projects|components|connections|setup|vault)\b/, async (route) => {
-      const request = route.request();
-      const path = new URL(request.url()).pathname.replace('/api', '');
-      const key = `${request.method()} ${path}`;
-      api.requests.push({ route: key, body: request.postDataJSON() ?? {} });
-      const reply = api.replies[key];
-      if (reply === undefined) return route.fulfill({ status: 404, json: { code: 'notFound' } });
-      if (reply === 'pending') return;
-      const { status = 200, body } =
-        typeof reply === 'function' ? (reply(request) as Answer) : { body: reply };
-      await route.fulfill(status === 204 ? { status } : { status, json: body });
-    });
+    await page.route(
+      /\/api\/(projects|components|connections|setup|vault|links)\b/,
+      async (route) => {
+        const request = route.request();
+        const path = new URL(request.url()).pathname.replace('/api', '');
+        const key = `${request.method()} ${path}`;
+        api.requests.push({ route: key, body: request.postDataJSON() ?? {} });
+        const reply = api.replies[key];
+        if (reply === undefined) return route.fulfill({ status: 404, json: { code: 'notFound' } });
+        if (reply === 'pending') return;
+        const { status = 200, body } =
+          typeof reply === 'function' ? (reply(request) as Answer) : { body: reply };
+        await route.fulfill(status === 204 ? { status } : { status, json: body });
+      },
+    );
     return api;
   }
 

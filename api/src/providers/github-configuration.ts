@@ -43,12 +43,13 @@ export async function readRegistry(token: string, repository: string): Promise<R
 
 const ENVIRONMENT = `query(
   $owner: String!, $name: String!, $registry: String!,
-  $config: String!, $manifest: String!, $secrets: String!
+  $config: String!, $manifest: String!, $signature: String!, $secrets: String!
 ) {
   repository(owner: $owner, name: $name) {
     registry: object(expression: $registry) { ...B }
     config: object(expression: $config) { ...B }
     manifest: object(expression: $manifest) { ...B }
+    signature: object(expression: $signature) { ...B }
     secrets: object(expression: $secrets) {
       ... on Tree { entries { name object { ...B } } }
     }
@@ -56,7 +57,12 @@ const ENVIRONMENT = `query(
 }
 fragment B on Blob { text }`;
 
-export type EnvironmentFiles = { files: Files; manifest: string | null; registry: string | null };
+export type EnvironmentFiles = {
+  files: Files;
+  manifest: string | null;
+  signature: string | null;
+  registry: string | null;
+};
 
 export async function readEnvironment(
   token: string,
@@ -72,12 +78,14 @@ export async function readEnvironment(
       registry: `${commit}:registry.yaml`,
       config: `${commit}:${path}/config.env`,
       manifest: `${commit}:${path}/manifest.json`,
+      signature: `${commit}:${path}/manifest.sig`,
       secrets: `${commit}:${path}/secrets`,
     },
     z.object({
       registry: blob,
       config: blob,
       manifest: blob,
+      signature: blob,
       secrets: z
         .object({ entries: z.array(z.object({ name: z.string(), object: blob })).optional() })
         .nullish(),
@@ -91,6 +99,7 @@ export async function readEnvironment(
   return {
     files,
     manifest: found?.manifest?.text ?? null,
+    signature: found?.signature?.text ?? null,
     registry: found?.registry?.text ?? null,
   };
 }

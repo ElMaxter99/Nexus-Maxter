@@ -56,6 +56,7 @@ const describe = (
   repository: 'acme/nexus-config',
   path: `radar/api/${environment}`,
   recipients: { server: recipient, personal: recipient, recovery: recipient, viewer: recipient },
+  server: null,
   published: {
     version,
     createdAt: '2026-12-20T17:20:00Z',
