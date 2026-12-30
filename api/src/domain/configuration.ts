@@ -29,26 +29,6 @@ const registry = z.object({
   ),
 });
 
-const rules = z
-  .object({
-    secret: z.boolean().default(false),
-    optional: z.boolean().default(false),
-    file: z.boolean().default(false),
-    view: z.literal('never').optional(),
-    default: z.unknown().optional(),
-  })
-  .nullable()
-  .transform((found) => ({
-    secret: found?.secret ?? false,
-    file: found?.file ?? false,
-    hidden: found?.view === 'never',
-    required: !found?.optional && found?.default === undefined,
-  }));
-const spec = z.object({
-  version: z.literal(1),
-  services: z.record(z.string(), z.object({ variables: z.record(variableName, rules) })),
-});
-
 const manifest = z.object({
   format: z.literal(1),
   path: z.string(),
@@ -60,15 +40,12 @@ const manifest = z.object({
 
 export type Recipients = z.infer<typeof registry>['recipients'] & { server?: string | undefined };
 export type Target = { path: string; service: string; recipients: Recipients };
-export type Rules = z.infer<typeof rules>;
-export type Spec = Map<string, Rules>;
 export type Manifest = z.infer<typeof manifest>;
 export type Files = Map<string, string>;
 export type Change =
   | { kind: 'value'; value: string }
   | { kind: 'secret'; value: string; hidden: boolean }
   | { kind: 'removed' };
-export type Declared = Record<string, { secret?: true; file?: true; view?: 'never' } | null>;
 export type Changes = Record<string, Change>;
 export type Contents = { values: Map<string, string>; secrets: Map<string, string> };
 
@@ -120,21 +97,6 @@ export function writeRecipients(text: string, keys: { recovery: string; viewer: 
   return document.toString();
 }
 
-export function readSpec(text: string | null, service: string): Spec | null {
-  const variables = text && spec.safeParse(parseYaml(text)).data?.services[service]?.variables;
-  return variables ? new Map(Object.entries(variables)) : null;
-}
-
-/** Adds the service to a `nexus.yaml` without touching the others. Null when it cannot be read. */
-export function declareService(text: string | null, service: string, declared: Declared) {
-  const document = parseDocument(text ?? '');
-  if (document.errors.length > 0) return null;
-  if (!document.has('version')) document.set('version', 1);
-  document.setIn(['services', service], document.createNode({ variables: declared }));
-  const written = document.toString({ nullStr: '' });
-  return readSpec(written, service) ? written : null;
-}
-
 export function readManifest(text: string | null): Manifest | null {
   try {
     return manifest.safeParse(JSON.parse(text ?? '')).data ?? null;
@@ -183,12 +145,11 @@ export function applyChanges({ values, secrets }: Contents, changes: Changes): C
 
 export function hiddenSecrets(
   { secrets }: Contents,
-  known: { spec: Spec | null; manifest: Manifest | null; changes: Changes },
+  known: { manifest: Manifest | null; changes: Changes },
 ) {
   return [...secrets.keys()]
     .filter((name) => {
       const change = known.changes[name];
-      if (known.spec?.get(name)?.hidden) return true;
       return change?.kind === 'secret' ? change.hidden : known.manifest?.hidden.includes(name);
     })
     .sort();
@@ -217,10 +178,10 @@ export function changesBetween(current: Contents, wanted: Contents, hidden: stri
   return changes;
 }
 
-export const missingVariables = (spec: Spec | null, { values, secrets }: Contents) =>
-  [...(spec ?? [])]
-    .filter(([name, { required }]) => required && !values.has(name) && !secrets.has(name))
-    .map(([name]) => name)
+/** What another environment has and this one does not. */
+export const missingVariables = (reference: Contents | null, { values, secrets }: Contents) =>
+  [...(reference?.values.keys() ?? []), ...(reference?.secrets.keys() ?? [])]
+    .filter((name) => !values.has(name) && !secrets.has(name))
     .sort();
 
 export async function digest(content: string) {

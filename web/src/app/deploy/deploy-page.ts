@@ -288,12 +288,10 @@ export class DeployPage {
     );
     return unknown ? 'GitHub no responde' : undefined;
   });
-  /** What is missing is added in another page, or by somebody else meanwhile. */
   private readonly waits = computed(
     () =>
       this.plan()?.checks.every(
-        ({ name, status, blocking }) =>
-          !blocking || status === 'passed' || status === 'running' || name === 'configuration',
+        ({ status, blocking }) => !blocking || status === 'passed' || status === 'running',
       ) && !this.plan()?.ready,
   );
   protected readonly recheckable = computed(

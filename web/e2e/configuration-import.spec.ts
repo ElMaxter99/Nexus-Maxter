@@ -5,8 +5,7 @@ import { failure, SetupApi } from './setup-api';
 
 const home = '/components/c1/configuration';
 const saving = `PUT ${home}/pre/changes`;
-const proposing = `POST ${home}/pre/specification`;
-const empty = { ...pre, published: null, declared: false, variables: [] };
+const empty = { ...pre, published: null, variables: [] };
 const none = () => ({ status: 204 });
 
 const file = `API_PORT=3303
@@ -45,7 +44,6 @@ test('imports a file and undoes it', async ({ nexus, page }) => {
     ...configured,
     [`GET ${home}/pre`]: empty,
     [saving]: none,
-    [proposing]: { number: 24, url: 'https://github.com/acme/radar-api/pull/24' },
     [`POST ${home}/pre/discard`]: none,
   });
   await page.goto(home);
@@ -85,7 +83,7 @@ test('imports a file and undoes it', async ({ nexus, page }) => {
   await look(page, '22-revisar');
 
   await page.getByRole('button', { name: 'Guardar 9' }).click();
-  await expect(page.getByText('9 guardadas y nexus.yaml en la PR 24')).toBeVisible();
+  await expect(page.getByText('9 guardadas')).toBeVisible();
   await look(page, '23-guardadas');
   const [sent] = api.sent(saving) as { changes: Record<string, object> }[];
   expect(sent?.changes['SUPPORT_NAME']).toEqual({
@@ -95,9 +93,6 @@ test('imports a file and undoes it', async ({ nexus, page }) => {
   expect(sent?.changes['ENCRYPTION_KEY']).toMatchObject({ kind: 'secret', hidden: true });
   expect(sent?.changes['JWT_PRIVATE_KEY']).toMatchObject({ kind: 'secret', hidden: false });
   expect(JSON.stringify(sent)).not.toMatch(/ejemplo|línea/);
-  const [proposed] = api.sent(proposing) as { variables: Record<string, object> }[];
-  expect(proposed?.variables['JWT_PRIVATE_KEY']).toMatchObject({ secret: true, file: true });
-  expect(JSON.stringify(proposed)).not.toMatch(/ejemplo|3303/);
 
   await page.getByRole('button', { name: 'Deshacer' }).click();
   await expect.poll(() => api.sent(`POST ${home}/pre/discard`).length).toBe(1);
@@ -133,7 +128,6 @@ test('pastes only what changes and keeps it when it cannot be saved', async ({ n
   await page.getByLabel('Pegar').fill('API_PORT=3303\nLOG_LEVEL=info\nORS_API_KEY=ejemplo');
   await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByText('Igual', { exact: true }).filter({ visible: true })).toHaveCount(1);
-  await expect(page.getByRole('switch', { name: 'Crear nexus.yaml' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Guardar 2' }).click();
   await expect(page.getByRole('alert').filter({ visible: true })).toBeVisible();
   await nexus.expectAccessible();

@@ -38,38 +38,11 @@ Son 30 caracteres que abren todos los secretos si se pierden las passkeys. Nexus
 
 Al crearlo, Nexus escribe su clave pública en `registry.yaml`.
 
-## Decir qué necesita la aplicación
+## La lista de variables
 
-El `nexus.yaml` del repositorio de la aplicación declara sus variables, sin valores. El servicio se llama igual que en `registry.yaml`. Con él, Nexus avisa de las que faltan y no deja guardar en claro un secreto.
+Vive solo en `nexus-config`: no hay que declarar nada en el repositorio de la aplicación. Añadir, cambiar o quitar una variable se hace en Nexus.
 
-```yaml
-version: 1
-services:
-  api:
-    variables:
-      LOG_LEVEL:
-        default: info
-      DATABASE_URL:
-        secret: true
-      ENCRYPTION_KEY:
-        secret: true
-        view: never
-      JWT_PRIVATE_KEY:
-        secret: true
-        file: true
-      SENTRY_DSN:
-        secret: true
-        optional: true
-```
-
-| Campo | Efecto |
-| --- | --- |
-| `secret` | Se guarda cifrada |
-| `view: never` | Nadie puede verla desde Nexus, ni con la passkey |
-| `file` | Su valor es un archivo entero, como un certificado |
-| `optional` o `default` | No cuenta como que falta |
-
-No hay que escribirlo a mano: al importar un `.env`, *Crear nexus.yaml* lo propone en una PR.
+Cuando PRO ya tiene una versión publicada, Nexus marca como *Falta* las variables que tiene PRE y PRO no. Lo recuerda al desplegar en PRO, sin impedirlo. No sabe si el código necesita una variable que no está en ninguno de los dos.
 
 ## Importar un `.env`
 
@@ -85,7 +58,7 @@ En *Versiones* está el historial. *Recuperar* prepara sus valores como cambios 
 
 ## Ver y exportar
 
-Ver un secreto pide la passkey cada vez, y se tapa a los 30 segundos. *Exportar* descarga un `.env` **sin cifrar** con la configuración y, si quieres, los secretos: bórralo en cuanto no haga falta. Los marcados con `view: never` no se ven ni se exportan.
+Ver un secreto pide la passkey cada vez, y se tapa a los 30 segundos. *Exportar* descarga un `.env` **sin cifrar** con la configuración y, si quieres, los secretos: bórralo en cuanto no haga falta. Los guardados sin *Ver después en Nexus* no se ven ni se exportan.
 
 Cada passkey se activa una vez, en *Ajustes → Seguridad → Passkeys → Ver secretos*. No todas pueden abrir secretos: depende del navegador y del dispositivo. Si la tuya no puede, usa otra o el código de recuperación.
 

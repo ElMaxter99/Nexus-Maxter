@@ -15,7 +15,8 @@ export type Variable = {
   kind: VariableKind | 'none';
   value?: string;
   hidden?: boolean;
-  rules?: { secret: boolean; file: boolean; hidden: boolean; required: boolean };
+  /** What it is in PRE, when PRO does not have it. */
+  expected?: VariableKind;
   change: 'added' | 'changed' | 'removed' | null;
   previous?: string | null;
 };
@@ -25,7 +26,6 @@ export type Configuration = {
   recipients: Recipients;
   published: { version: number; createdAt: string; fingerprint: string } | null;
   unsigned: boolean;
-  declared: boolean;
   files: Record<string, string>;
   variables: Variable[];
   missing: string[];
@@ -47,8 +47,8 @@ export const changeLabels = { added: 'Nueva', changed: 'Cambiada', removed: 'Bor
 export const configurationPath = (componentId: string, environment: EnvironmentName) =>
   `/components/${componentId}/configuration/${environment}`;
 
-export const isSecret = ({ kind, rules }: Variable) =>
-  kind === 'secret' || (kind === 'none' && !!rules?.secret);
+export const isSecret = ({ kind, expected }: Variable) =>
+  kind === 'secret' || (kind === 'none' && expected === 'secret');
 
 /** The hidden ones cannot be opened from Nexus. */
 export const canBeSeen = ({ kind, hidden }: Variable) => kind === 'secret' && !hidden;

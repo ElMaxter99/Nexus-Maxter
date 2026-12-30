@@ -1,5 +1,5 @@
 import type { EnvironmentName } from '../projects/project-details';
-import { type Configuration, isSet, type VariableKind } from './configuration';
+import { type Configuration, isSecret, isSet, type VariableKind } from './configuration';
 
 const HARMLESS =
   /^(true|false|\d{1,9}|[a-z]{2}(-[A-Z]{2})?|debug|info|warn|error|development|production|staging|test)$/;
@@ -15,7 +15,7 @@ export type Candidate = {
   name: string;
   value: string;
   kind: VariableKind;
-  /** Its kind is already declared, or it can only be a secret. */
+  /** With several lines it can only be a secret. */
   fixed: boolean;
   hidden: boolean;
   state: ImportState;
@@ -43,22 +43,21 @@ export function planImport(
   const known = new Map(configuration.variables.map((variable) => [variable.name, variable]));
   return [...values].map(([name, value]) => {
     const present = known.get(name);
-    const rules = present?.rules;
     const isMultiline = /[\r\n]/.test(value);
     const kind = kindOf();
     const candidate = {
       name,
       value,
       kind,
-      fixed: !!rules || isMultiline,
-      hidden: rules?.hidden || present?.hidden || hidesByDefault(name, environment),
+      fixed: isMultiline,
+      hidden: present?.hidden || hidesByDefault(name, environment),
     };
     return { ...candidate, state: stateOf() };
 
     function kindOf(): VariableKind {
-      if (rules) return rules.secret ? 'secret' : 'value';
       if (isMultiline) return 'secret';
-      const proposed = present && isSet(present) ? present.kind === 'secret' : undefined;
+      const isKnown = !!present && (isSet(present) || !!present.expected);
+      const proposed = isKnown ? isSecret(present) : undefined;
       return chosen[name] ?? ((proposed ?? looksSecret(name, value)) ? 'secret' : 'value');
     }
 
@@ -72,25 +71,22 @@ export function planImport(
   });
 }
 
-/** What the application reads from a file: declared as such, or a key that the `.env` points to. */
+/** The keys that the application reads from a file, because the `.env` points to them. */
 export function planFiles(
   values: Map<string, string>,
-  { variables, declared }: Configuration,
+  { variables }: Configuration,
 ): FileCandidate[] {
   const known = new Map(variables.map((variable) => [variable.name, variable]));
-  const names = declared
-    ? variables.filter(({ rules }) => rules?.file).map(({ name }) => name)
-    : [...values]
-        .filter(([name, value]) => pointsToFile(name, value))
-        .map(([name]) => name.slice(0, -'_PATH'.length));
-  return names
+  return [...values]
+    .filter(([name, value]) => pointsToFile(name, value))
+    .map(([name]) => name.slice(0, -'_PATH'.length))
     .filter((name) => !values.get(name))
     .map((name) => {
       const present = known.get(name);
       return {
         name,
         isKnown: !!present && isSet(present),
-        hidden: !!(present?.rules?.hidden || present?.hidden),
+        hidden: !!present?.hidden,
       };
     });
 }
