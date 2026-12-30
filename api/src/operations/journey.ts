@@ -1,6 +1,7 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { operations } from '../db/schema';
 import type { Services } from '../services';
+import { withVersions } from './aligned';
 import { getComponent } from './components';
 import type { Operation } from './drivers/driver';
 import { withNumbers } from './numbers';
@@ -23,10 +24,12 @@ export async function describeOperation(services: Services, userId: string, id: 
   const needsApproval =
     operation.kind === 'deploy' &&
     operation.environment === 'pre' &&
+    operation.method !== 'tag' &&
     (target === 'server' || target === 'mobile') &&
     Boolean(production?.requiresApproval) &&
     isPending;
-  const [numbered = operation] = await withNumbers(services, component, [operation]);
+  const named = await withVersions(services, [operation]);
+  const [numbered = operation] = await withNumbers(services, component, named);
   return {
     ...visible(numbered),
     staleReason,

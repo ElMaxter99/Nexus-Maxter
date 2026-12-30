@@ -17,6 +17,7 @@ import {
   type SessionVariables,
 } from '../http/session';
 import type { Services } from '../services';
+import { withVersions } from './aligned';
 import { findPause, resumeAutoDeploy } from './auto-deploy';
 import { listCandidates } from './candidates';
 import { type EnvironmentName, getComponent } from './components';
@@ -129,7 +130,9 @@ export function deploymentRoutes(services: Services) {
       findPause({ services, component }),
     ]);
     return context.json({
-      operations: (await withNumbers(services, component, found)).map(visible),
+      operations: (await withNumbers(services, component, await withVersions(services, found))).map(
+        visible,
+      ),
       autoDeployPaused: Boolean(pause),
     });
   });

@@ -1,9 +1,10 @@
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { type ComponentTree, findComponent } from '../db/projects';
-import { deployments, operations, versions } from '../db/schema';
+import { deployments, operations } from '../db/schema';
 import { Problem } from '../http/problem';
 import { refreshComponent } from '../projects/refresh';
 import type { Services } from '../services';
+import { withVersions } from './aligned';
 import { median } from './ci-runs';
 import type { EnvironmentName } from './components';
 import type { Component, Operation } from './drivers/driver';
@@ -69,8 +70,9 @@ const listOpen = ({ database }: Services, userId: string, components: ComponentT
     .orderBy(desc(operations.createdAt));
 
 async function describe(services: Services, component: Component, operation: Operation) {
+  const [named = operation] = await withVersions(services, [operation]);
   const [numbered] = await withNumbers(services, component, [operation]);
-  const { id, componentId, environment, kind, status, version, commit, stages } = operation;
+  const { id, componentId, environment, kind, status, version, commit, stages } = named;
   return {
     componentId,
     id,
@@ -78,7 +80,7 @@ async function describe(services: Services, component: Component, operation: Ope
     kind,
     status: needsPerson(operation) ? ('waiting' as const) : status,
     queued: isQueued(component, operation),
-    version: version ?? (await alignedVersion(services, operation)),
+    version,
     commit,
     number: numbered?.number ?? null,
     stages: stages.map((stage) => ({ id: stage.id, status: stage.status })),
@@ -92,19 +94,6 @@ const isQueued = ({ target }: Component, { status, stages }: Operation) =>
   status === 'running' &&
   (target === 'server' || target === 'mobile') &&
   stages.every((stage) => stage.status === 'waiting');
-
-/** What reaches PRE with a version is a commit of its own, without a tag. */
-async function alignedVersion(
-  { database }: Services,
-  { userId, environment, method, targetId }: Operation,
-) {
-  if (environment !== 'pre' || method !== 'tag' || !targetId) return null;
-  const [found] = await database
-    .select({ tag: versions.tag })
-    .from(versions)
-    .where(and(eq(versions.userId, userId), eq(versions.id, targetId)));
-  return found?.tag ?? null;
-}
 
 /** How many seconds the last ones like it took. */
 async function usualDuration(

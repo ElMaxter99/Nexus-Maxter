@@ -777,6 +777,17 @@ describe('the creation', () => {
       { environment: 'pre', version: 'v1.3.0', queued: true, commit: git.heads.staging },
     ]);
 
+    const { body: listed } = await ana.get('/components/api/operations');
+    expect(listed.operations).toMatchObject([{ version: 'v1.3.0' }, { version: 'v1.3.0' }]);
+    const following = listed.operations.find((one: { environment: string }) => {
+      return one.environment === 'pre';
+    });
+    expect((await ana.get(`/operations/${following.id}`)).body).toMatchObject({
+      environment: 'pre',
+      version: 'v1.3.0',
+      commit: git.heads.staging,
+    });
+
     others[`GET ${REPO}/actions/runs/91/jobs`] = jobs('in_progress');
     expect(await activity()).toMatchObject([{ queued: false }, { queued: false }]);
 

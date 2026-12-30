@@ -140,6 +140,33 @@ test('says what each component of a project is doing', async ({ nexus, page, isM
   await nexus.expectAccessible();
 });
 
+test('shows PRE and PRO at once', async ({ nexus, page }) => {
+  const pre = deployment('api', { id: 'pre', environment: 'pre', stages: [], queued: true });
+  const answers = await answer(nexus, [api, web], {
+    '/projects/shop/activity': [deployment('api', { id: 'pro' }), pre],
+    '/components/api/activity': [deployment('api', { id: 'pro' }), pre],
+  });
+  await page.goto('/projects/shop');
+  const rows = page.getByRole('region', { name: 'Estado de Tienda' }).getByRole('listitem');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText('API · Ocupado · Desplegando v1.3.0 en PRO');
+  await expect(rows.nth(1)).toContainText('API · Ocupado · v1.3.0 en cola para PRE');
+  await expect(rows.nth(1).getByRole('progressbar')).toHaveCount(0);
+  await expect(rows.nth(1).getByRole('link')).toHaveAttribute('href', '/operations/pre');
+  await nexus.expectAccessible();
+
+  answers['/projects/shop/activity'] = [deployment('api', { id: 'pre', environment: 'pre' })];
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('API · Ocupado · Desplegando v1.3.0 en PRE');
+
+  await page.goto('/components/api');
+  const own = page.getByRole('region', { name: 'Estado de API' }).getByRole('listitem');
+  await expect(own).toHaveCount(2);
+  await expect(own.first()).toContainText('Ocupado · Desplegando v1.3.0 en PRO');
+  await expect(own.first().getByText('API')).toHaveCount(0);
+  await nexus.expectAccessible();
+});
+
 test('keeps the bar short when a lot is going on', async ({ nexus, page }) => {
   const names = ['Pagos', 'Tareas', 'Avisos', 'GasolinaRadar-administracion', 'Informes'];
   const others = names.map((name) => component(name.toLowerCase(), name));
