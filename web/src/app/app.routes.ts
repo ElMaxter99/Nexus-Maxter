@@ -531,6 +531,11 @@ export const routes: Routes = [
                 loadComponent: () => import('./bot/message-page').then((file) => file.MessagePage),
               },
               {
+                path: 'phrases/:kind',
+                title: 'Muletillas',
+                loadComponent: () => import('./bot/phrases-page').then((file) => file.PhrasesPage),
+              },
+              {
                 path: 'replies/new',
                 title: 'Añadir respuesta',
                 loadComponent: () => import('./bot/reply-page').then((file) => file.ReplyPage),

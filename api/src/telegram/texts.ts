@@ -45,7 +45,7 @@ export const defaultReplies: Reply[] = [
   },
 ];
 
-const mentionsOnly = (fields: readonly string[]) => (text: string) =>
+export const mentionsOnly = (fields: readonly string[]) => (text: string) =>
   [...text.matchAll(/\{([^{}]*)\}/g)].every(([, name = '']) => fields.includes(name));
 
 const text = z.string().trim().max(MAX_TEXT);

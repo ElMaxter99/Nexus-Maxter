@@ -6,7 +6,7 @@ import { Badge } from '../ui/badge';
 import { Icon } from '../ui/icon';
 import { LoadError } from '../ui/load-error';
 import { createLoader } from '../ui/loader';
-import { BOT_API, backToBot, type Messages, type TextName, textNames } from './bot';
+import { BOT_API, backToBot, type Messages, phraseKinds, type TextName, textNames } from './bot';
 
 type Row = { path: string[]; name: string; command?: boolean; text: string; enabled: boolean };
 
@@ -60,7 +60,7 @@ const groups: { name: string; texts: TextName[] }[] = [
         } @else if (messages.failure()) {
           <nx-load-error (retry)="messages.load()" />
         } @else {
-          @for (group of [1, 2, 3]; track group) {
+          @for (group of [1, 2, 3, 4]; track group) {
             <span class="skeleton block" aria-busy="true"></span>
           }
         }
@@ -73,7 +73,7 @@ export class MessagesPage {
   protected readonly back = backToBot;
   protected readonly messages = createLoader(() => this.api.get<Messages>(`${BOT_API}/messages`));
   protected readonly rows = computed(() => {
-    const { texts = [], replies = [] } = this.messages.value() ?? {};
+    const { texts = [], replies = [], phrases = [] } = this.messages.value() ?? {};
     const own = replies.map(
       ({ command, text }): Row => ({
         path: ['../replies', command],
@@ -83,7 +83,18 @@ export class MessagesPage {
         enabled: true,
       }),
     );
-    return groups.map((group) => ({
+    const closing = {
+      name: 'Muletillas en los avisos',
+      rows: phrases.map(
+        ({ kind, phrases }): Row => ({
+          path: ['../phrases', kind],
+          name: phraseKinds[kind],
+          text: summaryOf(phrases ?? []),
+          enabled: true,
+        }),
+      ),
+    };
+    const answers = groups.map((group) => ({
       name: group.name,
       rows: [
         ...(group.name === 'Respuestas' ? own : []),
@@ -99,5 +110,11 @@ export class MessagesPage {
           ),
       ],
     }));
+    return [closing, ...answers];
   });
+}
+
+function summaryOf([first, ...others]: string[]) {
+  if (!first) return 'Sin muletilla';
+  return others.length ? `«${first}» y ${others.length} más` : `«${first}»`;
 }

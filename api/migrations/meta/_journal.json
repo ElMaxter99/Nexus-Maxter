@@ -225,6 +225,13 @@
       "when": 1798581867098,
       "tag": "0031_secret_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1798619567345,
+      "tag": "0032_telegram_phrases",
+      "breakpoints": true
     }
   ]
 }

@@ -5,6 +5,7 @@ import { requireIntegration } from '../integrations/settings';
 import { setCommands } from '../providers/telegram';
 import type { Services } from '../services';
 import { defaultLimits, type Limits } from './limits';
+import type { PhraseKind } from './phrases';
 import { defaultReplies, type Reply, type StoredText, type TextName, texts } from './texts';
 
 const ID = 'bot';
@@ -19,6 +20,8 @@ export async function readSettings({ database }: Services) {
     texts: stored?.texts ?? {},
     replies: stored?.replies ?? defaultReplies,
     limits: stored?.limits ?? defaultLimits,
+    phrases: stored?.phrases ?? {},
+    photoChosen: stored?.photoChosen ?? false,
   };
 }
 
@@ -36,6 +39,13 @@ export async function saveText(services: Services, name: TextName, stored: Store
   const { texts } = await readSettings(services);
   await store(services, { texts: { ...texts, [name]: stored } });
 }
+
+export async function savePhrases(services: Services, kind: PhraseKind, chosen: string[]) {
+  const { phrases } = await readSettings(services);
+  await store(services, { phrases: { ...phrases, [kind]: chosen } });
+}
+
+export const savePhotoChosen = (services: Services) => store(services, { photoChosen: true });
 
 export const saveLimits = (services: Services, limits: Limits) => store(services, { limits });
 

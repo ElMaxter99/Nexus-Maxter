@@ -15,6 +15,7 @@ import { BotPhoto } from './bot-photo';
 type Summary = {
   username: string;
   name: string | null;
+  photo: boolean | null;
   accounts: number;
   people: number;
   messagesToday: number;
@@ -22,6 +23,7 @@ type Summary = {
   blocked: number;
   texts: number;
   replies: number;
+  phrases: number;
   messagesPerMinute: number | null;
 };
 
@@ -39,7 +41,11 @@ type Section = { path: string; icon: IconName; name: string; detail: string };
           }
           <div class="card">
             <div class="identity-row">
-              <nx-bot-photo [small]="true" />
+              <nx-bot-photo
+                [name]="current.name ?? current.username"
+                [stored]="current.photo"
+                [small]="true"
+              />
               <span class="lines">
                 <span class="label-main">{{ current.name ?? current.username }}</span>
                 <span class="label-sub mono">&#64;{{ current.username }}</span>
@@ -110,14 +116,24 @@ export class BotPage {
   protected readonly sections = computed((): Section[] => {
     const bot = this.bot.value();
     if (!bot) return [];
-    const { people, texts, replies, messagesPerMinute } = bot;
+    const { photo, people, texts, replies, phrases, messagesPerMinute } = bot;
+    const messages = [
+      plural(texts, 'texto', 'textos'),
+      plural(replies, 'respuesta', 'respuestas'),
+      ...(phrases ? [plural(phrases, 'muletilla', 'muletillas')] : []),
+    ];
     return [
-      { path: 'profile', icon: 'user', name: 'Perfil', detail: 'Nombre, foto y descripción' },
+      {
+        path: 'profile',
+        icon: 'user',
+        name: 'Perfil',
+        detail: photo === false ? 'Sin foto' : 'Nombre, foto y descripción',
+      },
       {
         path: 'messages',
         icon: 'chat',
         name: 'Mensajes',
-        detail: `${texts} textos y ${plural(replies, 'respuesta', 'respuestas')}`,
+        detail: new Intl.ListFormat('es').format(messages),
       },
       {
         path: 'people',

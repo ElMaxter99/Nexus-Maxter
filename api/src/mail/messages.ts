@@ -73,7 +73,7 @@ export type Preview = Pick<Content, 'title' | 'label' | 'rows' | 'log'> & {
 
 const FONT = "'Instrument Sans',system-ui,-apple-system,'Segoe UI',sans-serif";
 const MONOSPACE = "'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace";
-const labelNames: Record<Label, string> = { pre: 'PRE', pro: 'PRO', npm: 'npm' };
+export const labelNames: Record<Label, string> = { pre: 'PRE', pro: 'PRO', npm: 'npm' };
 const labelColors: Record<Label, string> = {
   pre: 'border-color:#2A2420;background:#FFFFFF;color:#2A2420',
   pro: 'border-color:#2A2420;background:#2A2420;color:#FAF7F4',
