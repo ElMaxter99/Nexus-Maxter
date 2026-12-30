@@ -1,5 +1,12 @@
 # Changelog
 
+## [v1.13.2] - 2026-12-30
+### Funciones
+- No desplegar si falta una variable (#115)
+
+### Arreglos
+- Ajustar los nombres largos en la barra de estado (#118)
+
 ## [v1.13.1] - 2026-12-30
 ### Cambios
 - Actualizar las imágenes del README (#117)
