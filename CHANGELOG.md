@@ -1,5 +1,11 @@
 # Changelog
 
+## [v1.14.0] - 2026-12-30
+### Funciones
+- Enseñar la foto real del bot y cerrar los avisos con muletillas (#120)
+- Mezclar una rama en PRE desde Nexus (#121)
+- Enseñar PRE y PRO a la vez (#119)
+
 ## [v1.13.2] - 2026-12-30
 ### Funciones
 - No desplegar si falta una variable (#115)
