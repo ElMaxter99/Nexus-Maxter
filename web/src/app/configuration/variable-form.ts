@@ -63,7 +63,7 @@ const LONGEST = 32_000;
             label="Tipo"
             [options]="kinds"
             [(value)]="kind"
-            [disabled]="attempt.busy() || !!rules()"
+            [disabled]="attempt.busy()"
           />
         }
         <div class="titled">
@@ -92,7 +92,7 @@ const LONGEST = 32_000;
             <nx-toggle
               label="Ver después en Nexus"
               [checked]="visible()"
-              [disabled]="attempt.busy() || !!rules()?.hidden"
+              [disabled]="attempt.busy()"
               (checkedChange)="wanted.set($event)"
             />
           </div>
@@ -153,16 +153,15 @@ export class VariableForm {
   private readonly finalName = computed(
     () => this.variable()?.name ?? this.typedName().trim().toUpperCase(),
   );
-  protected readonly rules = computed(() => this.find(this.finalName())?.rules);
   protected readonly kind = linkedSignal<VariableKind>(() => {
     const variable = this.variable();
     if (variable && isSet(variable)) return isSecret(variable) ? 'secret' : 'value';
-    return this.rules()?.secret ? 'secret' : 'value';
+    return this.find(this.finalName())?.expected ?? 'value';
   });
   protected readonly value = linkedSignal(() => this.variable()?.value ?? '');
   protected readonly wanted = signal(true);
   protected readonly visible = computed(() =>
-    this.isChange() ? !this.variable()?.hidden : this.wanted() && !this.rules()?.hidden,
+    this.isChange() ? !this.variable()?.hidden : this.wanted(),
   );
   protected readonly title = computed(() => {
     if (!this.isChange()) return 'Añadir variable';

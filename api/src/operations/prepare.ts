@@ -240,11 +240,11 @@ async function runChecks(
   const [found, missing] = await Promise.all([
     Promise.all(checks),
     target === 'server' && kind === 'deploy'
-      ? missingToDeploy(services, placeOf(component, environment), candidate.commit)
+      ? missingToDeploy(services, placeOf(component, environment))
       : [],
   ]);
   if (missing.length === 0) return found;
-  return [...found, { name: 'configuration', status: 'failed', blocking: true, missing }];
+  return [...found, { name: 'configuration', status: 'failed', blocking: false, missing }];
 }
 
 const placeOf = ({ userId, id }: Component, { name }: Environment) => ({

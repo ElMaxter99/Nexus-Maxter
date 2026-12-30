@@ -17,7 +17,6 @@ import { Note } from '../ui/note';
 import { Progress } from '../ui/progress';
 import { Segments } from '../ui/segments';
 import { SubmitButton } from '../ui/submit-button';
-import { Toggle } from '../ui/toggle';
 import {
   type Change,
   type Configuration,
@@ -28,7 +27,6 @@ import {
 import {
   type Candidate,
   type FileCandidate,
-  hidesByDefault,
   type ImportState,
   looksSecret,
   planFiles,
@@ -63,7 +61,6 @@ type ChosenFile = { fileName: string; content: string };
     RouterLink,
     Segments,
     SubmitButton,
-    Toggle,
   ],
   template: `
     <nx-page heading="Revisar .env" [back]="back()">
@@ -224,11 +221,6 @@ type ChosenFile = { fileName: string; content: string };
           </ul>
         </section>
       }
-      @if (!configuration().declared) {
-        <div class="card toggle-card">
-          <nx-toggle label="Crear nexus.yaml" [(checked)]="declares" [disabled]="attempt.busy()" />
-        </div>
-      }
       <div class="actions wide-only">
         <button
           nxNeedsConnection
@@ -317,7 +309,6 @@ export class ImportReview {
   protected readonly revealed = signal<ReadonlySet<string>>(new Set());
   /** A secret on its way to be kept as plain configuration. */
   protected readonly exposing = signal<string | undefined>(undefined);
-  protected readonly declares = signal(true);
   protected readonly encrypted = signal<number | undefined>(undefined);
   private readonly chosen = signal<Partial<Record<string, VariableKind>>>({});
   private readonly files = signal<Partial<Record<string, ChosenFile>>>({});
@@ -401,8 +392,7 @@ export class ImportReview {
     }, 'GitHub');
     this.encrypted.set(undefined);
     if (!done || !saved) return;
-    const text = `${plural(saved.length, 'guardada', 'guardadas')}${await this.declare()}`;
-    await this.leave(text, saved);
+    await this.leave(plural(saved.length, 'guardada', 'guardadas'), saved);
   }
 
   private async encryptAll() {
@@ -428,29 +418,6 @@ export class ImportReview {
       this.encrypted.update((count = 0) => count + 1);
     }
     return changes;
-  }
-
-  /** The values are already safe, so failing here only leaves the file to be written by hand. */
-  private async declare() {
-    if (this.configuration().declared || !this.declares()) return '';
-    const path = `${configurationPath(this.componentId(), this.environment())}/specification`;
-    const variables = Object.fromEntries([
-      ...this.candidates().map(({ name, value, kind }) => [
-        name,
-        {
-          secret: kind === 'secret',
-          file: /[\r\n]/.test(value),
-          hidden: kind === 'secret' && hidesByDefault(name, 'pre'),
-        },
-      ]),
-      ...this.fileRows().map(({ name, hidden }) => [name, { secret: true, file: true, hidden }]),
-    ]);
-    try {
-      const { number } = await this.api.post<{ number: number }>(path, { variables });
-      return ` y nexus.yaml en la PR ${number}`;
-    } catch {
-      return ', pero sin nexus.yaml';
-    }
   }
 
   private async leave(text: string, names: string[]) {

@@ -18,7 +18,7 @@ import { runScheduledWork } from '../src/scheduled-work';
 import { deploymentGateway } from '../src/schedules/gateway';
 import { encodeBase64 } from '../src/security/encoding';
 import type { Services } from '../src/services';
-import { configurationRepository, spec } from './configuration-repository';
+import { configurationRepository, registry } from './configuration-repository';
 import {
   addUser,
   Browser,
@@ -259,83 +259,61 @@ beforeEach(async () => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-/** Published for PRE with a value for LOG_LEVEL alone. */
-function publishConfiguration(spec: string) {
+/** PRE has two variables. PRO, the ones given. */
+function publishConfiguration(pro: string | null) {
   const { replies: found, commits, head } = configurationRepository();
-  const manifest = { format: 1, path: 'demo/api/pre', version: 1, files: {}, hidden: [] };
+  const manifest = (name: string) =>
+    JSON.stringify({
+      format: 1,
+      path: `demo/api/${name}`,
+      version: 1,
+      files: {},
+      createdAt: '2026-12-23T20:00:00.000Z',
+    });
   commits.push({
     sha: '1'.repeat(40),
     author: 'ana',
     files: {
       ...head().files,
-      'demo/api/pre/config.env': 'LOG_LEVEL=debug\n',
-      'demo/api/pre/manifest.json': JSON.stringify({
-        ...manifest,
-        createdAt: '2026-12-23T20:00:00.000Z',
+      'registry.yaml': `${registry()}          pro: { target: server, recipient: age1pro }\n`,
+      'demo/api/pre/config.env': 'LOG_LEVEL=debug\nAPI_PORT=3303\n',
+      'demo/api/pre/manifest.json': manifest('pre'),
+      ...(pro && {
+        'demo/api/pro/config.env': pro,
+        'demo/api/pro/manifest.json': manifest('pro'),
       }),
     },
   });
   const graphql = found['POST https://api.github.com/graphql'] as (call: object) => unknown;
   replies['POST https://api.github.com/graphql'] = (call: Call) =>
     graphql({ ...call, body: JSON.stringify(call.body) });
-  replies[`GET ${REPO}/contents/nexus.yaml`] = ({ url }: Call) =>
-    url.endsWith(`?ref=${NEW}`) ? new Response(spec) : failure(404);
 }
 
 describe('the variables of a version', () => {
-  const plan = async () =>
-    (await browser.post('/components/api/deployments/plan', { environment: 'pre', ref: NEW })).body;
-  const configurationCheck = (checks: { name: string }[]) =>
-    checks.find(({ name }) => name === 'configuration');
+  const configurationCheck = async (environment: 'pre' | 'pro') => {
+    const path = '/components/api/deployments/plan';
+    const { checks } = (await browser.post(path, { environment, ref: NEW })).body;
+    return checks.find(({ name }: { name: string }) => name === 'configuration');
+  };
 
   beforeEach(() => addComponent('server'));
 
-  it('stop it when one is missing', async () => {
-    publishConfiguration(spec);
-    const { ready, checks } = await plan();
-    expect(ready).toBe(false);
-    expect(configurationCheck(checks)).toEqual({
+  it('warn when PRO lacks one that PRE has', async () => {
+    publishConfiguration('LOG_LEVEL=info\n');
+    expect(await configurationCheck('pro')).toEqual({
       name: 'configuration',
       status: 'failed',
-      blocking: true,
-      missing: ['ENCRYPTION_KEY', 'ORS_API_KEY'],
+      blocking: false,
+      missing: ['API_PORT'],
     });
-    expect((await deploy('pre', { ref: NEW })).body).toEqual({ code: 'checksFailed' });
+    expect(await configurationCheck('pre')).toBeUndefined();
   });
 
-  it('let it through when they are all there', async () => {
-    publishConfiguration('version: 1\nservices: { api: { variables: { LOG_LEVEL: } } }\n');
-    const { ready, checks } = await plan();
-    expect(ready).toBe(true);
-    expect(configurationCheck(checks)).toBeUndefined();
-  });
-
-  it('are not asked for until the first configuration is published', async () => {
-    publishConfiguration(spec);
-    const { replies: untouched } = configurationRepository();
-    const graphql = untouched['POST https://api.github.com/graphql'] as (call: object) => unknown;
-    replies['POST https://api.github.com/graphql'] = (call: Call) =>
-      graphql({ ...call, body: JSON.stringify(call.body) });
-    expect((await plan()).ready).toBe(true);
-  });
-
-  it('stop a scheduled deployment too', async () => {
-    publishConfiguration(spec);
-    const outcome = await deploymentGateway.start(
-      services,
-      {
-        userId,
-        componentId: 'api',
-        environment: 'pre',
-        ref: NEW,
-        expectedCommit: NEW,
-        requiresApproval: false,
-        idempotencyKey: 'schedule:1:100',
-      },
-      async () => ({ kind: 'allowed' }),
-    );
-    expect(outcome).toEqual({ kind: 'blocked', blockers: ['notSupported'] });
-    expect(await services.database.select().from(operations)).toHaveLength(0);
+  it('say nothing when they are all there or PRO is not published', async () => {
+    publishConfiguration('LOG_LEVEL=info\nAPI_PORT=3303\n');
+    expect(await configurationCheck('pro')).toBeUndefined();
+    publishConfiguration(null);
+    expect(await configurationCheck('pro')).toBeUndefined();
   });
 });
 

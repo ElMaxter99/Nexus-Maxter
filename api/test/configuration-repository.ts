@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { type Call, failure, type Reply } from './network';
+import type { Call, Reply } from './network';
 
 const CONFIG_REPO = 'https://api.github.com/repos/demo/nexus-config';
 export const age = (text: string) =>
@@ -16,17 +16,6 @@ projects:
         environments:
           pre: { target: server, recipient: ${server} }
 `;
-export const spec = `
-version: 1
-services:
-  api:
-    variables:
-      LOG_LEVEL:
-      CORS_ORIGINS: { optional: true }
-      ORS_API_KEY: { secret: true }
-      ENCRYPTION_KEY: { secret: true, view: never }
-      API_PORT: { default: 3303 }
-`;
 
 type Commit = { sha: string; author: string; files: Record<string, string> };
 
@@ -35,7 +24,7 @@ export function configurationRepository() {
   const commits: Commit[] = [
     { sha: '0'.repeat(40), author: 'Maxter', files: { 'registry.yaml': registry() } },
   ];
-  const state = { isPrivate: true, spec: spec as string | null, stale: false };
+  const state = { isPrivate: true, stale: false };
   const head = () => commits.at(-1) as Commit;
   const at = (expression: string) => {
     const [sha = '', path = ''] = expression.split(/:(.*)/s);
@@ -108,8 +97,6 @@ export function configurationRepository() {
     'POST https://api.github.com/graphql': graphql,
     'POST https://api.github.com/app/installations/1/access_tokens': { token: 'ghs_demo' },
     [`GET ${CONFIG_REPO}`]: { node_id: 'R_2' },
-    'GET https://api.github.com/repos/demo/api/contents/nexus.yaml': () =>
-      state.spec ? new Response(state.spec) : failure(404),
     [`POST ${CONFIG_REPO}/git/trees`]: ({ body }: Call) => {
       const files = { ...head().files };
       for (const { path, content, sha } of JSON.parse(body).tree) {

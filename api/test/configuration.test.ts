@@ -4,7 +4,7 @@ import { configurationDrafts, passkeys } from '../src/db/schema';
 import { encodeBase64Url } from '../src/security/encoding';
 import type { Services } from '../src/services';
 import { age, configurationRepository, registry } from './configuration-repository';
-import { answerCalls, type Call, failure } from './network';
+import { answerCalls, type Call } from './network';
 import { SoftwarePasskey } from './software-passkey';
 import { type Browser, createTestServices, signIn } from './support';
 import { seedVersionedApi } from './versioned-api';
@@ -85,29 +85,49 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('configuration of a component', () => {
-  it('says what is declared and what is missing', async () => {
-    const found = await describePre();
-    expect(found).toMatchObject({
+  it('starts empty', async () => {
+    expect(await describePre()).toMatchObject({
       repository: 'demo/nexus-config',
       path: TREE,
       recipients: { server: 'age1server', recovery: 'age1recovery', viewer: 'age1viewer' },
       published: null,
       unsigned: false,
-      declared: true,
-      missing: ['ENCRYPTION_KEY', 'LOG_LEVEL', 'ORS_API_KEY'],
+      variables: [],
+      missing: [],
     });
-    expect(found.variables[0]).toMatchObject({ name: 'API_PORT', kind: 'none', change: null });
+  });
+
+  it('says what PRO lacks from PRE, once PRO is published', async () => {
+    await publishFirst();
+    const { files } = repository.head();
+    files['registry.yaml'] = `${registry()}          pro: { target: server, recipient: age1pro }\n`;
+    const describePro = async () => (await ana.get('/components/api/configuration/pro')).body;
+    expect(await describePro()).toMatchObject({ variables: [], missing: [] });
+
+    files['demo/api/pro/config.env'] = 'LOG_LEVEL=info\n';
+    files['demo/api/pro/manifest.json'] = JSON.stringify({
+      format: 1,
+      path: 'demo/api/pro',
+      version: 1,
+      createdAt: '2026-12-23T20:00:00.000Z',
+      files: {},
+    });
+    const { variables, missing } = await describePro();
+    expect(missing).toEqual(['ENCRYPTION_KEY', 'ORS_API_KEY']);
+    expect(variables).toContainEqual(
+      expect.objectContaining({ name: 'ORS_API_KEY', kind: 'none', expected: 'secret' }),
+    );
+    expect((await describePre()).missing).toEqual([]);
   });
 
   it('keeps the changes apart until they are published', async () => {
     expect((await save({ LOG_LEVEL: value('debug'), ORS_API_KEY: secret('uno') })).status).toBe(
       204,
     );
-    const { variables, missing } = await describePre();
+    const { variables } = await describePre();
     expect(variables).toContainEqual(
       expect.objectContaining({ name: 'LOG_LEVEL', value: 'debug', change: 'added' }),
     );
-    expect(missing).toEqual(['ENCRYPTION_KEY']);
     expect(repository.commits).toHaveLength(1);
 
     await ana.post(`${PRE}/discard`, { names: ['LOG_LEVEL'] });
@@ -196,75 +216,6 @@ describe('configuration of a component', () => {
     });
   });
 
-  it('proposes the file that declares what the application needs', async () => {
-    const rules = { secret: false, file: false, hidden: false };
-    const variables = {
-      ORS_API_KEY: { ...rules, secret: true },
-      LOG_LEVEL: rules,
-      ENCRYPTION_KEY: { ...rules, secret: true, hidden: true },
-    };
-    const propose = () => ana.post(`${PRE}/specification`, { variables });
-    const API = 'https://api.github.com/repos/demo/api';
-    const written: { tree?: { path: string; content: string }[] } = {};
-    let opened: unknown;
-    answerCalls(
-      calls,
-      new Proxy(repository.replies, {
-        get(target, key: string) {
-          if (key.startsWith(`GET ${API}/git/ref/heads/nexus/`)) return () => failure(404);
-          if (key.startsWith(`GET ${API}/git/ref/`)) return { object: { sha: 'base' } };
-          if (key.startsWith(`GET ${API}/git/commits/`)) return { tree: { sha: 'tree' } };
-          if (key.startsWith(`GET ${API}/pulls`)) return [];
-          if (key === `POST ${API}/git/trees`) {
-            return ({ body }: Call) => {
-              written.tree = JSON.parse(body).tree;
-              return { sha: 'new-tree' };
-            };
-          }
-          if (key === `POST ${API}/git/commits`) return { sha: 'new' };
-          if (key === `POST ${API}/git/refs`) return { ref: 'nexus' };
-          if (key === `POST ${API}/pulls`) {
-            return ({ body }: Call) => {
-              opened = JSON.parse(body);
-              return { number: 24, html_url: 'https://github.com/demo/api/pull/24' };
-            };
-          }
-          return Reflect.get(target, key);
-        },
-      }),
-    );
-    expect(await propose()).toMatchObject({ status: 409, body: { code: 'alreadyDone' } });
-
-    repository.state.spec = '# De la web\nversion: 1\nservices:\n  web: { variables: {} }\n';
-    expect(await propose()).toMatchObject({
-      status: 200,
-      body: { number: 24, url: 'https://github.com/demo/api/pull/24' },
-    });
-    expect(written.tree?.[0]).toMatchObject({
-      path: 'nexus.yaml',
-      content: `# De la web
-version: 1
-services:
-  web: { variables: {} }
-  api:
-    variables:
-      ENCRYPTION_KEY:
-        secret: true
-        view: never
-      LOG_LEVEL:
-      ORS_API_KEY:
-        secret: true
-`,
-    });
-    expect(opened).toMatchObject({ base: expect.any(String) });
-
-    repository.state.spec = 'version: 1\nservices: [';
-    expect(await propose()).toMatchObject({
-      status: 409,
-      body: { code: 'repositoryNotReady', reason: 'specification' },
-    });
-  });
-
   it('lists the versions and restores one', async () => {
     await publishFirst();
     await save({ LOG_LEVEL: value('info'), ORS_API_KEY: secret('dos') });
@@ -288,15 +239,10 @@ services:
     expect(await restore()).toMatchObject({ status: 409, body: { code: 'notSupported' } });
   });
 
-  it('never stores in the clear what the application declares as secret', async () => {
-    expect((await save({ ORS_API_KEY: value('visible') })).status).toBe(400);
-    expect((await save({ LOG_LEVEL: secret('x') })).status).toBe(400);
+  it('refuses what is not valid', async () => {
     expect((await save({ OTHER: { ...secret('x'), value: 'visible' } })).status).toBe(400);
     expect((await save({ 'no válido': value('x') })).status).toBe(400);
     expect((await save({ LOG_LEVEL: value('dos\nlíneas') })).status).toBe(400);
-    repository.state.spec = null;
-    expect((await save({ ORS_API_KEY: value('visible') })).status).toBe(204);
-    expect(await describePre()).toMatchObject({ declared: false, missing: [] });
   });
 
   it('says why the repository is not ready', async () => {

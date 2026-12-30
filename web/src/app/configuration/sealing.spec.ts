@@ -11,7 +11,6 @@ const configurationWith = (
   recipients: { recovery: 'age1' },
   published: null,
   unsigned: false,
-  declared: true,
   files: {},
   variables,
   missing: [],

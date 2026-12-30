@@ -1,18 +1,16 @@
 import type { Configuration, Variable } from './configuration';
 import { planFiles, planImport } from './import-plan';
 
-const configurationWith = (variables: Variable[], declared = true): Configuration => ({
+const configurationWith = (variables: Variable[]): Configuration => ({
   repository: 'acme/nexus-config',
   path: 'tienda/api/pre',
   recipients: { recovery: 'age1' },
   published: null,
   unsigned: false,
-  declared,
   files: {},
   variables,
   missing: [],
 });
-const rules = { secret: false, file: false, hidden: false, required: true };
 const values = (entries: Record<string, string>) => new Map(Object.entries(entries));
 const kinds = (plan: ReturnType<typeof planImport>) =>
   Object.fromEntries(plan.map(({ name, kind }) => [name, kind]));
@@ -30,7 +28,7 @@ it('takes anything that is not clearly harmless for a secret', () => {
       SESSION_SECRET: '1',
       CERTIFICATE: 'a\nb',
     }),
-    configurationWith([], false),
+    configurationWith([]),
     'pre',
     { SUPPORT_NAME: 'value', CERTIFICATE: 'value' },
   );
@@ -48,17 +46,16 @@ it('takes anything that is not clearly harmless for a secret', () => {
   expect(plan.filter(({ fixed }) => fixed).map(({ name }) => name)).toEqual(['CERTIFICATE']);
 });
 
-it('follows what the application declares and what is already there', () => {
+it('follows what is already there and what PRE has', () => {
   const plan = planImport(
     values({ SAME: '1', OTHER: '2', KEY: 'abc', NO_KEY: '' }),
     configurationWith([
-      { name: 'SAME', kind: 'value', value: '1', change: null, rules },
-      { name: 'OTHER', kind: 'value', value: '1', change: null, rules },
-      { name: 'KEY', kind: 'secret', change: null, rules: { ...rules, secret: true } },
-      { name: 'NO_KEY', kind: 'none', change: null, rules: { ...rules, secret: true } },
+      { name: 'SAME', kind: 'value', value: '1', change: null },
+      { name: 'OTHER', kind: 'value', value: '1', change: null },
+      { name: 'KEY', kind: 'secret', change: null },
+      { name: 'NO_KEY', kind: 'none', change: null, expected: 'secret' },
     ]),
     'pre',
-    { KEY: 'value' },
   );
   expect(plan.map(({ name, kind, state }) => [name, kind, state])).toEqual([
     ['SAME', 'value', 'same'],
@@ -80,11 +77,9 @@ it('never shows again the encryption key, nor the database of PRO', () => {
 
 it('asks for the files that the application needs', () => {
   const entries = values({ JWT_PRIVATE_KEY_PATH: './certs/jwt.key', CACHE_PATH: '/tmp/cache' });
-  expect(planFiles(entries, configurationWith([], false))).toEqual([
+  expect(planFiles(entries, configurationWith([]))).toEqual([
     { name: 'JWT_PRIVATE_KEY', isKnown: false, hidden: false },
   ]);
-  const declared = configurationWith([
-    { name: 'TLS', kind: 'secret', change: null, rules: { ...rules, secret: true, file: true } },
-  ]);
-  expect(planFiles(entries, declared)).toEqual([{ name: 'TLS', isKnown: true, hidden: false }]);
+  const known = configurationWith([{ name: 'JWT_PRIVATE_KEY', kind: 'secret', change: null }]);
+  expect(planFiles(entries, known)).toMatchObject([{ isKnown: true }]);
 });
