@@ -104,6 +104,24 @@ test('imports a file and undoes it', async ({ nexus, page }) => {
   await expect(page.getByRole('heading', { name: 'PRE no tiene variables' })).toBeVisible();
 });
 
+test('does not declare a file that was not chosen', async ({ nexus, page }) => {
+  await enter(nexus);
+  const api = await SetupApi.start(page, {
+    ...configured,
+    [`GET ${home}/pre`]: empty,
+    [saving]: none,
+    [proposing]: { number: 24, url: 'https://github.com/acme/radar-api/pull/24' },
+  });
+  await page.goto(`${home}/import?environment=pre`);
+  await page.getByLabel('Archivo .env').setInputFiles(upload('pre.env', file));
+  await expect(page.getByText('Sin archivo')).toBeVisible();
+  await page.getByRole('button', { name: 'Guardar 8' }).click();
+  await expect(page.getByText('8 guardadas y nexus.yaml en la PR 24')).toBeVisible();
+  const [proposed] = api.sent(proposing) as { variables: Record<string, object> }[];
+  expect(Object.keys(proposed?.variables ?? {})).toHaveLength(8);
+  expect(proposed?.variables).not.toHaveProperty('JWT_PRIVATE_KEY');
+});
+
 test('tells which lines have to be corrected', async ({ nexus, page }) => {
   await enter(nexus);
   await SetupApi.start(page, configured);

@@ -430,20 +430,27 @@ export class ImportReview {
     return changes;
   }
 
-  /** The values are already safe, so failing here only leaves the file to be written by hand. */
+  /**
+   * Only what has a value: anything else would be missing in every deployment.
+   * The values are already safe, so failing here only leaves the file to be written by hand.
+   */
   private async declare() {
     if (this.configuration().declared || !this.declares()) return '';
     const path = `${configurationPath(this.componentId(), this.environment())}/specification`;
     const variables = Object.fromEntries([
-      ...this.candidates().map(({ name, value, kind }) => [
-        name,
-        {
-          secret: kind === 'secret',
-          file: /[\r\n]/.test(value),
-          hidden: kind === 'secret' && hidesByDefault(name, 'pre'),
-        },
-      ]),
-      ...this.fileRows().map(({ name, hidden }) => [name, { secret: true, file: true, hidden }]),
+      ...this.candidates()
+        .filter(({ state }) => state !== 'empty')
+        .map(({ name, value, kind }) => [
+          name,
+          {
+            secret: kind === 'secret',
+            file: /[\r\n]/.test(value),
+            hidden: kind === 'secret' && hidesByDefault(name, 'pre'),
+          },
+        ]),
+      ...this.fileRows()
+        .filter(({ isKnown, fileName }) => isKnown || fileName)
+        .map(({ name, hidden }) => [name, { secret: true, file: true, hidden }]),
     ]);
     try {
       const { number } = await this.api.post<{ number: number }>(path, { variables });
