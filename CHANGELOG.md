@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.14.1] - 2026-12-30
+### Funciones
+- Quitar nexus.yaml y avisar en PRO de lo que tiene PRE (#124)
+
 ## [v1.14.0] - 2026-12-30
 ### Funciones
 - Enseñar la foto real del bot y cerrar los avisos con muletillas (#120)
