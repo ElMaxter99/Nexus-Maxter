@@ -6,7 +6,7 @@ import type { CheckStatus, StageStatus } from './deployment';
 type Look = { kind: 'ok' | 'bad' | 'run' | 'wait' | 'off' | 'todo'; icon?: IconName };
 
 const looks: Record<
-  CheckStatus | StageStatus | 'approval' | 'stopped' | 'queued' | 'late' | 'cut',
+  CheckStatus | StageStatus | 'approval' | 'stopped' | 'queued' | 'late' | 'cut' | 'warned',
   Look
 > = {
   passed: { kind: 'ok', icon: 'check' },
@@ -21,6 +21,7 @@ const looks: Record<
   late: { kind: 'wait', icon: 'spinner' },
   stopped: { kind: 'off', icon: 'close' },
   cut: { kind: 'off', icon: 'stop' },
+  warned: { kind: 'wait', icon: 'warning' },
   waiting: { kind: 'todo' },
 };
 

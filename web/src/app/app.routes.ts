@@ -305,6 +305,11 @@ export const routes: Routes = [
               import('./projects/component-settings').then((file) => file.ComponentSettings),
           },
           {
+            path: 'merge',
+            title: 'Mezclar rama en PRE',
+            loadComponent: () => import('./merges/merge-page').then((file) => file.MergePage),
+          },
+          {
             path: 'settings/versions',
             title: 'Versiones',
             loadComponent: () =>

@@ -197,6 +197,16 @@ Con la CI en marcha se puede dejar programada: Nexus la mira cada minuto y crea 
 
 Si las reglas del repositorio no dejan que la GitHub App mueva una rama protegida, GitHub rechaza el cambio completo.
 
+## Mezclar una rama en PRE
+
+Sirve para componentes de servidor y de móvil cuyo PRE tiene una rama.
+
+1. **Simulación.** Nexus compara las dos ramas y las mezcla en memoria como lo haría git, solo leyendo de GitHub: no crea ramas ni commits (`api/src/merges/rehearsal.ts` y `api/src/domain/merge.ts`). Mira también la CI de la rama y si PRE está desplegando, que avisan pero no impiden mezclar. Los conflictos se arreglan fuera de Nexus.
+2. **Mezcla.** Si ninguna de las dos ramas ha cambiado desde la simulación, la hace GitHub, que mezcla todo o nada. Si aun así encuentra un conflicto, no cambia nada.
+3. **Despliegue.** Si el workflow de PRE se lanza al cambiar su rama, se sigue esa ejecución. Si no, lo lanza Nexus. Con otro despliegue de PRE en marcha, el nuevo va después y no se sigue desde esa pantalla.
+
+La simulación imita a git, pero no es git. Si se le escapa un conflicto, GitHub rechaza la mezcla en el segundo paso. También puede ver uno de más con archivos binarios cambiados en las dos ramas o con textos reescritos casi enteros. No admite repositorios con tantos archivos que GitHub no los liste todos.
+
 ## Programados, reglas y avisos
 
 Una sola tarea se ejecuta cada minuto y hace todo el trabajo periódico (`api/src/scheduled-work.ts`). En Cloudflare la lanza un cron y en Node, un temporizador. En cada vuelta sigue un despliegue en marcha, lanza hasta dos programados, reintenta hasta dos avisos y comprueba una conexión y una integración, para no pasar de las 50 peticiones externas por ejecución del plan gratuito.

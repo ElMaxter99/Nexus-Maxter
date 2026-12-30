@@ -20,23 +20,37 @@ const definition = z.object({
 
 /** Whether GitHub starts this workflow when the tag is created. */
 export function startsWithTag(content: string, tag: string): boolean {
+  const trigger = pushIn(content);
+  if (!trigger) return trigger === null;
+  const chosen = isChosen(tag, trigger.tags, trigger['tags-ignore']);
+  return chosen ?? !(trigger.branches || trigger['branches-ignore']);
+}
+
+/** Whether GitHub starts this workflow when the branch moves. */
+export function startsWithBranch(content: string, branch: string): boolean {
+  const trigger = pushIn(content);
+  if (!trigger) return trigger === null;
+  const chosen = isChosen(branch, trigger.branches, trigger['branches-ignore']);
+  return chosen ?? !(trigger.tags || trigger['tags-ignore']);
+}
+
+/** Null when any push starts it, and undefined when none does. */
+function pushIn(content: string) {
   const found = definition.safeParse(readYaml(content));
-  if (!found.success) return false;
-  const { push: trigger } = found.data.on as { push?: z.infer<typeof push> };
-  if (trigger === undefined) return false;
-  if (trigger === null) return true;
-  const { tags, 'tags-ignore': ignored } = trigger;
-  if (tags) {
-    return tags.reduce(
+  return found.success ? (found.data.on as { push?: z.infer<typeof push> }).push : undefined;
+}
+
+function isChosen(name: string, chosen: string[] | undefined, ignored: string[] | undefined) {
+  if (chosen) {
+    return chosen.reduce(
       (starts, pattern) =>
         pattern.startsWith('!')
-          ? starts && !matches(pattern.slice(1), tag)
-          : starts || matches(pattern, tag),
+          ? starts && !matches(pattern.slice(1), name)
+          : starts || matches(pattern, name),
       false,
     );
   }
-  if (ignored) return !ignored.some((pattern) => matches(pattern, tag));
-  return !trigger.branches && !trigger['branches-ignore'];
+  return ignored && !ignored.some((pattern) => matches(pattern, name));
 }
 
 function matches(pattern: string, tag: string) {

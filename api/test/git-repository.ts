@@ -1,7 +1,8 @@
 import type { Call, Reply } from './network';
 import { failure } from './network';
 
-type Commit = { parents: string[]; message: string; tree: string };
+type Snapshot = Record<string, string>;
+type Commit = { parents: string[]; message: string; tree: string; files?: Snapshot | undefined };
 
 type Heads = Record<string, string> & Partial<Record<'main' | 'develop' | 'staging', string>>;
 
@@ -15,10 +16,19 @@ export function gitRepository(fullName: string, { files }: { files: Record<strin
   const state = { conflicts: false, isProtected: false, temporary: [] as string[] };
   let count = 0;
 
-  const add = (message: string, parents: string[], tree = `tree-${count}`) => {
+  const add = (message: string, parents: string[], tree = `tree-${count}`, content?: Snapshot) => {
     const sha = `c${String(count++).padStart(39, '0')}`;
-    commits[sha] = { message, parents, tree };
+    commits[sha] = { message, parents, tree, files: content };
     return sha;
+  };
+  const blobs: string[] = [];
+  const blobOf = (text: string) => {
+    if (!blobs.includes(text)) blobs.push(text);
+    return `b${blobs.indexOf(text)}`;
+  };
+  const filesOf = (sha: string): Snapshot => {
+    const { files: own, parents } = commits[sha] ?? { parents: [] };
+    return own ?? (parents[0] ? filesOf(parents[0]) : files);
   };
   const history = (sha: string): Set<string> => {
     const found = new Set<string>();
@@ -52,13 +62,19 @@ export function gitRepository(fullName: string, { files }: { files: Record<strin
       ahead_by: ahead.length,
       behind_by: behind.length,
       total_commits: ahead.length,
+      merge_base_commit: { sha: [...other].find((sha) => one.has(sha)) },
       commits: ahead.map((sha) => ({
         sha,
         html_url: `https://github.com/${fullName}/commit/${sha}`,
         commit: { message: commits[sha]?.message, committer: null, author: null },
         parents: commits[sha]?.parents.map((parent) => ({ sha: parent })),
       })),
-      files: ahead.length ? [{ filename: 'src/app.ts' }, { filename: `only-${from}` }] : [],
+      files: ahead.length
+        ? [
+            { filename: 'src/app.ts', status: 'modified' },
+            { filename: `only-${from}`, status: 'added' },
+          ]
+        : [],
     };
   }
 
@@ -68,6 +84,28 @@ export function gitRepository(fullName: string, { files }: { files: Record<strin
     const asked = [...query.matchAll(/p(\d+): pullRequest/g)].map(([, number]) => number);
     if (asked.length > 0) {
       const found = asked.map((number) => [`p${number}`, { title: pullRequests[number] }]);
+      return { data: { repository: Object.fromEntries(found) } };
+    }
+    if (query.includes('refPrefix: "refs/heads/"')) {
+      const nodes = Object.entries(heads).map(([name, sha]) => ({
+        name,
+        target: {
+          messageHeadline: commits[sha]?.message,
+          committedDate: new Date(Number(sha.slice(1)) * 60_000).toISOString(),
+        },
+      }));
+      return {
+        data: {
+          repository: { refs: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } },
+        },
+      };
+    }
+    const oids = [...query.matchAll(/(o\d+): object\(oid: "b(\d+)"/g)];
+    if (oids.length > 0) {
+      const found = oids.map(([, alias, at]) => {
+        const text = blobs[Number(at)] ?? '';
+        return [alias, { text, isBinary: text.includes('\0'), isTruncated: false }];
+      });
       return { data: { repository: Object.fromEntries(found) } };
     }
     const branches = [...query.matchAll(/(b\d+): ref\(qualifiedName: "refs\/heads\/([^"]+)"/g)];
@@ -144,9 +182,23 @@ export function gitRepository(fullName: string, { files }: { files: Record<strin
     }
     if (route === 'POST /merges') {
       if (state.conflicts) return failure(409, { message: 'Merge conflict' });
+      if (state.isProtected) return failure(403, { message: 'Protected branch rules not met' });
       const sha = add(body.commit_message, [heads[body.base] ?? '', body.head]);
       heads[body.base] = sha;
       return Response.json({ sha, commit: { tree: { sha: commits[sha]?.tree } } }, { status: 201 });
+    }
+    if (route.startsWith('GET /branches/')) {
+      const sha = heads[decodeURIComponent(path.replace('/branches/', ''))];
+      return sha ? { commit: { sha } } : failure(404);
+    }
+    const commit = path.replace('/git/trees/', '');
+    if (route.startsWith('GET /git/trees/') && commits[commit]?.files) {
+      const tree = Object.entries(filesOf(commit)).map(([name, text]) => ({
+        path: name,
+        type: 'blob',
+        sha: blobOf(text),
+      }));
+      return { tree, truncated: false };
     }
     if (route.startsWith('GET /git/trees/')) {
       return { tree: Object.keys(files).map((name) => ({ path: name, type: 'blob' })) };
