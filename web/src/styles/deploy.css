@@ -326,6 +326,71 @@ nx-dot {
   color: var(--bad);
 }
 
+.merge-route {
+  min-height: 60px;
+  padding: 8px 6px 8px 16px;
+  flex-direction: row;
+  align-items: center;
+}
+
+.merge-route strong,
+.merge-into {
+  overflow-wrap: anywhere;
+}
+
+.merge-route strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.merge-into {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.merge-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.merge-title .muted,
+.merge-steps .detail {
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+nx-branch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.branch-search {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.branch-search .skeleton {
+  width: 100%;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.branch-detail {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+}
+
 .card.tight {
   padding-block: 4px;
 }
@@ -458,6 +523,10 @@ nx-dot {
     grid-template: auto 1fr / repeat(2, minmax(0, 1fr));
     align-items: start;
     gap: 18px 20px;
+  }
+
+  .publish > .wide-only {
+    grid-column: 1;
   }
 
   .publish-checks {

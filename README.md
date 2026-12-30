@@ -27,6 +27,7 @@ Nexus es un panel personal de CI/CD. Reúne servidores propios, webs, apps móvi
 | 📦 **Proyectos** | Agrupa las piezas de cada proyecto y avisa de lo que va por detrás del repositorio |
 | 🚀 **Despliegues** | De PRE a PRO, con comprobaciones previas, aprobación y confirmación escrita |
 | 🏷️ **Versiones** | Ensaya cómo encajan las ramas y, si todo va bien, las alinea, crea el tag que despliega y escribe el changelog. Con la CI en marcha, espera a que pase |
+| 🔀 **Mezclar en PRE** | Simula la mezcla de una rama con la de PRE sin tocar el repositorio y, si no hay conflictos, la mezcla y sigue el despliegue |
 | ↩️ **Vuelta atrás** | Historial por entorno, con las novedades de cada versión y «Volver a esta versión» |
 | 🗓️ **Programados y reglas** | Despliega a su hora y solo si se cumplen tus condiciones: CI en verde, probado en PRE, nada de PRO en fin de semana |
 | 🔑 **Configuración y secretos** | Las variables de cada entorno en un servidor propio: importar un `.env`, comparar PRE con PRO, publicar versiones y volver a una anterior |

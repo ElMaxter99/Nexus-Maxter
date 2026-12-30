@@ -145,6 +145,12 @@ import { StatusWatch } from './status-watch';
                             Desplegar
                           </a>
                         }
+                        @if (environment.name === 'pre') {
+                          <a nxNeedsConnection class="button" routerLink="merge">
+                            <nx-icon name="git" [size]="18" />
+                            Mezclar rama
+                          </a>
+                        }
                         <a class="button ghost" routerLink="history">
                           <nx-icon name="retry" [size]="18" />
                           Historial

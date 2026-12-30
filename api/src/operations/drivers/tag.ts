@@ -3,8 +3,9 @@ import { repositoryToken } from '../../connections/access';
 import { versions } from '../../db/schema';
 import { Problem } from '../../http/problem';
 import { listRuns } from '../../providers/github';
+import type { Services } from '../../services';
 import { actionsDriver } from './actions';
-import type { Driver, Task } from './driver';
+import type { Driver, Operation, Task } from './driver';
 
 /** GitHub starts the workflow by itself when the tag appears or PRE's branch moves, so it has to be found. */
 export const tagDriver: Driver = {
@@ -28,15 +29,10 @@ export const tagDriver: Driver = {
 
 async function findRun({ services, component, environment, operation }: Task) {
   const { userId, repository } = component;
-  const [version] = await services.database
-    .select({ workflow: versions.workflow })
-    .from(versions)
-    .where(and(eq(versions.userId, userId), eq(versions.id, operation.targetId ?? '')));
-  if (!version) return null;
   const place =
     operation.environment === 'pre'
       ? { workflow: environment.workflow, ref: environment.branch }
-      : { workflow: version.workflow, ref: operation.version };
+      : { workflow: await workflowOfVersion(services, operation), ref: operation.version };
   if (!place.workflow) return null;
   const token = await repositoryToken(services, userId, repository, { actions: 'read' });
   const runs = await listRuns(token, repository, place.workflow);
@@ -45,4 +41,12 @@ async function findRun({ services, component, environment, operation }: Task) {
       event === 'push' && head_branch === place.ref && head_sha === operation.commit,
   );
   return started ? String(started.id) : null;
+}
+
+async function workflowOfVersion({ database }: Services, { userId, targetId }: Operation) {
+  const [version] = await database
+    .select({ workflow: versions.workflow })
+    .from(versions)
+    .where(and(eq(versions.userId, userId), eq(versions.id, targetId ?? '')));
+  return version?.workflow ?? null;
 }
