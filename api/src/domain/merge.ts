@@ -61,8 +61,8 @@ export function mergeTexts(base: string, ours: string, theirs: string): Merged {
   if (ours === theirs || base === theirs) return { text: ours, isClean: true };
   if (base === ours) return { text: theirs, isClean: true };
   const lines = splitLines(base);
-  const mine = changesIn(lines, splitLines(ours));
-  const others = changesIn(lines, splitLines(theirs));
+  const mine = settle(lines, changesIn(lines, splitLines(ours)));
+  const others = settle(lines, changesIn(lines, splitLines(theirs)));
   const written: string[] = [];
   let isClean = true;
   let [at, i, j] = [0, 0, 0];
@@ -109,6 +109,59 @@ function apply(base: string[], changes: Change[], start: number, end: number) {
     at = change.end;
   }
   return [...written, ...base.slice(at, end)];
+}
+
+const isPure = ({ start, end, lines }: Change) => start === end || lines.length === 0;
+
+const join = (one: Change, other: Change): Change => ({
+  start: one.start,
+  end: other.end,
+  lines: [...one.lines, ...other.lines],
+});
+
+/** The same change can often be told some lines above or below, and git tells it as low as it can. */
+function settle(base: string[], changes: Change[]): Change[] {
+  const settled: Change[] = [];
+  const pending = changes.toReversed();
+  for (let change = pending.pop(); change; change = pending.pop()) {
+    let previous = settled.at(-1);
+    while (isPure(change)) {
+      if (previous?.end === change.start) {
+        settled.pop();
+        change = join(previous, change);
+        previous = settled.at(-1);
+        continue;
+      }
+      const raised = slide(base, change, -1);
+      if (!raised) break;
+      change = raised;
+    }
+    while (isPure(change)) {
+      const next = pending.at(-1);
+      if (next?.start === change.end) {
+        pending.pop();
+        change = join(change, next);
+        continue;
+      }
+      const lowered = slide(base, change, 1);
+      if (!lowered) break;
+      change = lowered;
+    }
+    settled.push(change);
+  }
+  return settled;
+}
+
+function slide(base: string[], { start, end, lines }: Change, by: 1 | -1): Change | null {
+  const moved = by === 1 ? base[end] : base[start - 1];
+  if (moved === undefined) return null;
+  if (start < end) {
+    const freed = by === 1 ? base[start] : base[end - 1];
+    return moved === freed ? { start: start + by, end: end + by, lines } : null;
+  }
+  if (moved !== (by === 1 ? lines[0] : lines.at(-1))) return null;
+  const turned = by === 1 ? [...lines.slice(1), moved] : [moved, ...lines.slice(0, -1)];
+  return { start: start + by, end: end + by, lines: turned };
 }
 
 /** Beyond this many different lines, what is left counts as one single change. */

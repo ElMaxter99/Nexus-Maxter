@@ -205,7 +205,7 @@ Sirve para componentes de servidor y de móvil cuyo PRE tiene una rama.
 2. **Mezcla.** Si ninguna de las dos ramas ha cambiado desde la simulación, la hace GitHub, que mezcla todo o nada. Si aun así encuentra un conflicto, no cambia nada.
 3. **Despliegue.** Si el workflow de PRE se lanza al cambiar su rama, se sigue esa ejecución. Si no, lo lanza Nexus. Con otro despliegue de PRE en marcha, el nuevo va después y no se sigue desde esa pantalla.
 
-La simulación es más prudente que git en los casos raros: con archivos binarios cambiados en las dos ramas o reescritos casi enteros puede ver un conflicto de más. No admite repositorios con tantos archivos que GitHub no los liste todos.
+La simulación imita a git, pero no es git. Si se le escapa un conflicto, GitHub rechaza la mezcla en el segundo paso. También puede ver uno de más con archivos binarios cambiados en las dos ramas o con textos reescritos casi enteros. No admite repositorios con tantos archivos que GitHub no los liste todos.
 
 ## Programados, reglas y avisos
 

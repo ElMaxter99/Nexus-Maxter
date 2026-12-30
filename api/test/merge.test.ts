@@ -37,6 +37,14 @@ describe('merging texts', () => {
     expect(mergeTexts('', lines('one'), lines('two')).isClean).toBe(false);
   });
 
+  it('stops when both add something at the same end, whichever lines are repeated', () => {
+    const block = lines('one { x }');
+    const ours = `${block}${lines('two { x }')}`;
+    const theirs = `${block}${lines('three { y }')}`;
+    expect(mergeTexts(block, ours, theirs).isClean).toBe(false);
+    expect(mergeTexts(block, theirs, ours).isClean).toBe(false);
+  });
+
   it('tells a missing last line break from the rest', () => {
     expect(mergeTexts('a\nb', 'a\nb\n', 'a\nc').isClean).toBe(false);
   });
