@@ -20,10 +20,18 @@ export type Variable = {
   change: 'added' | 'changed' | 'removed' | null;
   previous?: string | null;
 };
+export type LinkedServer = {
+  name: string;
+  passkey: string;
+  version: number | null;
+  appliedAt: string | null;
+};
 export type Configuration = {
   repository: string;
   path: string;
   recipients: Recipients;
+  /** The one that is connected, while the repository still encrypts for it. */
+  server: LinkedServer | null;
   published: { version: number; createdAt: string; fingerprint: string } | null;
   unsigned: boolean;
   files: Record<string, string>;

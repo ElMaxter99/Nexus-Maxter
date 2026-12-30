@@ -118,6 +118,12 @@ export const routes: Routes = [
         loadComponent: () => import('./phone/approve-page').then((file) => file.ApprovePage),
       },
       {
+        path: 'link/:id',
+        title: 'Conectar servidor',
+        canActivate: [signedInFirst],
+        loadComponent: () => import('./servers/choose-page').then((file) => file.ChoosePage),
+      },
+      {
         path: 'account',
         canActivate: [inStage('active')],
         children: [
@@ -326,6 +332,16 @@ export const routes: Routes = [
             title: 'Importar .env',
             loadComponent: () =>
               import('./configuration/import-page').then((file) => file.ImportPage),
+          },
+          {
+            path: 'configuration/connect',
+            title: 'Conectar servidor',
+            loadComponent: () => import('./servers/connect-page').then((file) => file.ConnectPage),
+          },
+          {
+            path: 'configuration/:environment/server',
+            title: 'Servidor',
+            loadComponent: () => import('./servers/server-page').then((file) => file.ServerPage),
           },
           {
             path: 'configuration/recovery',

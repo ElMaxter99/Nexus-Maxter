@@ -6,6 +6,7 @@ export function displayName(username: string) {
 
 const messages: Partial<Record<string, string>> = {
   appOutdated: 'Hay que actualizar Nexus',
+  accessRequestExpired: 'Ha caducado',
   accountSuspended: 'Tu cuenta está suspendida',
   authorizationExpired: 'La conexión ha caducado',
   emailTaken: 'Ya hay un usuario con ese correo',
@@ -21,6 +22,7 @@ const messages: Partial<Record<string, string>> = {
   passkeyUnable: 'Este dispositivo no abre secretos',
   repositoryChanged: 'Ha cambiado en GitHub',
   offline: 'Sin conexión con Nexus',
+  serverTaken: 'Ya está en otro servidor',
   usernameTaken: 'Ya hay un usuario con ese nombre',
 };
 
@@ -37,7 +39,7 @@ const unreadyReasons: Partial<Record<string, string>> = {
   registry: 'Falta registry.yaml en nexus-config',
   public: 'nexus-config tiene que ser privado',
   keys: 'Las claves de nexus-config no son las tuyas',
-  environment: 'Falta este componente en registry.yaml',
+  environment: 'Falta conectar el servidor',
   recovery: 'Falta el código de recuperación',
 };
 

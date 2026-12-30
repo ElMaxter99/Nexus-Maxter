@@ -9,6 +9,7 @@ const configurationWith = (
   repository: 'acme/nexus-config',
   path: 'tienda/api/pre',
   recipients: { recovery: 'age1' },
+  server: null,
   published: null,
   unsigned: false,
   files: {},

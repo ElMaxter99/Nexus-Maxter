@@ -1,8 +1,9 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api } from '../core/api';
+import { Api, ApiProblem } from '../core/api';
 import { plural } from '../core/text';
 import type { EnvironmentName } from '../projects/project-details';
+import { connectPath } from '../servers/link';
 import { Page } from '../shell/page';
 import { Badge } from '../ui/badge';
 import { Dialog } from '../ui/dialog';
@@ -88,6 +89,12 @@ type Opening = { heading: string; use: (identity: string) => Promise<void> };
             <button action class="button" type="button" (click)="exported.set(undefined)">Hecho</button>
           </nx-note>
         }
+        @if (needsServer()) {
+          <nx-note kind="wait" icon="warning">
+            Servidor sin conectar
+            <a action nxNeedsConnection class="button primary" [routerLink]="connect()" [queryParams]="{ environment: environment() }">Conectar</a>
+          </nx-note>
+        }
         <div class="configuration-bar">
           @if (views().length > 1) {
             <nx-segments label="Entorno" [options]="views()" [value]="view()" (valueChange)="show($event)" />
@@ -95,9 +102,16 @@ type Opening = { heading: string; use: (identity: string) => Promise<void> };
           @if (configuration(); as shown) {
             @if (shown.published; as published) {
               <a class="version-link" [routerLink]="[environment(), 'versions']">
-                <nx-badge class="plain-badge" kind="off">Versión {{ published.version }}</nx-badge>
+                <nx-badge [kind]="isDeployed() ? 'ok' : 'wait'">Versión {{ published.version }} {{ isDeployed() ? 'desplegada' : 'sin desplegar' }}</nx-badge>
                 <nx-icon name="chevron" [size]="18" />
               </a>
+              @if (shown.server; as server) {
+                <a class="version-link server-link" [routerLink]="[environment(), 'server']">
+                  <nx-icon name="server" [size]="18" />
+                  {{ server.name }}
+                  <nx-icon name="chevron" [size]="18" />
+                </a>
+              }
             } @else {
               <nx-badge class="version-link" kind="off" icon="clock">Sin publicar</nx-badge>
             }
@@ -240,6 +254,17 @@ export class ConfigurationPage {
   protected readonly configuration = computed(() =>
     this.view() === 'compare' ? undefined : this.valueOf(this.environment()),
   );
+  protected readonly connect = computed(() => connectPath(this.id()));
+  protected readonly needsServer = computed(() => {
+    if (this.view() === 'compare') return false;
+    const problem = this.failure();
+    if (problem) return problem instanceof ApiProblem && problem.details.reason === 'environment';
+    return !!this.configuration() && !this.configuration()?.server;
+  });
+  protected readonly isDeployed = computed(() => {
+    const { server, published } = this.configuration() ?? {};
+    return !!published && server?.version === published.version;
+  });
   protected readonly place = computed(() => {
     const component = this.data.value()?.component;
     return component ? `${component.name} · ${component.project.name}` : '';

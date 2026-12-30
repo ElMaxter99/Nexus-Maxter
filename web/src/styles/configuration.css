@@ -363,3 +363,249 @@ nx-import-review {
     white-space: nowrap;
   }
 }
+
+.connect-steps,
+.connect-changes {
+  margin: 0;
+  list-style: none;
+}
+
+.connect-steps {
+  padding-block: 2px;
+}
+
+.connect-changes {
+  padding: 0;
+}
+
+.connect-step {
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.connect-steps > .todo strong {
+  color: var(--text-muted);
+}
+
+.step-mark {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--sunken);
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.current > * > .step-mark {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.done > * > .step-mark {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.busy > * > .step-mark {
+  background: var(--run-soft);
+  color: var(--run);
+}
+
+.failed > * > .step-mark {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+.step-body,
+nx-connect-start,
+nx-link-camera,
+nx-server-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.step-body {
+  padding: 4px 0 18px;
+  animation: appear var(--slow);
+}
+
+.small-label {
+  font-size: 14px;
+}
+
+.terminal {
+  max-height: 180px;
+  padding: 16px;
+  overflow: auto;
+  border-radius: 12px;
+  background: light-dark(#2a2420, #151211);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.connect-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.connect-actions [aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.waiting-server {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--run);
+}
+
+.server-code {
+  font-size: 20px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.passkey-name {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--sunken);
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+.connect-facts {
+  overflow-wrap: anywhere;
+}
+
+.only-server {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.only-server .connect-actions {
+  flex-direction: row;
+}
+
+.only-server .button {
+  flex: 1;
+}
+
+.connect-changes li {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.connect-changes li + li {
+  border-top: 1px solid var(--border);
+}
+
+.connect-changes .ok-text {
+  color: var(--ok);
+}
+
+.connect .field {
+  display: grid;
+  gap: 8px;
+}
+
+.link-camera {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.link-camera strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.viewfinder.read i {
+  border-color: #8ccba4;
+}
+
+@media (max-width: 767px) {
+  .link-camera {
+    padding: calc(10px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+    position: fixed;
+    z-index: 30;
+    inset: 0;
+    background: #1c1816;
+    color: #fff;
+  }
+
+  .link-camera-bar {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .link-camera .icon-button {
+    color: inherit;
+  }
+
+  .link-camera > .button {
+    width: 100%;
+  }
+}
+
+@media (min-width: 768px) {
+  .connect {
+    max-width: 720px;
+  }
+
+  .step-body {
+    padding-left: 44px;
+  }
+
+  .connect-apply {
+    align-self: flex-start;
+  }
+
+  .connect-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .only-server .button {
+    flex: none;
+  }
+
+  .link-camera .viewfinder {
+    width: 300px;
+    height: 300px;
+    background: #1c1816;
+    border-radius: 20px;
+  }
+
+  .link-camera .viewfinder video {
+    width: calc(100% - 24px);
+    height: calc(100% - 24px);
+    border-radius: 12px;
+  }
+
+  .server-code {
+    max-width: 260px;
+  }
+}

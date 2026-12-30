@@ -31,6 +31,7 @@ export const icons = {
   globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
   key: 'M8 10a4 4 0 100 8 4 4 0 000-8zM11 11.5L20 4M16 7.5l2.5 2.5',
   laptop: 'M5 5h14v10H5zM3 19h18',
+  light: 'M13 3L5 14h6l-1 7 8-11h-6z',
   lock: 'M6 11h12v9H6zM9 11V8a3 3 0 016 0v3',
   mail: 'M3 6h18v12H3zM3 7l9 7 9-7',
   more: 'M5 12h.01M12 12h.01M19 12h.01',

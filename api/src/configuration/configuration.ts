@@ -25,6 +25,7 @@ import {
 } from '../domain/configuration';
 import { Problem } from '../http/problem';
 import { passkeyAnswer } from '../http/request';
+import { findServer } from '../links/servers';
 import { readEnvironment, readHistory } from '../providers/github-configuration';
 import { commitFiles } from '../providers/github-setup';
 import { updateRefs } from '../providers/github-versions';
@@ -102,6 +103,7 @@ export async function describeConfiguration(services: Services, place: Place) {
     repository: state.repository,
     path: target.path,
     recipients: target.recipients,
+    server: await findServer(services, place, target.recipients.server),
     published: manifest && {
       version: manifest.version,
       createdAt: manifest.createdAt,
@@ -295,14 +297,22 @@ const sameRecipients = (one: Target['recipients'], other: Target['recipients']) 
   );
 
 /** The repository of the owner that keeps the configuration, and where the component is in it. */
-async function locate(services: Services, { userId, componentId, environment }: Place) {
+export async function openComponent(
+  services: Services,
+  { userId, componentId, environment }: Place,
+) {
   const component = await getComponentTree(services.database, userId, componentId);
   const place = component.environments.find(({ name }) => name === environment);
   if (!place) throw new Problem('notFound');
   if (component.target !== 'server') throw new Problem('notSupported');
   const repository = configurationRepository(component.repository);
-  const [{ token, registry }, vault] = await Promise.all([
-    openRepository(services, userId, repository),
+  return { component, repository, ...(await openRepository(services, userId, repository)) };
+}
+
+async function locate(services: Services, place: Place) {
+  const { userId, environment } = place;
+  const [{ component, repository, token, registry }, vault] = await Promise.all([
+    openComponent(services, place),
     findVault(services, userId),
   ]);
   const target = findTarget(registry.text, component, environment);

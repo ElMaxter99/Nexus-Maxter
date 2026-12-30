@@ -11,6 +11,7 @@ import { vaultRoutes } from './configuration/vault-routes';
 import { connectionRoutes } from './connections/routes';
 import { isNewer, VERSION } from './domain/nexus-versions';
 import { Problem } from './http/problem';
+import { linkRoutes } from './links/routes';
 import { mergeRoutes } from './merges/routes';
 import { deploymentRoutes, operationRoutes } from './operations/routes';
 import { componentRoutes, libraryRoutes, projectRoutes } from './projects/routes';
@@ -95,6 +96,7 @@ export function createApp(services: Services) {
   app.route('/api/components', componentVersionRoutes(services));
   app.route('/api/components', mergeRoutes(services));
   app.route('/api/components', configurationRoutes(services));
+  app.route('/api/links', linkRoutes(services));
   app.route('/api/vault', vaultRoutes(services));
   app.route('/api/versions', versionRoutes(services));
   app.route('/api/operations', operationRoutes(services));
