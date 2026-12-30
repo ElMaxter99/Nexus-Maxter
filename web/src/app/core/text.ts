@@ -45,6 +45,7 @@ const providerReasons: Partial<Record<string, string>> = {
   credentials: 'no acepta el acceso',
   permissions: 'no da permiso',
   quota: 'ha llegado al límite de consultas',
+  photo: 'no ha aceptado la foto',
 };
 
 export function problemText(error: unknown, service?: string) {

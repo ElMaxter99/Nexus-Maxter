@@ -5,6 +5,7 @@ import { readBody } from '../http/request';
 import { recordAction, type SessionVariables } from '../http/session';
 import { readIntegration, requireIntegration } from '../integrations/settings';
 import {
+  hasPhoto,
   readName,
   readPhoto,
   readProfile,
@@ -18,12 +19,15 @@ import { countAccounts } from './accounts';
 import { limitsRequest } from './limits';
 import { blockPerson, forgivePerson, mutePerson, warnPerson } from './moderation';
 import { countPeople, describePerson, listPeople, peopleQuery } from './people';
+import { phraseFields, phraseKinds, phrasesRequest, suggestedPhrases } from './phrases';
 import {
   addReply,
   changeReply,
   readSettings,
   removeReply,
   saveLimits,
+  savePhotoChosen,
+  savePhrases,
   saveText,
   textOf,
 } from './settings';
@@ -55,8 +59,9 @@ export function telegramAdminRoutes(services: Services) {
   routes.get('/', async (context) => {
     const bot = await readIntegration(services, 'telegram');
     if (!bot) return context.json(null);
-    const [name, accounts, people, { replies, limits }] = await Promise.all([
+    const [name, photo, accounts, people, { replies, limits, phrases }] = await Promise.all([
       readName(bot).catch(() => null),
+      hasPhoto(bot).catch(() => null),
       countAccounts(services),
       countPeople(services),
       readSettings(services),
@@ -64,17 +69,29 @@ export function telegramAdminRoutes(services: Services) {
     return context.json({
       username: bot.username,
       name,
+      photo,
       accounts,
       ...people,
       texts: textNames.length,
       replies: replies.length,
+      phrases: Object.values(phrases).flat().length,
       messagesPerMinute: limits.automatic ? limits.messagesPerMinute : null,
     });
   });
 
   routes.get('/profile', async (context) => {
     const bot = await requireIntegration(services, 'telegram');
-    return context.json({ username: bot.username, ...(await readProfile(bot)) });
+    const [profile, photo, { photoChosen }] = await Promise.all([
+      readProfile(bot),
+      hasPhoto(bot),
+      readSettings(services),
+    ]);
+    return context.json({
+      username: bot.username,
+      ...profile,
+      photo,
+      suggestsPhoto: !photo && !photoChosen,
+    });
   });
 
   routes.get('/photo', async (context) => {
@@ -90,7 +107,8 @@ export function telegramAdminRoutes(services: Services) {
     const { photo, ...profile } = await readBody(context, profileRequest);
     const bot = await requireIntegration(services, 'telegram');
     if (photo) await writePhoto(bot, photo);
-    if (photo === null) await removePhoto(bot);
+    if (photo === null && (await hasPhoto(bot))) await removePhoto(bot);
+    if (photo !== undefined) await savePhotoChosen(services);
     await writeProfile(bot, await readProfile(bot), profile);
     await record(context, 'Perfil del bot de Telegram cambiado');
     return context.body(null, 204);
@@ -110,7 +128,21 @@ export function telegramAdminRoutes(services: Services) {
         original: texts[name].text,
       })),
       replies: settings.replies,
+      phrases: phraseKinds.map((kind) => ({
+        kind,
+        phrases: settings.phrases[kind] ?? null,
+        suggested: suggestedPhrases[kind],
+        fields: phraseFields,
+      })),
     });
+  });
+
+  routes.put('/phrases/:kind', async (context) => {
+    const kind = z.enum(phraseKinds).safeParse(context.req.param('kind')).data;
+    if (!kind) throw new Problem('notFound');
+    await savePhrases(services, kind, (await readBody(context, phrasesRequest)).phrases);
+    await record(context, 'Muletillas del bot de Telegram cambiadas');
+    return context.body(null, 204);
   });
 
   routes.put('/messages/:name', async (context) => {

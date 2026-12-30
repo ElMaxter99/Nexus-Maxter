@@ -74,10 +74,16 @@ export async function writeProfile(
   }
 }
 
-export async function readPhoto({ token }: TelegramBot) {
+async function photoSizes(token: string) {
   const { id } = await readMe(token);
   const answer = await request(token, 'getUserProfilePhotos', { user_id: id, limit: 1 });
-  const sizes = photos.parse(answer).photos[0] ?? [];
+  return photos.parse(answer).photos[0] ?? [];
+}
+
+export const hasPhoto = async ({ token }: TelegramBot) => (await photoSizes(token)).length > 0;
+
+export async function readPhoto({ token }: TelegramBot) {
+  const sizes = await photoSizes(token);
   const photo = sizes.find(({ width }) => width >= PHOTO_WIDTH) ?? sizes.at(-1);
   if (!photo) return undefined;
   const { file_path: path } = z
@@ -92,7 +98,7 @@ export function writePhoto({ token }: TelegramBot, jpeg: Uint8Array<ArrayBuffer>
   const form = new FormData();
   form.set('photo', JSON.stringify({ type: 'static', photo: 'attach://file' }));
   form.set('file', new Blob([jpeg], { type: 'image/jpeg' }), 'photo.jpg');
-  return send(token, 'setMyProfilePhoto', { body: form });
+  return send(token, 'setMyProfilePhoto', { body: form }, 'photo');
 }
 
 export const removePhoto = ({ token }: TelegramBot) => request(token, 'removeMyProfilePhoto');
@@ -131,7 +137,8 @@ const request = (token: string, method: string, body: object = {}) =>
     body: JSON.stringify(body),
   });
 
-async function send(token: string, method: string, init: RequestInit) {
+/** `refused` is the reason when Telegram answers but does not take what it was sent. */
+async function send(token: string, method: string, init: RequestInit, refused = 'unreachable') {
   const response = await call(`https://api.telegram.org/bot${token}/${method}`, {
     method: 'POST',
     ...init,
@@ -139,15 +146,16 @@ async function send(token: string, method: string, init: RequestInit) {
   const answer = envelope.safeParse(await response.json().catch(() => undefined));
   if (answer.data?.ok) return answer.data.result;
   throw new Problem('providerRejected', {
-    reason: reasonOf(response.status, answer.data?.description),
+    reason: reasonOf(response.status, answer.data?.description, refused),
     ...(answer.data?.parameters?.retry_after && {
       retryAfterSeconds: answer.data.parameters.retry_after,
     }),
   });
 }
 
-function reasonOf(status: number, description = '') {
+function reasonOf(status: number, description = '', refused: string) {
   if (status === 401 || status === 404) return 'credentials';
   if (status === 403 || description.includes('chat not found')) return 'permissions';
-  return status === 429 ? 'quota' : 'unreachable';
+  if (status === 429) return 'quota';
+  return status === 400 ? refused : 'unreachable';
 }

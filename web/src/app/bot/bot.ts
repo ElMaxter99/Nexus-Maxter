@@ -16,7 +16,20 @@ export type BotText = {
   original: string;
 };
 export type Reply = { command: string; description: string; text: string };
-export type Messages = { username: string; texts: BotText[]; replies: Reply[] };
+export type PhraseKind = 'success' | 'failure' | 'approval';
+export type BotPhrases = {
+  kind: PhraseKind;
+  /** Nothing here until someone saves them. */
+  phrases: string[] | null;
+  suggested: string[];
+  fields: string[];
+};
+export type Messages = {
+  username: string;
+  texts: BotText[];
+  replies: Reply[];
+  phrases: BotPhrases[];
+};
 
 export type PersonStatus = 'open' | 'muted' | 'blocked';
 export type PersonSummary = {
@@ -41,6 +54,12 @@ export const textNames: Record<TextName, string> = {
   other: 'Cualquier otro mensaje',
 };
 
+export const phraseKinds: Record<PhraseKind, string> = {
+  success: 'Despliegue correcto',
+  failure: 'Fallo',
+  approval: 'Pendiente de aprobar',
+};
+
 export const MAX_TEXT = 500;
 export const replyFields = ['nombre', 'usuario', 'bot'];
 
@@ -51,6 +70,9 @@ const examples: Record<string, string> = {
   aviso: '1',
   avisos: '2',
   hora: '21:42',
+  componente: 'Tienda-API',
+  version: 'v1.31.0',
+  entorno: 'PRO',
 };
 
 const mentions = /\{([^{}]*)\}/g;

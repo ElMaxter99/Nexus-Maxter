@@ -20,6 +20,7 @@ import {
   wantsProject,
 } from '../telegram/accounts';
 import { telegramMessage } from '../telegram/message';
+import { pickPhrase } from '../telegram/phrases';
 import { adminTopicOf, readAdminPreferences } from './admin-preferences';
 import { type Preferences, readPreferences } from './preferences';
 
@@ -197,7 +198,11 @@ const send: Record<Channel, (services: Services, delivery: Delivery) => Promise<
   async telegram(services, { user, alert: { content } }) {
     const account = user && (await findAccount(services, user.id));
     if (!account || !isReachable(account)) return;
-    const { html, button } = telegramMessage(content, services);
+    const { html, button } = telegramMessage(
+      content,
+      services,
+      await pickPhrase(services, account, content),
+    );
     await writeTo(services, account, html, button);
   },
 

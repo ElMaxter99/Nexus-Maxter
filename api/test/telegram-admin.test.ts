@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase } from '#test-database';
+import { sendAlert } from '../src/alerts/outbox';
 import { createApp } from '../src/app';
 import { telegramPeople } from '../src/db/schema';
 import { runScheduledWork } from '../src/scheduled-work';
@@ -28,6 +29,7 @@ const marc = {
   first_name: 'Marc',
   last_name: 'S.',
 };
+const withPhoto = { ok: true, result: { photos: [[{ file_id: 'small', width: 160 }]] } };
 const callsTo = (method: string) => calls.filter(({ url }) => url.endsWith(`/${method}`));
 const bodies = (method: string) => callsTo(method).map(({ body }) => JSON.parse(body));
 const wait = (time: number) => {
@@ -76,6 +78,7 @@ beforeEach(async () => {
     },
     [at('getMyShortDescription')]: { ok: true, result: { short_description: 'Avisos' } },
     [at('getMyDescription')]: { ok: true, result: { description: 'Avisos de Nexus' } },
+    [at('getUserProfilePhotos')]: { ok: true, result: { photos: [] } },
   };
   for (const method of [
     'setWebhook',
@@ -125,6 +128,7 @@ describe('the summary', () => {
     expect((await root.get('/admin/telegram')).body).toEqual({
       username: 'nexus_bot',
       name: 'Nexus',
+      photo: false,
       accounts: 1,
       people: 1,
       messagesToday: 3,
@@ -132,6 +136,7 @@ describe('the summary', () => {
       blocked: 0,
       texts: 7,
       replies: 1,
+      phrases: 0,
       messagesPerMinute: 10,
     });
     wait(DAY);
@@ -166,6 +171,8 @@ describe('the profile', () => {
     expect((await root.get('/admin/telegram/profile')).body).toEqual({
       username: 'nexus_bot',
       ...profile,
+      photo: false,
+      suggestsPhoto: true,
     });
     const saved = await root.put('/admin/telegram/profile', {
       ...profile,
@@ -184,9 +191,31 @@ describe('the profile', () => {
     const put = (photo: unknown) => root.put('/admin/telegram/profile', { ...profile, photo });
     expect((await put(jpeg)).status).toBe(204);
     expect(callsTo('setMyProfilePhoto')).toHaveLength(1);
+    replies[at('getUserProfilePhotos')] = withPhoto;
     expect((await put(null)).status).toBe(204);
     expect(callsTo('removeMyProfilePhoto')).toHaveLength(1);
     expect((await put(Buffer.from('<svg>').toString('base64'))).status).toBe(400);
+  });
+
+  it('stops suggesting a photo once it has been removed', async () => {
+    expect((await root.put('/admin/telegram/profile', { ...profile, photo: null })).status).toBe(
+      204,
+    );
+    expect(callsTo('removeMyProfilePhoto')).toEqual([]);
+    expect((await root.get('/admin/telegram/profile')).body).toMatchObject({
+      photo: false,
+      suggestsPhoto: false,
+    });
+  });
+
+  it('says when Telegram does not take the photo', async () => {
+    replies[at('setMyProfilePhoto')] = failure(400, { ok: false, description: 'Bad Request' });
+    const photo = { ...profile, photo: jpeg };
+    expect(await root.put('/admin/telegram/profile', photo)).toMatchObject({
+      status: 502,
+      body: { reason: 'photo' },
+    });
+    expect((await root.get('/admin/telegram/profile')).body.suggestsPhoto).toBe(true);
   });
 
   it('accepts a photo larger than other requests', async () => {
@@ -275,6 +304,63 @@ describe('the messages', () => {
     const reply = { command: 'estado', description: 'Dónde', text: 'En Inicio.' };
     expect((await root.post('/admin/telegram/replies', reply)).status).toBe(502);
     expect((await root.get('/admin/telegram/messages')).body.replies).toHaveLength(1);
+  });
+});
+
+describe('the phrases', () => {
+  const deployment = (kind: 'failure' | 'approval', key: string) => ({
+    userId: 'ana-id',
+    key,
+    content: {
+      kind,
+      component: 'Tienda <API>',
+      environment: 'pro' as const,
+      version: 'v1.30.0',
+      activeVersion: null,
+      stage: 'Desplegar en PRO',
+      log: [],
+      at: '2026-12-23T12:00:00Z',
+      path: '/deployments/1' as const,
+    },
+  });
+  const put = (kind: string, phrases: string[]) =>
+    root.put(`/admin/telegram/phrases/${kind}`, { phrases });
+  const lastLine = () => bodies('sendMessage').at(-1).text.split('\n').at(-1);
+
+  beforeEach(async () => {
+    await connect();
+  });
+
+  it('are only suggested until they are saved', async () => {
+    const [, failed] = (await root.get('/admin/telegram/messages')).body.phrases;
+    expect(failed).toMatchObject({ kind: 'failure', phrases: null });
+    expect(failed.suggested).toHaveLength(2);
+    await sendAlert(services, deployment('failure', 'one'));
+    expect(lastLine()).toBe('Etapa: Desplegar en PRO');
+    expect((await put('failure', failed.suggested)).status).toBe(204);
+    expect((await root.get('/admin/telegram')).body.phrases).toBe(2);
+  });
+
+  it('close the alerts of their kind', async () => {
+    const phrases = ['Primera', ' {nombre}: {componente} {version} en {entorno} '];
+    expect((await put('failure', phrases)).status).toBe(204);
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    await sendAlert(services, deployment('failure', 'one'));
+    expect(lastLine()).toBe('<i>Marc: Tienda &lt;API&gt; v1.30.0 en PRO</i>');
+    await sendAlert(services, deployment('approval', 'two'));
+    expect(lastLine()).toBe('Versión: v1.30.0');
+    await put('failure', []);
+    await sendAlert(services, deployment('failure', 'three'));
+    expect(lastLine()).toBe('Etapa: Desplegar en PRO');
+  });
+
+  it('are checked', async () => {
+    expect((await put('failure', ['{versio}'])).status).toBe(400);
+    expect((await put('failure', [' '])).status).toBe(400);
+    expect((await put('failure', ['a'.repeat(121)])).status).toBe(400);
+    expect((await put('failure', Array(11).fill('Hola'))).status).toBe(400);
+    expect((await put('other', [])).status).toBe(404);
+    expect((await ana.put('/admin/telegram/phrases/failure', { phrases: [] })).status).toBe(403);
   });
 });
 

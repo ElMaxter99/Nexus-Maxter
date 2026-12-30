@@ -57,7 +57,7 @@ Al guardar, Nexus le dice a Telegram que escriba a `https://nexus.example.com/ap
 
 Después, cada usuario conecta su cuenta en *Ajustes → Conexiones → Telegram*, y el superadmin, en *Ajustes → Avisos → Telegram*. Cambiar el token por otro del mismo bot no afecta a nadie. Con un bot distinto, cada usuario tiene que volver a conectar y Nexus se lo dice por correo.
 
-El resto se lleva también desde *Integraciones → Telegram*: foto, nombre y descripciones, mensajes y respuestas a comandos, personas y límites contra el abuso. En @BotFather solo quedan crear o borrar el bot, su `@usuario` y renovar el token.
+El resto se lleva también desde *Integraciones → Telegram*: foto, nombre y descripciones, mensajes, muletillas de los avisos y respuestas a comandos, personas y límites contra el abuso. En @BotFather solo quedan crear o borrar el bot, su `@usuario` y renovar el token.
 
 ## Publicar en npm
 

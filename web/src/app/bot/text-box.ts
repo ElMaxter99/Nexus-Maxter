@@ -65,7 +65,7 @@ export class TextBox {
   readonly fields = input<readonly string[]>([]);
   private readonly box = viewChild<ElementRef<HTMLTextAreaElement>>('box');
 
-  protected insert(mention: string) {
+  insert(mention: string) {
     const box = this.box()?.nativeElement;
     if (!box || box.value.length + mention.length > this.maxLength()) return;
     box.setRangeText(mention, box.selectionStart, box.selectionEnd, 'end');

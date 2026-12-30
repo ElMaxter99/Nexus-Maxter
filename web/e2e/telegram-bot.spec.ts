@@ -116,6 +116,100 @@ test('changes the profile of the bot', async ({ nexus, page }) => {
   await nexus.expectAccessible();
 });
 
+test('suggests the soldier when the bot has no photo', async ({ nexus, page }) => {
+  await enter(nexus);
+  let suggestsPhoto = true;
+  let sent: { photo?: string | null } = {};
+  await page.route(`${API}/profile`, async (route) => {
+    if (route.request().method() === 'PUT') {
+      sent = route.request().postDataJSON();
+      return route.fulfill({
+        status: 502,
+        json: { code: 'providerRejected', reason: 'photo' },
+      });
+    }
+    const response = await route.fetch();
+    return route.fulfill({ json: { ...(await response.json()), photo: false, suggestsPhoto } });
+  });
+  await page.goto(BOT);
+  await expect(link(page, /Perfil/)).toContainText('Sin foto');
+  await expect(page.getByRole('img', { name: 'Sin foto' })).toHaveText('N');
+  await link(page, /Perfil/).click();
+  await expect(page.getByAltText('Foto del bot').first()).toBeVisible();
+  await expect(button(page, 'Usar el soldadito')).toBeHidden();
+  await button(page, 'Guardar').click();
+  await expect(page.getByText('Telegram no ha aceptado la foto')).toBeVisible();
+  expect(sent.photo).toMatch(/^\/9j\//);
+  await nexus.expectAccessible();
+
+  await button(page, 'Quitar foto').click();
+  await expect(page.getByRole('img', { name: 'Sin foto' }).first()).toHaveText('N');
+  await expect(button(page, 'Quitar foto')).toBeHidden();
+  await expect(button(page, 'Subir foto')).toBeVisible();
+  await nexus.expectAccessible();
+  suggestsPhoto = false;
+  await page.reload();
+  await button(page, 'Usar el soldadito').click();
+  await expect(page.getByAltText('Foto del bot').first()).toBeVisible();
+});
+
+test('closes the alerts with its own phrases', async ({ nexus, page }) => {
+  await enter(nexus);
+  const messages = `${API}/messages`;
+  await page.route(messages, async (route) => {
+    const response = await route.fetch();
+    const { phrases, ...others } = await response.json();
+    await route.fulfill({
+      json: {
+        ...others,
+        phrases: phrases.map((one: object) => ({ ...one, phrases: null })),
+      },
+    });
+  });
+  await page.goto(`${BOT}/messages`);
+  await expect(link(page, /Despliegue correcto/)).toContainText('Sin muletilla');
+  await nexus.expectAccessible();
+  await link(page, /Despliegue correcto/).click();
+  const first = page.getByLabel('Muletilla 1', { exact: true });
+  await expect(first).toHaveValue('¡Marchando una de {componente}!');
+  await says(page, '¡Marchando una de Tienda-API!');
+  await button(page, 'Ver otra').click();
+  await says(page, 'Otra que sale del horno: v1.31.0.');
+  await nexus.expectAccessible();
+
+  await first.fill('Hola {versio}');
+  await expect(page.getByText('{versio} no existe')).toBeVisible();
+  await expect(button(page, 'Guardar')).toBeDisabled();
+  await nexus.expectAccessible();
+  await page.getByRole('button', { name: 'Quitar muletilla 1' }).click();
+  await expect(first).toBeFocused();
+  await button(page, 'Añadir muletilla').click();
+  const last = page.getByLabel('Muletilla 3', { exact: true });
+  await expect(last).toBeFocused();
+  await last.pressSequentially('Listo en ');
+  await page.getByRole('button', { name: '{entorno}' }).click();
+  await expect(last).toHaveValue('Listo en {entorno}');
+  const request = page.waitForRequest((one) => one.method() === 'PUT');
+  await button(page, 'Guardar').click();
+  expect((await request).postDataJSON().phrases).toEqual([
+    'Otra que sale del horno: {version}.',
+    'Ya puedes cerrar el portátil, {nombre}.',
+    'Listo en {entorno}',
+  ]);
+  await expect(page.getByText('Muletillas guardadas')).toBeVisible();
+
+  await page.goto(`${BOT}/phrases/approval`);
+  await expect(page.getByText('Sin muletillas')).toBeVisible();
+  await expect(button(page, 'Guardar')).toBeDisabled();
+  await nexus.expectAccessible();
+  await page.route(messages, (route) => route.fulfill({ status: 500, json: {} }), { times: 1 });
+  await page.reload();
+  await expect(page.getByText('No se han podido cargar las muletillas')).toBeVisible();
+  await nexus.expectAccessible();
+  await button(page, 'Reintentar').click();
+  await expect(page.getByText('Sin muletillas')).toBeVisible();
+});
+
 test('changes what the bot says', async ({ nexus, page }) => {
   await enter(nexus);
   await page.goto(`${BOT}/messages`);

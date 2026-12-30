@@ -47,6 +47,28 @@ nx-chat-preview {
   object-fit: cover;
 }
 
+.bot-initial {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #8257b8;
+  color: #fff;
+  font-size: 35px;
+  font-weight: 500;
+}
+
+.bot-photo.small .bot-initial {
+  font-size: 26px;
+}
+
+.soldier {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
 .photo-row {
   display: flex;
   align-items: center;
@@ -95,6 +117,71 @@ nx-text-box {
   font-family: inherit;
   line-height: 1.45;
   resize: vertical;
+}
+
+.phrase {
+  display: flex;
+  gap: 4px;
+}
+
+.phrase nx-text-box {
+  flex: 1;
+}
+
+.phrase .icon-button {
+  margin-top: 27px;
+  color: var(--text-muted);
+}
+
+.phrase .input.area {
+  field-sizing: content;
+  max-height: 200px;
+}
+
+.no-phrases {
+  padding-top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.no-phrases .tile {
+  width: 48px;
+  height: 48px;
+}
+
+.add-phrase.centered {
+  margin-bottom: 20px;
+  align-self: center;
+}
+
+.preview-head {
+  min-height: 44px;
+}
+
+.alert-preview {
+  max-width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.alert-preview .bubble {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+}
+
+.bubble-button {
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-weight: 600;
 }
 
 .mentions {
@@ -272,6 +359,16 @@ nx-text-box {
   .card.roomy {
     padding: 24px;
     gap: 20px;
+  }
+
+  .phrase .input.area {
+    min-height: 46px;
+    height: 46px;
+    resize: none;
+  }
+
+  .add-phrase:not(.centered) {
+    align-self: flex-start;
   }
 
   .bot-profile {

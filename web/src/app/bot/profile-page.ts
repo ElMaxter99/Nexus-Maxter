@@ -10,16 +10,16 @@ import { SubmitButton } from '../ui/submit-button';
 import { Toggle } from '../ui/toggle';
 import { BOT_API, backToBot, createChange } from './bot';
 import { BotPhoto } from './bot-photo';
-import { readPhoto } from './photo-file';
+import { readPhoto, readSoldier } from './photo-file';
 import { TextBox } from './text-box';
 
 type Profile = {
-  username: string;
   name: string;
   shortDescription: string;
   description: string;
   joinsGroups: boolean;
 };
+type StoredProfile = Profile & { username: string; photo: boolean; suggestsPhoto: boolean };
 
 @Component({
   imports: [BotPhoto, LoadError, Note, Page, SubmitButton, TextBox, Toggle],
@@ -37,10 +37,13 @@ type Profile = {
               <div class="card roomy">
                 <div>
                   <div class="photo-row">
-                    <nx-bot-photo [chosen]="photo()" />
+                    <nx-bot-photo
+ [name]="current.name"
+ [stored]="current.photo"
+ [chosen]="photo()" />
                     <span class="photo-actions">
                       <button class="button" type="button" [disabled]="busy()" (click)="file.click()">
-                        Cambiar foto
+                        {{ hasPhoto() ? 'Cambiar foto' : 'Subir foto' }}
                       </button>
                       <input
                         #file
@@ -50,7 +53,13 @@ type Profile = {
                         aria-label="Foto"
                         (change)="choose(file)"
                       />
-                      @if (!busy()) {
+                      @if (!busy() && !isSoldier()) {
+                        <button class="button" type="button" (click)="useSoldier()">
+                          <img class="soldier" src="/logo.svg" alt="" />
+                          Usar el soldadito
+                        </button>
+                      }
+                      @if (!busy() && hasPhoto()) {
                         <button class="button ghost" type="button" (click)="photo.set(null)">
                           Quitar foto
                         </button>
@@ -98,7 +107,10 @@ type Profile = {
               <section class="profile-preview">
                 <h2 class="phone-only">Vista previa</h2>
                 <div class="chat-preview centered">
-                  <nx-bot-photo [chosen]="photo()" />
+                  <nx-bot-photo
+ [name]="current.name"
+ [stored]="current.photo"
+ [chosen]="photo()" />
                   <span>
                     <strong>{{ current.name }}</strong>
                     <span class="label-sub">bot</span>
@@ -143,9 +155,19 @@ export class ProfilePage {
   private readonly toasts = inject(Toasts);
   protected readonly back = backToBot;
   protected readonly change = createChange();
-  protected readonly profile = createLoader(() => this.api.get<Profile>(`${BOT_API}/profile`));
+  protected readonly profile = createLoader(async () => {
+    const profile = await this.api.get<StoredProfile>(`${BOT_API}/profile`);
+    if (profile.suggestsPhoto && this.photo() === undefined) await this.useSoldier();
+    return profile;
+  });
   /** Undefined while it stays as it is, and null when it goes away. */
   protected readonly photo = signal<string | null | undefined>(undefined);
+  private readonly soldier = signal<string | undefined>(undefined);
+  protected readonly isSoldier = computed(() => !!this.photo() && this.photo() === this.soldier());
+  protected readonly hasPhoto = computed(() => {
+    const photo = this.photo();
+    return photo === undefined ? !!this.profile.value()?.photo : photo !== null;
+  });
   private savedPhoto: string | null | undefined;
   protected readonly photoRejected = signal(false);
   private readonly limitedFor = computed(() => {
@@ -180,14 +202,25 @@ export class ProfilePage {
     if (photo) this.photo.set(photo);
   }
 
+  protected async useSoldier() {
+    const photo = this.soldier() ?? (await readSoldier());
+    if (!photo) return this.toasts.show('No se ha podido cargar el soldadito', 'bad');
+    this.soldier.set(photo);
+    this.photoRejected.set(false);
+    this.photo.set(photo);
+  }
+
   protected async save() {
     const current = this.profile.value();
     if (!current || !this.ready()) return;
-    const { username: _, ...profile } = current;
+    const { name, shortDescription, description, joinsGroups } = current;
     const photo = this.photo();
     const saved = await this.change.run('save', () =>
       this.api.put(`${BOT_API}/profile`, {
-        ...profile,
+        name,
+        shortDescription,
+        description,
+        joinsGroups,
         ...(photo !== this.savedPhoto && { photo: photo?.split(',')[1] ?? null }),
       }),
     );

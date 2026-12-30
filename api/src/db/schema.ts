@@ -21,6 +21,7 @@ import type { Stage } from '../domain/stages';
 import type { Merge, Refusal, VersionCheck } from '../domain/version-plan';
 import type { AlertContent, Preview } from '../mail/messages';
 import type { Limits } from '../telegram/limits';
+import type { StoredPhrases } from '../telegram/phrases';
 import type { Reply, StoredTexts } from '../telegram/texts';
 
 export const userRoles = ['user', 'superadmin'] as const;
@@ -928,6 +929,9 @@ export const telegramSettings = sqliteTable('telegram_settings', {
   texts: text('texts', { mode: 'json' }).$type<StoredTexts>(),
   replies: text('replies', { mode: 'json' }).$type<Reply[]>(),
   limits: text('limits', { mode: 'json' }).$type<Limits>(),
+  phrases: text('phrases', { mode: 'json' }).$type<StoredPhrases>(),
+  /** Once someone has chosen or removed the photo, Nexus stops suggesting one. */
+  photoChosen: integer('photo_chosen', { mode: 'boolean' }).notNull().default(false),
 });
 
 /** Whoever has written to the bot. What they wrote is not kept. */
