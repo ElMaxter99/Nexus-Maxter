@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.13.1] - 2026-12-30
+### Cambios
+- Actualizar las imágenes del README (#117)
+- Poner al día el README y las guías (#116)
+
 ## [v1.13.0] - 2026-12-30
 ### Funciones
 - Ver, exportar y recuperar los secretos (#114)
